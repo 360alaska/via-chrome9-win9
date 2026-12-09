@@ -52,16 +52,16 @@ The last three are close relatives: they share the newer 2D engine and the same 
 | Video decode | MPEG-2 | MPEG-2, partial H.264 | MPEG-2, MPEG-4, WMV9, VC-1 | H.264, VC-1, MPEG-2/4 | ChromotionHD 2.0 |
 | 3DMark05, published results | needs DirectX 9 hardware | about 300 to 350 | none found | none found | about 700 to 760 |
 | 3DMark06, published results | needs DirectX 9 hardware | about 100 to 125 | none found | none found | about 290 to 300 |
-| WinTune Direct3D, Windows 98, 640x480 16-bit (old builds, before 0.800) | not tested | 90.9 (VIA's driver) | 233.9 (this driver) | 417 (this driver) | not tested |
+| 3DMark 2001 SE, Windows 98, this driver (0.900) | not supported | not tested | 818 | 980 | 2081 |
 | Quake II demo (OpenGL), Windows 98, this driver (build .608, before 0.800) | not supported | not supported | about 90% of the VX855 | 34 fps | 54 fps |
-| **3D uplift over the chip before it** | baseline | **about +150%** (fill rate on paper) | **about +157%** (WinTune Direct3D) | **about +78%** (WinTune Direct3D) | **about +59%** (Quake II demo, with a faster processor) |
+| **3D uplift over the chip before it** | baseline | **about +150%** (fill rate on paper) | not measured on the same test | **about +20%** (3DMark 2001 SE) | **about +112%** (3DMark 2001 SE, with a faster processor) |
 
-The 3DMark and WinTune rows are measurements, not specifications, and the uplift row is worked out from them: each chip against the one in the column to its left. The CN896-to-VX800 step compares VIA's driver with this one on different boards, so part of that gain is the driver, not the chip. The 3DMark figures are typical stock results from the HWBOT database, run under Windows XP or later on different processors (the CN896 results mostly on much faster desktop processors than the VX900 ones). The WinTune row is from the Benchmarks section below: three different boards, and VIA's driver on the CN896. **The WinTune and Quake II rows are old:** they were measured in mid-November 2026 on builds up to .608, before releases 0.800 and 0.900, and have not been run again since. For current figures on this driver, see the 3DMark 2001 SE results in [Benchmarks](#benchmarks). The Quake II row is the game's own demo on three boards with this driver; the VX900 board has a 1.2 GHz Nano against the VX855 board's 1.0 GHz Eden, so part of that step is the processor.
+The 3DMark and Quake II rows are measurements, not specifications, and the uplift row is worked out from them: each chip against the one in the column to its left. The 3DMark05 and 3DMark06 figures are typical stock results from the HWBOT database, run under Windows XP or later on different processors (the CN896 results mostly on much faster desktop processors than the VX900 ones). The 3DMark 2001 SE row is this driver's release 0.900 on three boards; the VX900 board has a 1.2 GHz Nano against the VX855 board's 1.0 GHz Eden, so part of that step is the processor. The Quake II row is the game's own demo on this driver, last run in mid-November 2026 on build .608, before releases 0.800 and 0.900.
 
 What that means for Windows 98 games:
 
 - **The big step is from UniChrome to any Chrome9 chip:** about 2.5 times the fill rate, plus hardware vertex processing.
-- **The Chrome9 chips are the same class on paper but not the same speed.** Published 3DMark results put the VX900 at more than twice the CN896, and on this driver the VX855 scores about 1.8 times the VX800 in WinTune's Direct3D and OpenGL tests, and the VX900 board runs the Quake II demo about 1.6 times as fast as the VX855 board.
+- **The Chrome9 chips are the same class on paper but not the same speed.** Published 3DMark results put the VX900 at more than twice the CN896, and on this driver the VX855 scores about 1.2 times the VX800 in 3DMark 2001 SE and the VX900 board about 2.1 times the VX855 board.
 - **The processor often matters more than the graphics chip.** A VIA Nano is roughly 1.5 to 2 times a C7 or Eden at the same clock, and games of this era lean heavily on the processor.
 
 The specification rows are there to set expectations. This driver's own measured figures are in the Benchmarks section.
@@ -134,30 +134,13 @@ The driver needs none. These registry values exist under `HKEY_LOCAL_MACHINE\Sof
 
 - `NOEDIDHIGHRES`: for a monitor with no readable EDID, 1 offers the sizes above 1024x768 anyway.
 - `VSYNCOFF`: 1 forces vertical sync off, for benchmarks that have no setting of their own.
-- `GLCOMPAT`: 1 hides OpenGL extensions newer than about 2001, for old programs that overflow on a long extension list.
+- `GLCOMPAT`: a year. OpenGL then lists only the extensions that first shipped in that year or earlier, for old programs that break on a long extension list. 1 (or any value up to 1994) means 1999, the safe choice for old programs; 1995 to 2009 cut at that year; 0, 2010 or later, or no value lists every extension. Only the list changes: the extensions still work. To set it for one program only, put `SET GLCOMPAT=1999` (or another year) in a .BAT that starts it.
 - `ACCEL_D3D_RINGKB`: the 3D command buffer's size in KB (default 1024).
 - Logging, off by default: `ACCEL_DEBUG_LOG`, `ACCEL_D3D_LOG`, `VXGL_LOG`, `VXGL_FRAMELOG`, `VXGL_FTRACE`. With logging on, a draw the driver cannot do is drawn pink so it can be found.
 
 `VXREG` lists what the loaded driver reads. Switches that earlier builds had for finished features are gone: those features are always on.
 
 ## Benchmarks
-
-WinTune 98 results at 640x480, 16-bit, in millions of pixels per second (higher is better).
-
-**These WinTune figures are old.** This driver's rows were last measured on build .597 and earlier, in mid-November 2026, before releases 0.800 and 0.900. WinTune has not been run on 0.800 or 0.900, so the chart and table below do not include the speed-ups since then. The 0.900 against 0.800 comparison further down is the current one.
-
-![WinTune results](benchmarks.png)
-
-| Machine and driver | Video (2D) | Direct3D | OpenGL |
-|---|---|---|---|
-| CN896 (Chrome9 HC), VIA's driver | 48.2 | 90.9 | 36.4 |
-| VX800 (Chrome9 HC3), this driver | 112.4 | 233.9 | 81.1 |
-| VX855 (Chrome9 HCM), this driver | 120 | 417 | 150 |
-| Intel 852/855GM, Intel's driver | 136.7 | 126.1 | 109.1 |
-
-The VIA rows run from the oldest Chrome9 chip to the newest; the Intel machine is listed last for reference.
-
-How to read this: these are four different computers with different processors, and WinTune's video scores depend on the processor as well as the graphics chip and driver. Against VIA's own driver on the older CN896, both boards on this driver are ahead in all three tests. The Intel machine has the highest 2D score. In Direct3D both boards on this driver are well ahead of it. In OpenGL the VX855 is ahead of it and the VX800 behind. So the table shows roughly where this driver stands beside the chip makers' own Windows 98 drivers for neighbouring hardware; it is not a controlled comparison, and there is no vendor driver for the VX800 or VX855 to compare against directly. The VX900 has not been run through WinTune yet; its Quake II demo figure is in the comparison table above.
 
 **Release 0.900 against 0.800**, on the same chips:
 
