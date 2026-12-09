@@ -411,6 +411,47 @@ static void s_blendop(void) {
    glBegin(GL_QUADS);glColor4f(1,0.5f,0.1f,0.7f);glVertex2f(x,136);glColor4f(0.2f,0.9f,1,0.3f);glVertex2f(x+54,136);glVertex2f(x+54,246);glColor4f(0.6f,0.2f,0.8f,1);glVertex2f(x,246);glEnd();}}
  glBlendFunc(GL_ONE,GL_ZERO);glDisable(GL_BLEND);
 }
+/* .850 (REVIEW_849A 29b): the constant colour's factors blend the alpha channel by the constant's alpha (01/3E-3F; before .850 the engine
+ * took 0 there for GL_CONSTANT_COLOR / GL_ONE_MINUS_CONSTANT_COLOR): four quads, then a white overlay through GL_DST_ALPHA so the alpha
+ * each left shows as grey (a target without alpha bits reads 1 for both) */
+/* .855 (REVIEW_853B 47a): wide points drawn first, then a half-transparent triangle over them, one glBegin / glEnd each and no state
+ * change between (Mesa puts both in one vertex buffer): the triangle must be over the points (the ICD drew the gathered points last) */
+static void s_pointorder(void) {
+ int i;reset();glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glPointSize(9);
+ glBegin(GL_POINTS);for(i=0;i<8;i++){glColor4f(1,1-i/8.f,0,1);glVertex2f(40.5f+i*24,128.5f);}glEnd();
+ glBegin(GL_TRIANGLES);glColor4f(0,0.4f,1,0.6f);glVertex2f(20,80);glVertex2f(236,90);glVertex2f(120,200);glEnd();
+ glPointSize(1);glDisable(GL_BLEND);
+}
+/* .856 (REVIEW_854C 53d): MIN and MAX with the constant colour's factors named (which MIN / MAX ignore) and a constant alpha of 1.0:
+ * the result's alpha was multiplied by 1 - 1 (black in the alpha strip below); want min(0.8, 0.5) and max(0.8, 0.5) */
+static void s_minmaxk(void) {
+ int k;reset();glClearColor(0,0,0,0.5f);glClear(GL_COLOR_BUFFER_BIT);glClearColor(0,0,0,0);
+ if(!scene_blend_eq||!scene_blend_col)return;
+ glEnable(GL_BLEND);scene_blend_col(0.25f,0.5f,0.75f,1.0f);glBlendFunc(GL_CONSTANT_COLOR,GL_ONE_MINUS_CONSTANT_COLOR);
+ for(k=0;k<2;k++){float x=(float)(16+k*120);scene_blend_eq(k?0x8008:0x8007); /* GL_MAX, GL_MIN */
+  glBegin(GL_QUADS);glColor4f(1,0.5f,0.1f,0.8f);glVertex2f(x,10);glVertex2f(x+100,10);glVertex2f(x+100,240);glVertex2f(x,240);glEnd();}
+ scene_blend_eq(GL_FUNC_ADD);glBlendFunc(GL_DST_ALPHA,GL_ZERO);glColor4f(1,1,1,1);glBegin(GL_QUADS);glVertex2f(0,0);glVertex2f(256,0);glVertex2f(256,124);glVertex2f(0,124);glEnd();
+ glDisable(GL_BLEND);
+}
+/* .856 (REVIEW_854C 53g): smooth wide lines reaching 400,000 pixels past each side of the screen: drawn in the time of their visible part
+ * (each pixel of the whole length was tested: seconds a line) */
+static void s_farline(void) {
+ int k;reset();glEnable(GL_LINE_SMOOTH);glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glLineWidth(5);
+ glBegin(GL_LINES);for(k=0;k<4;k++){glColor4f(1,1-k/4.f,0.2f,1);glVertex2f(-400000.f,30.f+k*50);glVertex2f(400000.f,60.f+k*50);}
+ glColor4f(0.2f,0.6f,1,1);glVertex2f(60.f,-400000.f);glVertex2f(90.f,400000.f);glEnd();
+ glLineWidth(1);glDisable(GL_BLEND);glDisable(GL_LINE_SMOOTH);
+}
+static void s_blendkalpha(void) {
+ static const GLenum fs[4]={GL_CONSTANT_COLOR,GL_ONE_MINUS_CONSTANT_COLOR,GL_CONSTANT_COLOR,GL_ONE};
+ static const GLenum fd[4]={GL_ZERO,GL_ZERO,GL_ONE_MINUS_CONSTANT_COLOR,GL_CONSTANT_COLOR};int k;
+ reset();glClearColor(0,0,0,0.5f);glClear(GL_COLOR_BUFFER_BIT);glClearColor(0,0,0,0);
+ if(!scene_blend_col)return;
+ glEnable(GL_BLEND);scene_blend_col(0.25f,0.5f,0.75f,0.4f);
+ for(k=0;k<4;k++){float x=(float)(8+k*62);glBlendFunc(fs[k],fd[k]);
+  glBegin(GL_QUADS);glColor4f(1,0.5f,0.1f,0.8f);glVertex2f(x,10);glVertex2f(x+54,10);glColor4f(0.2f,0.9f,1,0.3f);glVertex2f(x+54,240);glVertex2f(x,240);glEnd();}
+ glBlendFunc(GL_DST_ALPHA,GL_ZERO);glColor4f(1,1,1,1);glBegin(GL_QUADS);glVertex2f(0,0);glVertex2f(256,0);glVertex2f(256,124);glVertex2f(0,124);glEnd();
+ glBlendFunc(GL_ONE,GL_ZERO);glDisable(GL_BLEND);
+}
 /* GL_COMBINE scaled (REPLACE x2, ADD x2, SUBTRACT x4, ADD_SIGNED x4) and INTERPOLATE by a colour (the constant, the texture) */
 static void s_combscale(void) {
  GLuint id;int k;static const GLfloat cc[4]={0.3f,0.7f,0.45f,1};
@@ -562,6 +603,27 @@ static void s_lodclamp(void) {
   if(k==1){glTexParameterf(GL_TEXTURE_2D,GL_TEXTURE_MAX_LOD,1.0f);glTexParameterf(GL_TEXTURE_2D,GL_TEXTURE_MIN_LOD,-2.0f);}
   if(k==2){glTexParameterf(GL_TEXTURE_2D,GL_TEXTURE_MAX_LOD,2.5f);glTexParameterf(GL_TEXTURE_2D,GL_TEXTURE_MIN_LOD,-1000.0f);}
   quad_tc(0,y,64,64,0,0,1,1);quad_tc(72,y,32,32,0,0,1,1);quad_tc(112,y,16,16,0,0,1,1);quad_tc(136,y,8,8,0,0,1,1);quad_tc(152,y,4,4,0,0,1,1);}
+ glDeleteTextures(1,&id);glDisable(GL_TEXTURE_2D);
+}
+/* v6.6 (driver .891, CRITIQUE_R15E_890 R10-321): LOD clamps on a texture without mipmaps: MIN_LOD > 0 makes every pixel minified (the MIN
+ * filter), MAX_LOD at or under 0 every pixel magnified (the MAG filter), whatever the size drawn. A 64x64 checker, one level: top, drawn 4x
+ * magnified with MIN NEAREST / MAG LINEAR and MIN_LOD 0.5 (swrast: NEAREST everywhere; the engine kept LINEAR before .891); below, drawn at
+ * half size with MIN LINEAR / MAG NEAREST and MAX_LOD -0.5 (swrast: NEAREST everywhere); each beside the same draw without the clamp. */
+static void s_lodnomip(void) {
+ static GLubyte t[64*64*4];GLuint id;int i;
+ reset();glEnable(GL_TEXTURE_2D);glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_REPLACE);glGenTextures(1,&id);glBindTexture(GL_TEXTURE_2D,id);
+ for(i=0;i<64*64;i++){int x=i%64,y=i/64,on=(x^y)&1;t[i*4]=(GLubyte)(on?240:20);t[i*4+1]=(GLubyte)(on?30:200);t[i*4+2]=(GLubyte)((x*4)&255);t[i*4+3]=255;}
+ glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,64,64,0,GL_RGBA,GL_UNSIGNED_BYTE,t);
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+ glTexParameterf(GL_TEXTURE_2D,GL_TEXTURE_MIN_LOD,0.5f);glTexParameterf(GL_TEXTURE_2D,GL_TEXTURE_MAX_LOD,1000.0f);
+ quad_tc(0,0,120,120,0,0,0.46875f,0.46875f); /* 30 texels over 120 pixels: 4x magnified, minified by the clamp */
+ glTexParameterf(GL_TEXTURE_2D,GL_TEXTURE_MIN_LOD,-1000.0f);
+ quad_tc(128,0,120,120,0,0,0.46875f,0.46875f); /* the same without the clamp: MAG LINEAR */
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+ glTexParameterf(GL_TEXTURE_2D,GL_TEXTURE_MAX_LOD,-0.5f);
+ quad_tc(0,128,32,32,0,0,1,1);quad_tc(40,128,48,48,0,0,1,1); /* half and three-quarter size: minified, magnified by the clamp */
+ glTexParameterf(GL_TEXTURE_2D,GL_TEXTURE_MAX_LOD,1000.0f);
+ quad_tc(128,128,32,32,0,0,1,1);quad_tc(168,128,48,48,0,0,1,1); /* the same without the clamp: MIN LINEAR */
  glDeleteTextures(1,&id);glDisable(GL_TEXTURE_2D);
 }
 /* ------------------------------------------------------------------ v10.317 scenes */
@@ -1267,6 +1329,25 @@ static void s_flock(void) {
   glCallList(l);glPopMatrix();}
  glDisable(GL_NORMALIZE);glDisable(GL_COLOR_MATERIAL);glDeleteLists(l,1);
 }
+/* .845 (REVIEW_843B 3a, 3b, 3d) */
+static void s_scissorx(void) { /* scissor boxes whose top Mesa works out in int and overflows: nothing drawn, no fault */
+ reset();glClearColor(0.1f,0.1f,0.3f,1);glClear(GL_COLOR_BUFFER_BIT);glEnable(GL_SCISSOR_TEST);
+ glScissor(0,2147483647,1,1);tri(0,0,256,0,128,256,0xFF0000,0xFF0000,0xFF0000);
+ glScissor(0,-2147483000,256,256);tri(0,0,256,0,128,256,0x00FF00,0x00FF00,0x00FF00);
+ glScissor(-2147483000,10,256,256);tri(0,0,256,0,128,256,0x0000FF,0x0000FF,0x0000FF);
+ glScissor(30,40,100,90);tri(0,0,256,0,128,256,0xFFFF00,0x00FFFF,0xFFFFFF);glDisable(GL_SCISSOR_TEST);
+}
+static void s_drawnone(void) { /* a depth prepass under glDrawBuffer(GL_NONE), then the colour with GL_EQUAL (shown, not judged, as the
+ * other GL_EQUAL scene: on the host the software device's EQUAL pass after the prepass misses, open in PLAN_SPEED's TO DO) */
+ reset();glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);glEnable(GL_DEPTH_TEST);
+ glDrawBuffer(GL_NONE);glColor3f(1,0,0);eq_tri(0,0.6f);eq_tri(60,-0.2f);
+ glDrawBuffer(GL_BACK);glDepthFunc(GL_EQUAL);glColor3f(0,1,0);eq_tri(0,0.6f);glColor3f(0,0,1);eq_tri(60,-0.2f);glColor3f(1,1,1);eq_tri(120,0.1f);glDepthFunc(GL_LESS);
+}
+static void s_nanwidth(void) { /* glLineWidth and glPointSize given a NaN (Mesa takes it): drawn as width 1, no fault */
+ union {unsigned long u;float f;} q;q.u=0x7FC00000UL;reset();
+ glLineWidth(q.f);glBegin(GL_LINES);glColor3f(1,1,0);glVertex2f(10.5f,20.5f);glVertex2f(240.5f,200.5f);glEnd();
+ glPointSize(q.f);glBegin(GL_POINTS);glColor3f(0,1,1);glVertex2f(100.5f,50.5f);glEnd();glLineWidth(1);glPointSize(1);
+}
 static const struct {const char *name;scene_fn f;int info;} scenes[]={
  {"clear",s_clear},{"smooth triangles, quads, strip, fan",s_smooth},{"depth test",s_depth},{"blending",s_blend},{"culling",s_cull},
  {"flat shading",s_flat},{"lighting",s_light},{"fog",s_fog},{"lines and points",s_lines},{"scissor",s_scissor},
@@ -1291,6 +1372,10 @@ static const struct {const char *name;scene_fn f;int info;} scenes[]={
  {"GL_CLAMP linear: cube map, rectangle, 3D texture",s_glclamp3},
  {"glTexSubImage2D rectangles between draws (.736)",s_texsub},
  {"small lit list draws, a directional light (Flocks)",s_flock},
+ {"scissor boxes past int (.845)",s_scissorx},{"depth prepass, glDrawBuffer(GL_NONE) (.845)",s_drawnone,1},{"NaN line width and point size (.845)",s_nanwidth,1},
+ {"constant colour factors on the alpha channel (.850)",s_blendkalpha},{"wide points, then a blended triangle over them (.855)",s_pointorder},
+ {"MIN / MAX with constant colour factors, the alpha shown (.856)",s_minmaxk},{"smooth wide lines 400,000 pixels past the screen (.856)",s_farline},
+ {"LOD clamps on a texture without mipmaps (.891, R10-321)",s_lodnomip},
  {"speed: lit sphere, 12288 triangles",s_speed}};
 #define NS ((int)(sizeof(scenes)/sizeof(scenes[0])))
 

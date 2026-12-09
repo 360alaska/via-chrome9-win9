@@ -1,4 +1,4 @@
-/* VXPROBE v1.5 (driver v10.339; v1.5: bios and modeset list every mode set a change made (one change made about three); v1.4: bios, the timing-block test at 1024x768 or less (#172); v1.3: ovkey reports the VxD's refusal reason and sends twenty updates in a row; v1.2: stages checks that an unread argument changes nothing; v1.1: no command runs all six, the log next to the program): probes for the open review items that need the board or applications. One command a run; each
+/* VXPROBE v1.6 (driver .885; v1.6: modeset run B judges R10-201: the size refused, the mode before kept); VXPROBE v1.5 (driver v10.339; v1.5: bios and modeset list every mode set a change made (one change made about three); v1.4: bios, the timing-block test at 1024x768 or less (#172); v1.3: ovkey reports the VxD's refusal reason and sends twenty updates in a row; v1.2: stages checks that an unread argument changes nothing; v1.1: no command runs all six, the log next to the program): probes for the open review items that need the board or applications. One command a run; each
  * appends to VXPROBE.TXT next to the program. Every display mode it sets is temporary (not saved) and put back at the end.
  *   VXPROBE cursor   review #80:  resolution changes (the DRV's ReEnable) and a DOS box round trip; the cursor state before and after
  *                    each, and what you see (one pointer, a second or stuck pointer, or none).
@@ -75,7 +75,7 @@ static void set_record(const char *when) {
  out("   %s: mode set #%lu %lux%lux%lu (rate asked %lu..%lu): timing block %lu Hz%s; BIOS AX %s%04lX%s",when,o[2],o[3],o[4],o[5],o[6],o[7],o[8],
   o[8]?"":" (none: the BIOS default timing)",o[9]==0xFFFFFFFFUL?"":"",o[9]==0xFFFFFFFFUL?0UL:o[9],o[9]==0xFFFFFFFFUL?" (no call with the timing block)":o[11]?" through vesa_bios_V86":" through vesa_bios (Exec_VxD_Int)");
  if(o[10]!=0xFFFFFFFFUL) out(", then the plain set AX %04lX",o[10]);
- out("; set %s; driver timing %lu (0 untouched, 1 reprogrammed, 2 failed) at %lu Hz\n",o[12]?"counted a success":"failed",o[13],o[14]);
+ out("; set %s; driver timing %lu (0 untouched, 1 reprogrammed, 2 failed) at %lu Hz\n",(o[12]==2||o[12]==3)?"REFUSED: the driver could not time it, the mode before put back (.885, R10-201)":o[12]?"counted a success":"failed",o[13],o[14]);
 }
 /* v1.5: every mode set since the count 'from' (the VxD keeps the last five) */
 static DWORD set_count(void) {DWORD o[64]; return probe(1,0,o)?o[2]:0;}
@@ -165,6 +165,9 @@ static void cmd_modeset(void) {
   {DWORD before=set_count();
   r=set_mode(x,y,bpp); probe(3,0,o); /* disarmed: the switches hold for every set until here */
   out("   ChangeDisplaySettings = %s\n",cds_name(r)); pump(1500);
+  if(run==1){DEVMODE cur;memset(&cur,0,sizeof(cur));cur.dmSize=sizeof(cur);EnumDisplaySettings(NULL,ENUM_CURRENT_SETTINGS,&cur); /* v1.6 (.885, CRITIQUE_884 R10-201) */
+   out("   R10-201: a size the driver could not time is refused and the mode before kept: the set %s, the desktop now %lux%lu: %s\n",r==DISP_CHANGE_SUCCESSFUL?"answered SUCCESSFUL":"refused",
+    cur.dmPelsWidth,cur.dmPelsHeight,r!=DISP_CHANGE_SUCCESSFUL&&!(cur.dmPelsWidth==x&&cur.dmPelsHeight==y)?"RIGHT":"WRONG (the old driver reported success with a cropped picture)");}
   set_history(before);}
   crtc_size(&hd,&vd); hz=refresh();
   out("   scanned (CRTC display end) %lux%lu for a %lux%lu desktop; %.1f Hz measured\n",hd,vd,x,y,hz);
@@ -438,6 +441,7 @@ static void cmd_fpcache(void) {
  for(k=0;k<4;k++) {GLint pos=-1; bind(GL_FRAGMENT_PROGRAM_ARB,prog[k]); str(GL_FRAGMENT_PROGRAM_ARB,GL_PROGRAM_FORMAT_ASCII_ARB,(GLsizei)strlen(src[k]),src[k]); glGetIntegerv(GL_PROGRAM_ERROR_POSITION_ARB,&pos);
   if(pos!=-1) out("   program %d: error at %d\n",k,pos);}
  glViewport(0,0,256,256); glMatrixMode(GL_PROJECTION); glLoadIdentity(); glOrtho(0,256,0,256,-1,1); glMatrixMode(GL_MODELVIEW); glLoadIdentity();
+ {PROC si_=wglGetProcAddress("wglSwapIntervalEXT");if(si_)((BOOL (WINAPI*)(int))si_)(0);} /* .883 (review G9): interval 0 for its timings (the ICD's default is adaptive) */
  for(q=0;q<5;q++) {
   if(stats) stats(a,2);
   if(q<4) glEnable(GL_FRAGMENT_PROGRAM_ARB); else glDisable(GL_FRAGMENT_PROGRAM_ARB);

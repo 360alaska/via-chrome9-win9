@@ -766,8 +766,16 @@ _mesa_DeleteTextures( GLsizei n, const GLuint *textures)
 
    for (i = 0; i < n; i++) {
       if (textures[i] > 0) {
-         struct gl_texture_object *delObj
-            = _mesa_lookup_texture(ctx, textures[i]);
+         struct gl_texture_object *delObj;
+
+         /* VXGL .821: the look-up and the removal of the name are one step under the shared lock. Two threads deleting the same name
+          * both found it and both released it (freed twice), and a thread binding it between another's look-up and release referenced
+          * freed memory. Only the thread that removes the name releases the hash table's reference. */
+         _glthread_LOCK_MUTEX(ctx->Shared->Mutex);
+         delObj = _mesa_lookup_texture(ctx, textures[i]);
+         if (delObj)
+            _mesa_HashRemove(ctx->Shared->TexObjects, delObj->Name);
+         _glthread_UNLOCK_MUTEX(ctx->Shared->Mutex);
 
          if (delObj) {
 	    _mesa_lock_texture(ctx, delObj);
@@ -787,12 +795,7 @@ _mesa_DeleteTextures( GLsizei n, const GLuint *textures)
 
             ctx->NewState |= _NEW_TEXTURE;
 
-            /* The texture _name_ is now free for re-use.
-             * Remove it from the hash table now.
-             */
-            _glthread_LOCK_MUTEX(ctx->Shared->Mutex);
-            _mesa_HashRemove(ctx->Shared->TexObjects, delObj->Name);
-            _glthread_UNLOCK_MUTEX(ctx->Shared->Mutex);
+            /* (VXGL .821: the name was removed from the hash table above, with the look-up.) */
 
             /* Unreference the texobj.  If refcount hits zero, the texture
              * will be deleted.
@@ -826,6 +829,7 @@ _mesa_BindTexture( GLenum target, GLuint texName )
    const GLuint unit = ctx->Texture.CurrentUnit;
    struct gl_texture_unit *texUnit = &ctx->Texture.Unit[unit];
    struct gl_texture_object *newTexObj = NULL;
+   struct gl_texture_object *heldTexObj = NULL; /* VXGL .821: the reference taken with the look-up */
    ASSERT_OUTSIDE_BEGIN_END(ctx);
 
    if (MESA_VERBOSE & (VERBOSE_API|VERBOSE_TEXTURE))
@@ -860,15 +864,46 @@ _mesa_BindTexture( GLenum target, GLuint texName )
    }
    else {
       /* non-default texture object */
+      /* VXGL .821: look-up, creation, insertion and a reference of our own are one step under the shared lock. Mesa looked the name
+       * up, created and inserted in separate steps: two threads binding a missing name both created it, and a texture deleted by
+       * another thread between the look-up and the bind below was freed while this thread still used it. The reference (held in
+       * heldTexObj) keeps the object alive until the bind has taken its own; it is released at the end. */
+      _glthread_LOCK_MUTEX(ctx->Shared->Mutex);
       newTexObj = _mesa_lookup_texture(ctx, texName);
-      if (newTexObj) {
-         /* error checking */
-         if (newTexObj->Target != 0 && newTexObj->Target != target) {
-            /* the named texture object's dimensions don't match the target */
-            _mesa_error( ctx, GL_INVALID_OPERATION,
-                         "glBindTexture(wrong dimensionality)" );
+      if (!newTexObj) {
+         /* if this is a new texture id, allocate a texture object now */
+         newTexObj = (*ctx->Driver.NewTextureObject)(ctx, texName, target);
+         if (!newTexObj) {
+            _glthread_UNLOCK_MUTEX(ctx->Shared->Mutex);
+            _mesa_error(ctx, GL_OUT_OF_MEMORY, "glBindTexture");
             return;
          }
+         /* and insert it into hash table (its first reference is the table's) */
+         _mesa_HashInsert(ctx->Shared->TexObjects, texName, newTexObj);
+      }
+      else if (newTexObj->Target != 0 && newTexObj->Target != target) {
+         /* the named texture object's dimensions don't match the target */
+         _glthread_UNLOCK_MUTEX(ctx->Shared->Mutex);
+         _mesa_error( ctx, GL_INVALID_OPERATION,
+                      "glBindTexture(wrong dimensionality)" );
+         return;
+      }
+      /* VXGL .840 (the advisor's MASTER_836D D S4): the object already bound to this target: nothing to do (no reference taken and given
+       * back, three lock pairs, and no FLUSH_VERTICES). Decided under the shared lock, so a name another thread deleted and made again
+       * binds the new object */
+      {const struct gl_texture_object *cur=target==GL_TEXTURE_1D?texUnit->Current1D:target==GL_TEXTURE_2D?texUnit->Current2D:
+        target==GL_TEXTURE_3D?texUnit->Current3D:target==GL_TEXTURE_CUBE_MAP_ARB?texUnit->CurrentCubeMap:target==GL_TEXTURE_RECTANGLE_NV?texUnit->CurrentRect:NULL;
+       if (cur == newTexObj && newTexObj->Target == target && ctx->Shared->RefCount == 1) { /* (a context sharing its textures binds again to see another's changes: the full path, as before) */
+          _glthread_UNLOCK_MUTEX(ctx->Shared->Mutex);
+          return;
+       }}
+      _glthread_LOCK_MUTEX(newTexObj->Mutex);
+      newTexObj->RefCount++;
+      _glthread_UNLOCK_MUTEX(newTexObj->Mutex);
+      heldTexObj = newTexObj;
+      _glthread_UNLOCK_MUTEX(ctx->Shared->Mutex);
+
+      {
          if (newTexObj->Target == 0 && target == GL_TEXTURE_RECTANGLE_NV) {
             /* have to init wrap and filter state here - kind of klunky */
             newTexObj->WrapS = GL_CLAMP_TO_EDGE;
@@ -884,19 +919,6 @@ _mesa_BindTexture( GLenum target, GLuint texName )
                (*ctx->Driver.TexParameter)( ctx, target, newTexObj, GL_TEXTURE_MIN_FILTER, fparam_filter );
             }
          }
-      }
-      else {
-         /* if this is a new texture id, allocate a texture object now */
-	 newTexObj = (*ctx->Driver.NewTextureObject)(ctx, texName, target);
-         if (!newTexObj) {
-            _mesa_error(ctx, GL_OUT_OF_MEMORY, "glBindTexture");
-            return;
-         }
-
-         /* and insert it into hash table */
-         _glthread_LOCK_MUTEX(ctx->Shared->Mutex);
-         _mesa_HashInsert(ctx->Shared->TexObjects, texName, newTexObj);
-         _glthread_UNLOCK_MUTEX(ctx->Shared->Mutex);
       }
       newTexObj->Target = target;
    }
@@ -929,12 +951,16 @@ _mesa_BindTexture( GLenum target, GLuint texName )
       default:
          /* Bad target should be caught above */
          _mesa_problem(ctx, "bad target in BindTexture");
+         _mesa_reference_texobj(&heldTexObj, NULL); /* VXGL .821 */
          return;
    }
 
    /* Pass BindTexture call to device driver */
    if (ctx->Driver.BindTexture)
       (*ctx->Driver.BindTexture)( ctx, target, newTexObj );
+
+   /* VXGL .821: the unit holds its own reference now; release the one taken with the look-up */
+   _mesa_reference_texobj(&heldTexObj, NULL);
 }
 
 
@@ -968,12 +994,16 @@ _mesa_PrioritizeTextures( GLsizei n, const GLuint *texName,
 
    for (i = 0; i < n; i++) {
       if (texName[i] > 0) {
-         struct gl_texture_object *t = _mesa_lookup_texture(ctx, texName[i]);
+         struct gl_texture_object *t;
+         /* VXGL .822: under the shared lock, so another thread cannot remove and free it meanwhile */
+         _glthread_LOCK_MUTEX(ctx->Shared->Mutex);
+         t = _mesa_lookup_texture(ctx, texName[i]);
          if (t) {
             t->Priority = CLAMP( priorities[i], 0.0F, 1.0F );
 	    if (ctx->Driver.PrioritizeTexture)
 	       ctx->Driver.PrioritizeTexture( ctx, t, t->Priority );
          }
+         _glthread_UNLOCK_MUTEX(ctx->Shared->Mutex);
       }
    }
 
@@ -1017,13 +1047,19 @@ _mesa_AreTexturesResident(GLsizei n, const GLuint *texName,
          _mesa_error(ctx, GL_INVALID_VALUE, "glAreTexturesResident");
          return GL_FALSE;
       }
+      /* VXGL .822: the look-up and the driver's answer under the shared lock (another thread cannot free it meanwhile) */
+      _glthread_LOCK_MUTEX(ctx->Shared->Mutex);
       t = _mesa_lookup_texture(ctx, texName[i]);
       if (!t) {
+         _glthread_UNLOCK_MUTEX(ctx->Shared->Mutex);
          _mesa_error(ctx, GL_INVALID_VALUE, "glAreTexturesResident");
          return GL_FALSE;
       }
-      if (!ctx->Driver.IsTextureResident ||
-          ctx->Driver.IsTextureResident(ctx, t)) {
+      {
+         const GLboolean resident = !ctx->Driver.IsTextureResident ||
+                                    ctx->Driver.IsTextureResident(ctx, t);
+         _glthread_UNLOCK_MUTEX(ctx->Shared->Mutex);
+      if (resident) {
          /* The texture is resident */
 	 if (!allResident)
 	    residences[i] = GL_TRUE;
@@ -1036,6 +1072,7 @@ _mesa_AreTexturesResident(GLsizei n, const GLuint *texName,
 	       residences[j] = GL_TRUE;
 	 }
 	 residences[i] = GL_FALSE;
+      }
       }
    }
    
@@ -1064,10 +1101,16 @@ _mesa_IsTexture( GLuint texture )
    if (!texture)
       return GL_FALSE;
 
-   t = _mesa_lookup_texture(ctx, texture);
-
-   /* IsTexture is true only after object has been bound once. */
-   return t && t->Target;
+   {
+      GLboolean r;
+      /* VXGL .822: the look-up and the read under the shared lock (another thread cannot free it meanwhile) */
+      _glthread_LOCK_MUTEX(ctx->Shared->Mutex);
+      t = _mesa_lookup_texture(ctx, texture);
+      /* IsTexture is true only after object has been bound once. */
+      r = t && t->Target;
+      _glthread_UNLOCK_MUTEX(ctx->Shared->Mutex);
+      return r;
+   }
 }
 
 /* Simplest implementation of texture locking: Grab the a new mutex in

@@ -53,7 +53,7 @@ const static DD32BITDRIVERDATA_t drv_vmhal486 = {
 /*
  * pre-declare our HAL fns
  */
-DWORD __loadds __far __fastcall HALDestroyDriver(LPDDHAL_DESTROYDRIVERDATA);
+DWORD DDAPI HALDestroyDriver(LPDDHAL_DESTROYDRIVERDATA); /* .843 (REVIEW_841K 8a 1): FAR PASCAL as every other 16-bit callback (DDRAW16 passes the argument on the stack; __fastcall read it from a register) */
 
 #define FB_MEM_POOL 16777216UL
 
@@ -63,7 +63,7 @@ DWORD __loadds __far __fastcall HALDestroyDriver(LPDDHAL_DESTROYDRIVERDATA);
 static DDHAL_DDCALLBACKS_t cbDDCallbacks = {
 	sizeof(DDHAL_DDCALLBACKS_t),
 	0,                          // dwFlags
-	HALDestroyDriver,           // DestroyDriver
+	(LPDDHAL_DESTROYDRIVER)HALDestroyDriver, // DestroyDriver (.843: DDAPI, cast as at line 401: the header types every callback __fastcall)
 	NULL,                       // CreateSurface
 	NULL,                       // SetColorKey
 	NULL,                       // SetMode
@@ -199,13 +199,13 @@ static void buildDDHALInfo(VMDAHAL_t __far *hal, int modeidx)
 	DWORD               stride;
 	static DWORD    dwpFOURCCs[] = 
 	{
-		MAKEFOURCC('Y', 'U', 'Y', '2'), /* v10.108: overlay formats (the HAL accepts them only when the overlay is on) */
+		MAKEFOURCC('D', 'X', 'T', '1'), /* v10.199: compressed textures (the HAL's texture formats); .885 (R10-205): first, always offered */
+		MAKEFOURCC('D', 'X', 'T', '3'),
+		MAKEFOURCC('D', 'X', 'T', '5'),
+		MAKEFOURCC('Y', 'U', 'Y', '2'), /* v10.108: overlay formats (the HAL accepts them only when the overlay is on); .885: listed only then */
 		MAKEFOURCC('Y', 'V', '1', '2'),
 		MAKEFOURCC('I', '4', '2', '0'),
-		MAKEFOURCC('I', 'Y', 'U', 'V'),
-		MAKEFOURCC('D', 'X', 'T', '1'), /* v10.199: compressed textures (the HAL's texture formats) */
-		MAKEFOURCC('D', 'X', 'T', '3'),
-		MAKEFOURCC('D', 'X', 'T', '5')
+		MAKEFOURCC('I', 'Y', 'U', 'V')
 	};
 //	DWORD               bufpos;
 
@@ -268,9 +268,10 @@ static void buildDDHALInfo(VMDAHAL_t __far *hal, int modeidx)
 	hal->ddHALInfo.vmiData.dwNumHeaps  = 0;
 	heap = 0;
 	/* v10.59: the 32-bit HAL registers Flip only after the VxD verified display-start flipping.
-	 * v10.330 (review #72): Flip is advertised only with that callback; FB_SUPPORT_FLIPING alone (set on the shadow path, DIRECT_VRAM = 0, where the
-	 * HAL registers no Flip) advertised flipping that nothing carried out */
-	can_flip = hal->cb32.Flip != 0;
+	 * v10.330 (review #72): Flip is advertised only with that callback (.883: the shadow path, which set FB_SUPPORT_FLIPING without one, is gone) */
+	/* .810 (review of .809, second pass #10): the overlay registers Flip too (its chains), without the display's check: SetExclusiveMode is
+	 * registered with Flip only when the VxD verified display-start flipping (vx_ddraw.c), so both together mean the display can flip */
+	can_flip = hal->cb32.Flip != 0 && (hal->cb32.flags & VX_CB32_DISPFLIP) != 0; /* .851 (REVIEW_850B 38f): its own flag (SetExclusiveMode is always registered now) */
 	
 	stride = hda->stride;
 
@@ -336,8 +337,8 @@ static void buildDDHALInfo(VMDAHAL_t __far *hal, int modeidx)
 		hal->ddHALInfo.ddCaps.dwCaps |= DDCAPS_PALETTE;
 		hal->ddHALInfo.ddCaps.dwPalCaps = 0x00000054UL; /* DDPCAPS_8BIT | DDPCAPS_ALLOW256 | DDPCAPS_PRIMARYSURFACE */
 	}
-	/* 3D support */
-	if(hal->d3dhal_global != NULL)
+	/* 3D support; .894 (CRITIQUE_R16A_890 R10-339): not at 8 bpp (the engine draws only RGB565 / 8888 targets: an 8-bit game saw a 3D HAL it could not use) */
+	if(hal->d3dhal_global != NULL && hda->bpp > 8)
 	{
 		hal->ddHALInfo.ddCaps.dwCaps         |= DDCAPS_3D;
 		hal->ddHALInfo.ddCaps.dwCaps2        |= hal->d3dhal_flags.caps2; /* v10.150: was '=' */
@@ -358,9 +359,10 @@ static void buildDDHALInfo(VMDAHAL_t __far *hal, int modeidx)
 	hal->ddHALInfo.ddCaps.dwAlphaBltConstBitDepths = 0;
 	hal->ddHALInfo.ddCaps.dwAlphaBltPixelBitDepths = 0;
 	hal->ddHALInfo.ddCaps.dwAlphaBltSurfaceBitDepths = 0;
+	hal->ddHALInfo.ddCaps.ddsCaps.dwCaps |= DDSCAPS_PRIMARYSURFACE; /* .885 (CRITIQUE_884 R10-205): the primary is always given (fpPrimary, its size and pitch); only FLIP and BACKBUFFER need can_flip */
 	if(can_flip)
 	{
-		hal->ddHALInfo.ddCaps.ddsCaps.dwCaps |= DDSCAPS_FLIP | DDSCAPS_PRIMARYSURFACE | DDSCAPS_BACKBUFFER;
+		hal->ddHALInfo.ddCaps.ddsCaps.dwCaps |= DDSCAPS_FLIP | DDSCAPS_BACKBUFFER;
 		/* v10.59: the 32-bit HAL honours DDFLIP_NOVSYNC and DDFLIP_INTERVALn (DirectDraw strips them unless advertised) */
 		hal->ddHALInfo.ddCaps.dwCaps2 |= 0x00200000UL /* DDCAPS2_FLIPINTERVAL */ | 0x00400000UL /* DDCAPS2_FLIPNOVSYNC */;
 	}
@@ -368,14 +370,17 @@ static void buildDDHALInfo(VMDAHAL_t __far *hal, int modeidx)
 	/* v10.74: offscreen surfaces wider than the screen (DirectDraw refuses them with E_INVALIDARG unless this is advertised).
 	 * VXCreate still limits the pitch to 0x3FF8 bytes. Set after every other dwCaps2 assignment so nothing clears it. */
 	hal->ddHALInfo.ddCaps.dwCaps2 |= DDCAPS2_WIDESURFACES;
+	/* .900 (CRITIQUE_R17A_897 R10-379): DDCAPS2_PRIMARYGAMMA (0x00020000) at 16 and 32 bpp, as D3D8's Caps2 FULLSCREENGAMMA already says (the
+	 * gamma ramp works, VX2GAMMA): a DirectX 7 or older program saw no gamma control on the primary. Not at 8 bpp: the DAC is the palette */
+	if(hda->bpp > 8) hal->ddHALInfo.ddCaps.dwCaps2 |= 0x00020000UL;
 
   /*
    * fill in rops supported
    */
-	for(ii=0; ii<DD_ROP_SPACE; ii++)
-	{
-		hal->ddHALInfo.ddCaps.dwRops[ii] = 0xFFFFFFFFUL;// JH: we have all ROP3s :-)
-	}
+	/* review: the 16 ROP3s that read no pattern (index n * 0x11), the ones VXBlit carries out (the engine, else the CPU); a pattern ROP
+	 * is refused before anything is drawn, so it is not advertised (every bit was: DDERR_UNSUPPORTED instead of the runtime's answer) */
+	for(ii=0; ii<DD_ROP_SPACE; ii++) hal->ddHALInfo.ddCaps.dwRops[ii] = 0;
+	for(ii=0; ii<256; ii+=0x11) hal->ddHALInfo.ddCaps.dwRops[ii>>5] |= 1UL<<(ii&31);
 
 	/*
 	 * required alignments of the scan lines for each kind of memory
@@ -408,7 +413,7 @@ static void buildDDHALInfo(VMDAHAL_t __far *hal, int modeidx)
 	/*
 	 *  FOURCC
 	 */
-	hal->ddHALInfo.ddCaps.dwNumFourCCCodes = sizeof(dwpFOURCCs)/sizeof(DWORD);
+	hal->ddHALInfo.ddCaps.dwNumFourCCCodes = hal->cb32.UpdateOverlay ? sizeof(dwpFOURCCs)/sizeof(DWORD) : 3; /* .885 (CRITIQUE_884 R10-205): the four YUV codes only with the overlay (their only route) */
 	hal->ddHALInfo.lpdwFourCC = &dwpFOURCCs[0];
 
   hal->ddHALInfo.ddCaps.dwMinOverlayStretch   = 1000; /* v10.112: lowered to 63 (shrink down to 1/16, the HQV limit) when the overlay is on, below */
@@ -420,7 +425,7 @@ static void buildDDHALInfo(VMDAHAL_t __far *hal, int modeidx)
 
 	/* v10.106: video overlay (V1), advertised only when the 32-bit HAL found ACCEL_OVERLAY set in the VxD (it then fills cb32.UpdateOverlay): YUY2 surfaces (and RGB565 when enabled),
 	 * destination colour key, stretching (no shrinking), one visible overlay. */
-	if(hal->getScanLine32) hal->ddHALInfo.ddCaps.dwCaps |= DDCAPS_READSCANLINE; /* v10.139 (review F09): GetScanLine is offered (registry SCANLINE 1) */
+	if(hal->getScanLine32) hal->ddHALInfo.ddCaps.dwCaps |= DDCAPS_READSCANLINE; /* v10.139 (review F09): GetScanLine is offered (the counter answers: the 32-bit HAL's test) */
 	if(hal->cb32.UpdateOverlay)
 	{
 		hal->ddHALInfo.ddCaps.dwCaps |= DDCAPS_OVERLAY | DDCAPS_OVERLAYFOURCC | DDCAPS_OVERLAYSTRETCH;
@@ -446,15 +451,15 @@ static void buildDDHALInfo(VMDAHAL_t __far *hal, int modeidx)
 	/*
 	 * D3D HAL
 	 */
-	hal->ddHALInfo.lpD3DGlobalDriverData = (ULONG_PTR)hal->d3dhal_global;
-	hal->ddHALInfo.lpD3DHALCallbacks     = (ULONG_PTR)hal->d3dhal_callbacks;
+	hal->ddHALInfo.lpD3DGlobalDriverData = hda->bpp > 8 ? (ULONG_PTR)hal->d3dhal_global : 0; /* .894 (R10-339): none at 8 bpp */
+	hal->ddHALInfo.lpD3DHALCallbacks     = hda->bpp > 8 ? (ULONG_PTR)hal->d3dhal_callbacks : 0;
 	
 	/*
 	 * Exec Buffers (active when fill)
 	 */
 	_fmemset(&cbDDExeBufCallbacks, 0, sizeof(DDHAL_DDEXEBUFCALLBACKS_t));
 	cbDDExeBufCallbacks.dwSize = sizeof(DDHAL_DDEXEBUFCALLBACKS_t);
-	if(hal->ddHALInfo.lpDDExeBufCallbacks == NULL)
+	if(hal->ddHALInfo.lpDDExeBufCallbacks == NULL && hda->bpp > 8) /* .894 (R10-339): left NULL at 8 bpp (the block at the top only skipped the kept pointer; this filled it anyway) */
 	{
 		hal->ddHALInfo.lpDDExeBufCallbacks = &cbDDExeBufCallbacks;
 	}
@@ -523,9 +528,19 @@ BOOL DDCreateDriverObject(int bReset)
 	
 	if(modeidx == hal->modes_count)
 	{
-		
-		
-		return FALSE;
+		/* .810 (review of .809, second pass #11): the current mode missing from the 32-bit DLL's table is described in it (added, or over the
+		 * last entry when the table is full) instead of failing the driver object (not reached with today's modes) */
+		DDHALMODEINFO2_t __far *m;
+		modeidx = hal->modes_count < DISP_MODES_MAX ? (int)hal->modes_count : DISP_MODES_MAX - 1;
+		m = &hal->modes[modeidx];
+		_fmemset(m, 0, sizeof(*m));
+		m->dwWidth = hda->width; m->dwHeight = hda->height; m->dwBPP = hda->bpp;
+		m->lPitch = hda->pitch;
+		m->wFlags = hda->bpp == 8 ? DDMODEINFO_PALETTIZED : 0;
+		m->dwRBitMask = hda->bpp == 8 ? 0 : (hda->bpp == 16) ? 0xF800UL : 0xFF0000UL;
+		m->dwGBitMask = hda->bpp == 8 ? 0 : (hda->bpp == 16) ? 0x07E0UL : 0x00FF00UL;
+		m->dwBBitMask = hda->bpp == 8 ? 0 : (hda->bpp == 16) ? 0x001FUL : 0x0000FFUL;
+		if(modeidx == (int)hal->modes_count) hal->modes_count++;
 	}
 	
 	hal->vramLinear = hda->vram_pm32;
@@ -611,7 +626,7 @@ BOOL DDCreateDriverObject(int bReset)
 		hal->ddHALInfo.dwFlags |= DDHALINFO_GETDRIVERINFOSET;
 	}
 	
-	hal->ddHALInfo.dwFlags |= hal->cb32.flags;
+	hal->ddHALInfo.dwFlags |= hal->cb32.flags & ~VX_CB32_DISPFLIP;
 	hal->ddHALInfo.dwFlags |= (DDHALINFO_ISPRIMARYDISPLAY | DDHALINFO_MODEXILLEGAL); /* v10.58o: also without the 32-bit DLL */
 	
 	if(hal->cb32.WaitForVerticalBlank)
@@ -769,8 +784,9 @@ BOOL DDNewCallbackFns(DCICMD_t __far *lpDCICMD)
 	return TRUE;
 }
 
-DWORD __loadds __far __fastcall HALDestroyDriver(LPDDHAL_DESTROYDRIVERDATA lpDestroyDriverData)
+DWORD DDAPI HALDestroyDriver(LPDDHAL_DESTROYDRIVERDATA lpDestroyDriverData)
 {
+	if(!lpDestroyDriverData) return DDHAL_DRIVER_NOTHANDLED;
 	lpDestroyDriverData->ddRVal = DD_OK;
 	
 	lpDDHAL_SetInfo = NULL;

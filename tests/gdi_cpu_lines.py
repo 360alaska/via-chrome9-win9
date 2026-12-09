@@ -2,12 +2,13 @@
 """v10.507: the display driver's own solid lines (ACCEL_CPULINE), run in the delivered VX85598.DRV under Unicorn (16-bit protected mode,
 the frame buffer behind a big-limit selector), against the line rule of the engine path and DIBENG (VX2LINE): n = major length, m = minor,
 e0 = 2m - n - (1 when Y increases), n pixels, e >= 0 takes the minor step and adds 2(m - n), else adds 2m; the end point is not drawn.
-Checks every octant, 8/16/32 bpp, R2_COPYPEN / R2_NOTCOPYPEN / R2_BLACK / R2_XORPEN, clipped segments, polylines, the cursor handshake
+Checks every octant, 8/16/32 bpp, R2_COPYPEN / R2_NOTCOPYPEN / R2_BLACK / R2_XORPEN / R2_NOT (.804), clipped segments, polylines, the cursor handshake
 (no VxD call while the cursor state says direct and not drawn; the exclusion calls otherwise; a put-off show released) and the fall-back
 of what the path does not take (another ROP goes to DIBENG untouched)."""
 import random,struct,sys,pathlib
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent.parent/'verification'))
 from harness16 import Frontend
+from unicorn import UC_HOOK_CODE
 from unicorn.x86_const import *
 
 FB=0x200000; FBSEL=0x48; W,H=320,200
@@ -53,12 +54,15 @@ F.interrupt=_intr
 class Rig:
  def __init__(self):
   global RIG
-  fe=F(protected=True,backend=Backend(),connect=True);u=fe.u;self.fe=fe;self.u=u;self.ops=[];RIG=self
+  fe=F(protected=True,backend=Backend(),connect=True,detailed_imports=True);u=fe.u;self.fe=fe;self.u=u;self.ops=[];self.dib=[];RIG=self
   gdt=bytes(u.mem_read(0x80000,72))+struct.pack('<HHBBBB',0xffff,FB&0xffff,(FB>>16)&255,0x92,0x8f,(FB>>24)&255)
   u.mem_write(0x80000,gdt);u.reg_write(UC_X86_REG_GDTR,(0,0x80000,len(gdt)-1,0))
   u.mem_map(FB,0x100000)
   self.sym=fe.sym;self.A=0x30000;self.S=32;self.submit_rc=SKIP
-  u.mem_write(0x41000,b'\xb8\x01\x00\xca\x1c\x00')  # DIB_Output stub: mov ax,1 / retf 28
+  # DIBENG's entries, each at its own place (ordinal x 16): DIB_Output (8) mov ax,1 / retf 28; DIB_BeginAccess (105) retf 14; DIB_EndAccess (106) retf 6.
+  # .804: with DIBENG's own cursor (mouse_vxd 0) the driver's lines call the last two around their writes; dib lists the entries called.
+  for o,code in ((8,b'\xb8\x01\x00\xca\x1c\x00'),(105,b'\xca\x0e\x00'),(106,b'\xca\x06\x00')):
+   u.mem_write(0x41000+o*16,code);u.hook_add(UC_HOOK_CODE,lambda uc,a,z,o:self.dib.append(o),o,0x41000+o*16,0x41000+o*16)
  def hda_lo(self): return struct.unpack('<H',bytes(self.u.mem_read(self.A+0x400+260,2)))[0]
  def set_cur(self,lo): self.u.mem_write(self.A+0x400+260,struct.pack('<HH',lo,0x4355))
  def dw(self,name,val,fmt='<H'): self.u.mem_write(0x20000+self.sym[name][1],struct.pack(fmt,val))
@@ -66,7 +70,7 @@ class Rig:
   if feat in (0x8001,0x8002,0x8003,0x8007):feat|=NOLIM  # v10.509: no length limit unless the test sets one
   u=self.u;A=self.A;S=self.S;pitch=W*bpp//8+64
   self.bpp=bpp;self.pitch=pitch
-  self.dw('_wEnabled',1);self.dw('_wBpp',bpp);self.dw('_wScreenX',W);self.dw('_wScreenY',H)
+  self.dw('_wEnabled',1);self.dw('_wBpp',bpp);self.dw('_wScreenX',W);self.dw('_wScreenY',H);self.dw('_mouse_vxd',1) # the VxD's cursor, as on the boards
   u.mem_write(0x20000+self.sym['_hda'][1],struct.pack('<HH',0x400,S))
   u.mem_write(0x20000+self.sym['_lpDriverPDevice'][1],struct.pack('<HH',0x100,S))
   dev=struct.pack('<HHHHBBIIIIHHH',0x5250,W,H,pitch,1,bpp,0,pitch,0,0,FBSEL,0x8000,0x400)
@@ -81,7 +85,7 @@ class Rig:
   if clip:u.mem_write(A+0x2f0,struct.pack('<4h',*clip))
   fp=lambda o:struct.pack('<HH',o,S)
   args=(fp(0x2f0) if clip else b'\0\0\0\0')+fp(0x240)+b'\0\0\0\0'+fp(0x200)+fp(0x300)+struct.pack('<HH',len(pts),18)+fp(0x100)
-  self.ops=[]
+  self.ops=[];self.dib=[]
   return self.fe.call('Output',args,incoming_ds=self.fe.sel['stack'])
  def spans(self,style,data,rop,brush,clip=None):
   u=self.u;A=self.A;S=self.S
@@ -96,12 +100,12 @@ class Rig:
  def model(self,segs_pts,rop,color,clip=None):
   b=bytearray(self.bg);bp=self.bpp//8;mask=(1<<self.bpp)-1
   cl,ct,cr,cb=clip if clip else (0,0,W,H);cl=max(cl,0);ct=max(ct,0);cr=min(cr,W);cb=min(cb,H)
-  c={13:color&mask,4:(~color)&mask,1:0,7:color&mask}[rop]
+  c={13:color&mask,4:(~color)&mask,1:0,7:color&mask,6:mask}[rop] # 6: R2_NOT, every bit inverted (.804)
   for i in range(len(segs_pts)-1):
    for x,y in line_model(*segs_pts[i],*segs_pts[i+1]):
     if not(cl<=x<cr and ct<=y<cb):continue
     o=y*self.pitch+x*bp;v=int.from_bytes(b[o:o+bp],'little')
-    v=(v^c) if rop==7 else c
+    v=(v^c) if rop in (6,7) else c
     b[o:o+bp]=v.to_bytes(bp,'little')
   return bytes(b)
 
@@ -109,7 +113,7 @@ def main():
  r=Rig();fails=0;cases=0
  rng=random.Random(507)
  for bpp in (8,16,32):
-  for rop in (13,4,1,7):
+  for rop in (13,4,1,7,6):
    for trial in range(12):
     r.setup(bpp)
     n=rng.randint(2,6);pts=[]
@@ -147,10 +151,15 @@ def main():
  if busy:fails+=1;print('FAIL busy count left',busy)
  r.setup(32,feat=0x8001);rv=r.output([(10,10),(60,40)],13,0xFF);cases+=1
  if r.ops!=[OP_RECT,OP_END]:fails+=1;print('FAIL ACCEL_GDIFAST 0 should bracket: ops',[hex(o) for o in r.ops])
- # what the path does not take: ACCEL_CPULINE 0, R2_NOT, a styled pen -> nothing drawn here (DIBENG's stub)
- for feat,rop,style in ((0x8002,13,0),(0x8003,6,0),(0x8003,13,5)):
+ # what the path does not take: ACCEL_CPULINE 0, another ROP2 (R2_MASKPEN), a styled pen -> nothing drawn here (DIBENG's stub is called)
+ for feat,rop,style in ((0x8002,13,0),(0x8003,9,0),(0x8003,13,5)):
   r.setup(16,feat=feat);rv=r.output([(10,10),(200,40)],rop,0xFF,style=style);cases+=1
-  if r.fb()!=r.bg:fails+=1;print('FAIL not taken',hex(feat),rop,style)
+  if r.fb()!=r.bg or r.dib!=[8] or r.ops:fails+=1;print('FAIL not taken',hex(feat),rop,style,r.dib)
+ # .804: DIBENG's own cursor (no VxD cursor): DIBENG excludes it around the driver's writes (DIB_BeginAccess, DIB_EndAccess), the VxD's fast path as before
+ r.setup(32);r.dw('_mouse_vxd',0);pts=[(10,10),(60,40),(20,90)];rv=r.output(pts,13,0xFF);cases+=1
+ if rv!=1 or r.dib!=[105,106] or r.ops or r.fb()!=r.model(pts,13,0xFF):fails+=1;print('FAIL DIBENG cursor exclusion',rv,r.dib,[hex(o) for o in r.ops])
+ r.setup(32,cur=3);r.dw('_mouse_vxd',0);rv=r.output(pts,7,0xFF);cases+=1
+ if rv!=1 or r.dib!=[105,106] or r.ops!=[OP_RECT,OP_END]:fails+=1;print('FAIL both exclusions',rv,r.dib,[hex(o) for o in r.ops])
  # DIBENG's access hooks (ACCEL_GDIFAST): no VxD call while the cursor state allows it, the calls otherwise, paired, the busy count back to 0
  def acc(flags,begin):
   if begin:a=struct.pack('<HHHHHHH',flags,50,60,10,20,0x100,r.S);r.ops=[];r.fe.call('BEGINACCESS_VXD',a,incoming_ds=r.fe.sel['stack'])

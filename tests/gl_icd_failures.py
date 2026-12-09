@@ -84,9 +84,11 @@ def batch_case(root, max_batch, fail):
         else:
             assert code == 0x85500021, hex(code)
             d.write(output, 0)
+        if d.arg(5):
+            d.write(d.arg(5), d.arg(4))  # .900L (R18_900K Q01 B6): vxd_call_n's reply length, the whole reply
         return 1
 
-    d.hook('vxd_call', ioctl)
+    d.hook('vxd_call_n', ioctl)  # .900L: vxd_call is vxd_call_n's wrapper (Q01 B6); the queue's send calls vxd_call_n itself
     assert d.call('vxgl_submit', ctx, draw) == 0 and not calls
     result = d.call('vxgl_submit', ctx, draw if max_batch == 2 else clear)
     expected = [0x85500024] if fail or max_batch == 2 else [0x85500024, 0x85500021]
@@ -98,7 +100,7 @@ def seed_case(root, fail):
     d = ICD(root)
     fb, dd, dd_vt, surface, surface_vt, pixels = (0x220000 + 0x1000*i for i in range(6))
     # vxgl_fb layout from the Watcom ICD (Mesa 7.0.3, 32-bit packing).
-    width, back, fmt, cpu, color_bits, pf = (0x3b8, 0x3c0, 0x3d8, 0x3f0, 0x45c, 0x478)
+    width, back, fmt, cpu, color_bits, pf = (0x3b8, 0x3c0, 0x3d8, 0x3f0, 0x4bc, 0x4d8)  # .900L (R18_900K Q03 B13): dmg[2][VXGL_DMG_N] (+96 bytes) before cb and pf
     create, blt, lock, unlock, release = (0x230000 + 0x100*i for i in range(5))
     d.write(fb + color_bits, 32)
     d.write(fb + pf, 3)  # double-buffered colour only
@@ -228,11 +230,15 @@ def validate_case(root, have_dd7):
     d.hook(stubs['FreeLibrary'], lambda: 1, 1)
     d.hook('vxgl_log', lambda: 0)
     d.hook('vxgl_vxd_info', lambda: 1)
+    letter = int(re.search(r"-DDRV_VER_LETTER=(\d+)", (root / 'build.py').read_text()).group(1))
+    sub = int(re.search(r"-DDRV_VER_SUB=(\d+)", (root / 'build.py').read_text()).group(1))
     def texdbg():
-        d.write(d.arg(1), 0x75, build, 0, 0, 0, 0, 0, 0)
+        if d.arg(0) == 0x74:  # .900L (R18_900K Q02 B7): the letter and its second letter asked too
+            d.write(d.arg(1), 0x74, build, letter, sub, 0, 0, 0, 0)
+        else:
+            d.write(d.arg(1), 0x75, build, 0, 0, 0, 0, 0, 0)
         return 1
     d.hook('texdbg', texdbg)
-    d.write(d.sym['icd_enabled'], 1)
     d.write(d.sym['vxgl_gone'], 0)
     sp, end = 0x200000, 0x10000
     d.write(sp, end, 2)

@@ -13,13 +13,7 @@
 #define DBG 0
 #endif
 
-#ifndef HAVE_HW_DEPTH_SPANS
-#define HAVE_HW_DEPTH_SPANS 0
-#endif
 
-#ifndef HAVE_HW_DEPTH_PIXELS
-#define HAVE_HW_DEPTH_PIXELS 0
-#endif
 
 static void TAG(WriteDepthSpan)( GLcontext *ctx,
                                  struct gl_renderbuffer *rb,
@@ -36,14 +30,6 @@ static void TAG(WriteDepthSpan)( GLcontext *ctx,
 
 	 y = Y_FLIP( y );
 
-#if HAVE_HW_DEPTH_SPANS
-	 (void) x1; (void) n1;
-
-	 if ( DBG ) fprintf( stderr, "WriteDepthSpan 0..%d (x1 %d)\n",
-			     (int)n, (int)x );
-
-	 WRITE_DEPTH_SPAN();
-#else
 	 HW_CLIPLOOP()
 	    {
 	       GLint i = 0;
@@ -63,27 +49,11 @@ static void TAG(WriteDepthSpan)( GLcontext *ctx,
 	       }
 	    }
 	 HW_ENDCLIPLOOP();
-#endif
       }
    HW_WRITE_UNLOCK();
 }
 
 
-#if HAVE_HW_DEPTH_SPANS
-/* implement MonoWriteDepthSpan() in terms of WriteDepthSpan() */
-static void
-TAG(WriteMonoDepthSpan)( GLcontext *ctx, struct gl_renderbuffer *rb,
-                         GLuint n, GLint x, GLint y,
-                         const void *value, const GLubyte mask[] )
-{
-   const GLuint depthVal = *((GLuint *) value);
-   GLuint depths[MAX_WIDTH];
-   GLuint i;
-   for (i = 0; i < n; i++)
-      depths[i] = depthVal;
-   TAG(WriteDepthSpan)(ctx, rb, n, x, y, depths, mask);
-}
-#else
 static void TAG(WriteMonoDepthSpan)( GLcontext *ctx,
                                      struct gl_renderbuffer *rb,
                                      GLuint n, GLint x, GLint y,
@@ -121,7 +91,6 @@ static void TAG(WriteMonoDepthSpan)( GLcontext *ctx,
       }
    HW_WRITE_UNLOCK();
 }
-#endif
 
 
 static void TAG(WriteDepthPixels)( GLcontext *ctx,
@@ -140,11 +109,6 @@ static void TAG(WriteDepthPixels)( GLcontext *ctx,
 
 	 if ( DBG ) fprintf( stderr, "WriteDepthPixels\n" );
 
-#if HAVE_HW_DEPTH_PIXELS
-	 (void) i;
-
-	 WRITE_DEPTH_PIXELS();
-#else
 	 HW_CLIPLOOP()
 	    {
 	       if ( mask ) {
@@ -165,7 +129,6 @@ static void TAG(WriteDepthPixels)( GLcontext *ctx,
 	       }
 	    }
 	 HW_ENDCLIPLOOP();
-#endif
       }
    HW_WRITE_UNLOCK();
 }
@@ -188,11 +151,6 @@ static void TAG(ReadDepthSpan)( GLcontext *ctx,
 
 	 if ( DBG ) fprintf( stderr, "ReadDepthSpan\n" );
 
-#if HAVE_HW_DEPTH_SPANS
-	 (void) x1; (void) n1;
-
-	 READ_DEPTH_SPAN();
-#else
 	 HW_CLIPLOOP()
 	    {
 	       GLint i = 0;
@@ -202,7 +160,6 @@ static void TAG(ReadDepthSpan)( GLcontext *ctx,
 	       }
 	    }
 	 HW_ENDCLIPLOOP();
-#endif
       }
    HW_READ_UNLOCK();
 }
@@ -221,11 +178,6 @@ static void TAG(ReadDepthPixels)( GLcontext *ctx,
 
 	 if ( DBG ) fprintf( stderr, "ReadDepthPixels\n" );
 
-#if HAVE_HW_DEPTH_PIXELS
-	 (void) i;
-
-	 READ_DEPTH_PIXELS();
-#else
 	 HW_CLIPLOOP()
 	    {
 	       for ( i = 0 ; i < n ;i++ ) {
@@ -235,7 +187,6 @@ static void TAG(ReadDepthPixels)( GLcontext *ctx,
 	       }
 	    }
 	 HW_ENDCLIPLOOP();
-#endif
       }
    HW_READ_UNLOCK();
 }
@@ -257,13 +208,6 @@ static void TAG(InitDepthPointers)(struct gl_renderbuffer *rb)
 }
 
 
-#if HAVE_HW_DEPTH_SPANS
-#undef WRITE_DEPTH_SPAN
-#undef WRITE_DEPTH_PIXELS
-#undef READ_DEPTH_SPAN
-#undef READ_DEPTH_PIXELS
-#else
 #undef WRITE_DEPTH
 #undef READ_DEPTH
-#endif
 #undef TAG

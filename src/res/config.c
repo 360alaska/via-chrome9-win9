@@ -16,7 +16,8 @@ typedef struct {
     short   XBorder;        /* vertical-line width                */
     short   YBorder;        /* horizontal-line width              */
 
-    /* default-system color values */
+    /* default-system color values. .900A (CRITIQUE_R17B_897, A04 #3): USER reads these as COLORREFs, bytes red, green, blue, 0; the field
+     * type below is RGBQUAD only by name (its fields are blue first): the initializers are in COLORREF order (0,0,128 is navy, as Windows') */
     RGBQUAD clrScrollbar;
     RGBQUAD clrDesktop;
     RGBQUAD clrActiveCaption;

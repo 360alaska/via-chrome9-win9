@@ -17,12 +17,13 @@ def cache_checks():
   leaf=uc.reg_read(UC_X86_REG_EAX);a,b,c,d=leaves.get(leaf,(0,0,0,0))
   uc.reg_write(UC_X86_REG_EAX,a);uc.reg_write(UC_X86_REG_EBX,b);uc.reg_write(UC_X86_REG_ECX,c);uc.reg_write(UC_X86_REG_EDX,d);return True
  u.hook_add(UC_HOOK_INSN,cpuid,None,1,0,UC_X86_INS_CPUID)
- ptes={}
+ ptes={};fail_one=[0]
  def copy_pte():
   lin,n,buf=g.arg(0),g.arg(1),g.arg(2);assert n==1
   idx=lin-(0xF1000000>>12)
   e={0:0xF0000000|0x1B,256:0xF0100000|0x83,2048:0xF0200000|0x01}.get(idx,0xF0FFF000|0x01)
-  ptes[idx]=e;u.mem_write(buf,pack([e]));return 0
+  if idx==2048 and fail_one[0]:return 0 # .843: the service failing for one page (the report must say so, not show a PTE of 0)
+  ptes[idx]=e;u.mem_write(buf,pack([e]));return 1 # (the VMM service answers nonzero when it copied)
  g.hook('__CopyPageTable',copy_pte)
  out=ARENA+0x4000
  u.mem_write(out,bytes([0xEE])*512)
@@ -41,6 +42,9 @@ def cache_checks():
  pages=[W(r,base+4+i) for i in range(cnt)];assert pages==[0,256,2048,16383],pages
  e=[W(r,base+8+i) for i in range(cnt)];assert e[0]&0x18==0x18 and e[1]&0x80 and e[2]==0xF0200001 and e[3]==0xF0FFF001
  cases.append('cache report: framebuffer address, mapping size and the page-table entries of the sampled pages are reported')
+ fail_one[0]=1;u.mem_write(out,bytes([0xEE])*512);g.call('VX_cache_report',(out,));r=bytes(u.mem_read(out,512));fail_one[0]=0
+ e=[W(r,base+8+i) for i in range(W(r,base+3))];assert e[2]==0xFFFFFFFF and e[3]==0xF0FFF001,[hex(x) for x in e]
+ cases.append('.843: a page whose table read failed is reported as failed (FFFFFFFF), not as a PTE of 0')
  # no CPUID: the registers must stay zero and nothing may fault
  return cases
 if __name__=='__main__':

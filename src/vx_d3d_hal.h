@@ -104,7 +104,7 @@ void VX_D3D_attach(int attach); /* v10.319: DllMain, process attach 1 / detach 0
 int VX_D3D_surface(DDRAWI_DDRAWSURFACE_LCL *,vx3dn_surface *);
 int VX_D3D_surface_target(DDRAWI_DDRAWSURFACE_LCL *,vx3dn_surface *); /* v10.456 */
 int VX_D3D_rt_texture(const DDRAWI_DDRAWSURFACE_LCL *); /* v10.456: ACCEL_D3D_RTTEX */
-extern uint32_t vx_d3d_rttex,vx_d3d_mipcap,vx_d3d_rt_waits,vx_d3d_texhint,vx_d3d_indexed,vx_d3d_ix[4];
+extern uint32_t vx_d3d_mipcap,vx_d3d_rt_waits,vx_d3d_texhint,vx_d3d_indexed,vx_d3d_ix[4];
 int VX_D3D_format(const DDPIXELFORMAT *,uint32_t *);
 int VX_D3D_texture_ok(uint32_t,uint32_t,uint32_t);
 uint32_t VX_D3D_texture_format(uint32_t);
@@ -124,9 +124,14 @@ uint32_t VX_D3D_format_bytes(uint32_t);
 #define VX_RAW_V8U8 34UL
 #define VX_RAW_L6V5U5 35UL
 #define VX_RAW_X8L8V8U8 36UL
+/* .826: Q8W8V8U8, V16U16, A2W10V10U10 (DirectX 8 formats only: no DirectX 7 list entry) */
+#define VX_RAW_Q8W8V8U8 38UL
+#define VX_RAW_V16U16 39UL
+#define VX_RAW_A2W10V10U10 40UL
 uint32_t VX_D3D_texture_pitch(uint32_t,uint32_t);
 uint32_t VX_D3D_texture_packed(uint32_t,uint32_t);
 uint32_t VX_D3D_texture_rows(uint32_t,uint32_t);
+#define VX_DXTCHAIN 0x4E484358UL /* a surface's dwReserved1 (local): the top level of a DXT chain whose block holds every level (vx_ddraw.c, v10.310) */
 DWORD WINAPI VX_D3D_GetDriverInfo(LPDDHAL_GETDRIVERINFODATA);
 DWORD WINAPI VX_D3D_Create(vx_ddi_create *);
 DWORD WINAPI VX_D3D_Destroy(vx_ddi_destroy *);
@@ -136,4 +141,12 @@ DWORD WINAPI VX_D3D_Validate(vx_ddi_validate *);
 DWORD WINAPI VX_D3D_QueryStats(vx_d3d_diag *);
 DWORD WINAPI VX_D3D_QueryTrace(DWORD *,DWORD);
 DWORD WINAPI VX_D3D_QueryStates(DWORD *,DWORD);
+/* .900A (SPEED_MW_899 MON-4, for S177): the HAL's IsBadReadPtr and IsBadWritePtr calls (VXDDRAW.DLL's own: vx_d3d_hal.c with its .inc
+ * files, vx_ddraw.c), counted and timed while a monitor profiles: vx_mon4 [0] read probes, [1] their TSC cycles / 16, [2] write probes,
+ * [3] their cycles / 16, [4] read probes of 64 KB or more (QueryPhases 1179-1183). The wrappers are defined at the end of vx_d3d_hal.c */
+#ifndef VX_MON4_IMPL
+BOOL vx_isbad_r(const void *p,UINT n);BOOL vx_isbad_w(void *p,UINT n);
+#define IsBadReadPtr(p,n) vx_isbad_r((p),(n))
+#define IsBadWritePtr(p,n) vx_isbad_w((p),(n))
+#endif
 #endif

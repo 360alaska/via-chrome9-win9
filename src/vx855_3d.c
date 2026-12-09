@@ -95,11 +95,12 @@ static uint32_t queue_backup[VX3D_QUEUE_SPAN/4];
 static uint32_t sf_table_backup[VX3D_SF_TABLE_SPAN/4];
 static unsigned long sf_allocation;
 static uint32_t fault_latched, running;
+/* .843 (REVIEW_841K 6c): the offset held to the 4 MB register window that is mapped (as read_fb / write_fb hold theirs), and to a whole word */
 static uint32_t read_mmio(void *unused,uint32_t at) {
- (void)unused; return *(volatile uint32_t *)(mmio_linear+at);
+ (void)unused; if(!mmio_linear || at>0x400000UL-4UL || (at&3)) return 0xBAD0BAD0UL; return *(volatile uint32_t *)(mmio_linear+at);
 }
 static void write_mmio(void *unused,uint32_t at,uint32_t value) {
- (void)unused; *(volatile uint32_t *)(mmio_linear+at)=value;
+ (void)unused; if(!mmio_linear || at>0x400000UL-4UL || (at&3)) return; *(volatile uint32_t *)(mmio_linear+at)=value;
 }
 static uint32_t read_fb(void *unused,uint32_t at) {
  (void)unused; if(at>vx_status.fb_bytes || vx_status.fb_bytes-at<4) return 0xBAD0BAD0UL; /* v9.91: never fault outside the mapped video memory */
@@ -252,7 +253,7 @@ static void recover_engine(void) {
   recover_info[3]=2;
  }
  flags=VX_irq_save(); seq_write(0x10,unlock); outp(0x3C4,old); VX_irq_restore(flags);
- /* .728 (Fable's check of Gemini's review, #5): as engine_reset (vx_native3d_vxd.c): after the pulses the cursor is programmed again at
+ /* .728 (a second check of an outside review, #5): as engine_reset (vx_native3d_vxd.c): after the pulses the cursor is programmed again at
   * its next show and the 2D side sets the engine up (and proves it) before its next operation */
  {extern volatile uint32_t vx2d_reset_epoch;extern void VX2D_3d_reset(void);vx2d_reset_epoch++;VX2D_3d_reset();}
  start=Get_System_Time();
@@ -630,7 +631,7 @@ unsigned long VX3D_test(const vx3d_request *user_request,vx3d_report *r) {
  running=1;
  r->probe_id=request->probe;
  r->display_draws_before=vx_status.draws;
- r->display_skips_before=vx_native_display_skips;
+ r->display_skips_before=0; /* .883 (R10-184): nothing is skipped (no shadow copy) */
  if(request->probe) {vx_native_display_hold=1; r->display_isolated=1;}
  if(request->probe==VX3D_SF_PROBE && (request->reserved&0xFF)==21 && (request->lab_flags&1048576UL)) {vx_route_dump(r); goto finish;}
  if(request->probe==VX3D_SF_PROBE && (request->reserved&0xFF)==21 && (request->lab_flags&2097152UL)) {vx_iga2_apply(r,request); goto finish;}
@@ -677,7 +678,7 @@ finish:
   }
  }
  r->display_draws_after=vx_status.draws;
- r->display_skips_after=vx_native_display_skips;
+ r->display_skips_after=0;
  vx_native_display_hold=0;
  /* Clean idle pixel failures can be followed by another fixed probe.
   * Timeout, bad guards, unreadable/busy status and control errors stop all. */

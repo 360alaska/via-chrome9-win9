@@ -59,37 +59,34 @@ typedef struct {
  uint32_t src_width; /* v10.104: the bitmap's width in pixels (used by RLE sources, 0 otherwise) */
 } vx2d_stretch;
 /* v10.116: GDI drawing from system memory (OP_VX_XFER). The VxD reads the source through its linear address (pages locked for the call).
- * XF_MONO   a 1-bit source fed to the engine through the host window (cookbook "host-fed mono bitmap", command CC0A0141, rows padded to 32 pixels and the box clipped
+ * XF_MONO   (op 1, removed in .885: U104) a 1-bit source fed to the engine through the host window (cookbook "host-fed mono bitmap", command CC0A0141, rows padded to 32 pixels and the box clipped
  *           to the destination): 1 bits are drawn in fg, 0 bits in bg (XF_TRANS: 0 bits leave the screen alone). ROP SRCCOPY only.
  * XF_STAGE  the CPU writes the source (1-bit expanded to fg/bg, or the screen's own depth copied) into the staging block in video memory, the engine then copies it to the screen with the ROP3
  *           (the proven screen-to-screen copy: every ROP3, XF_FIXPAT = the pattern operand is the solid colour pfg). For ROPs that read the destination (the CPU reads video memory at 30 MB/s).
- * XF_TEXT   (v10.116-v10.121, removed in v10.122: DIBENG drawing into a 1-bit buffer plus the engine was slower than DIBENG drawing the text itself; the fields box_lin..soft stay in the packet, unused)
+ * XF_TEXT   (op 3, v10.116-v10.121, removed in v10.122, its op and flags deleted in .885: DIBENG drawing into a 1-bit buffer plus the engine was slower than DIBENG drawing the text itself; the fields box_lin..soft stay in the packet, unused)
  * XF_SPANS  n spans (y, x0, x1; x1 exclusive) filled like tpl (op FILL, MONO or COLOR, its ROP, colours and pattern), one engine command each.
  * Registry ACCEL_HOST (default 22): 1 XF_MONO (off by default: no faster than DIBENG), 2 XF_STAGE with a 1-bit source, 4 XF_STAGE with a colour source, 8 unused, 16 XF_SPANS. ACCEL_HOST_MIN (default 256 pixels: XF_STAGE, XF_SPANS),
  * ACCEL_MONO_MIN (default 4096: XF_MONO). Live control 0xF7000000|mask (written to the DRV's copy too), counters 0xFFFFFE18 / 0xFFFFFE19. */
-#define VX2D_XF_MONO 1
+/* 1: XF_MONO, removed (.885, CRITIQUE_884 U104: no faster than DIBENG, off in every mask; the VxD answers it as an unknown op) */
 #define VX2D_XF_STAGE 2
-#define VX2D_XF_TEXT 3
+/* 3: XF_TEXT, removed (.885, CRITIQUE_884 R10-213c: no caller since v10.122; the VxD answers it as an unknown op) */
 #define VX2D_XF_SPANS 4
 #define VX2D_XF_SAVE 5 /* v10.124: SaveScreenBitmap: flags 1 save the rectangle dx,dy,w,h of the screen into the save block, 2 restore it (same rectangle, same mode), 4 discard. Engine copies; ACCEL_HOST bit 8 */
 #define VX2D_XF_SAVE_SIZE 0x400000UL
 #define VX2D_XF_TRANS 1
 #define VX2D_XF_FIXPAT 2
-#define VX2D_XF_OPQ 4
-#define VX2D_XF_BOXR 8
-#define VX2D_XF_INK 32 /* v10.119, XF_TEXT: the string has characters that draw something: a buffer without a set bit means DIBENG did not draw into it; handed back (reason 24) */
+/* 4, 8: XF_TEXT's OPQ and BOXR (gone with it, .885) */
+/* 32: XF_TEXT's INK (gone with it, .885) */
 #define VX2D_XF_RECTS 16 /* v10.118, XF_SPANS: the entries are rectangles of 4 words (y, x0, x1, height), at most 96 */
 #define VX2D_XF_COLPAT 64 /* .595, XF_STAGE: the ROP's pattern operand is the 8x8 block of realized brush pixels in tpl.pattern (screen-anchored, as VX2D_COLOR), not a solid colour */
 #define VX2D_XF_SPANS_MAX 128
 #define VX2D_XF_STAGE_SIZE 0x200000UL
 typedef struct {
  uint32_t cb,abi,op,flags,bpp,rop,fg,bg,pfg;
- uint32_t dx,dy,w,h; /* destination on the screen (XF_TEXT: where the buffer's pixel 0,0 lands, w x h = the buffer's size) */
+ uint32_t dx,dy,w,h; /* destination on the screen */
  uint32_t src_lin,src_bits,src_x,src_y,src_w,src_h; /* the bitmap: linear address of row 0, bits per pixel, the rectangle's first column and row, the bitmap's size */
  int32_t src_stride; /* bytes from row y to row y+1 (negative: the rows go up in memory) */
- uint32_t box_lin; /* XF_TEXT: the cell-box buffer (same layout), 0 = none */
- int32_t ol,ot,orr,ob; /* XF_TEXT with XF_OPQ: the opaque rectangle in buffer coordinates (right, bottom exclusive) */
- uint32_t soft; /* XF_TEXT: estimated edges */
+ uint32_t rsv_text[6]; /* .885 (R10-213c): XF_TEXT's box_lin, ol, ot, orr, ob, soft: reserved, unread (the packet's layout kept) */
  uint32_t mask_lin; /* linear address of the DRV's copy of the live mask (a WORD), 0 = none */
  uint32_t done,mask_out,result; /* written back: spans drawn, the live mask, the reason of a SKIP */
  uint32_t n; /* XF_SPANS: number of spans */
@@ -105,15 +102,13 @@ typedef struct {
 #define VXO_UPDATE 1 /* show/move/scale: surface at offset, source and destination rectangles, optional colour keys */
 #define VXO_FLIP 2 /* offset = the new surface (same rectangles as the last update) */
 #define VXO_HIDE 3
-#define VXO_REGW 6 /* diagnostic (mask bit 2048): write the register at offset (0x200..0x3FC) with key; the reply's VXO_R_UPDATES holds the register read back */
-#define VXO_REGR 7 /* diagnostic: read the register at offset */
 #define VXO_MOVE 4 /* dl, dt = the new top left corner of the destination, size as in the last update */
 #define VXO_KEY 1 /* flags: key holds the destination colour key (pixel value in the screen's format) */
 #define VXO_SRCKEY 2 /* flags: ckl..ckh hold the source colour key as a 24-bit value (Y<<16|Cb<<8|Cr) */
 #define VXO_BOB 4 /* flags: bob de-interlacing */
 #define VXO_INTERLEAVED 8 /* flags: with VXO_BOB, the two fields are interleaved in the surface */
+#define VXO_FORCE 0x80000000UL /* .885 (CRITIQUE_R14C_884 R10-227), VXO_HIDE: the overlay enable and the HQV cleared now, without waiting for the unit's last update (DestroySurface after a pending hide ran out) */
 #define VXO_ALPHA 16 /* flags: constant alpha for the video over the graphics, 0..255 in bits 31..24 of key (255 = opaque) */
-#define VXO_FIRE 32UL
 #define VXO_FLD_EVEN 64UL /* v10.115 flags of VXO_FLIP: DDFLIP_EVEN, the new surface holds the even field (lines 0,2,..) */
 #define VXO_FLD_ODD 128UL /* v10.115 flags of VXO_FLIP: DDFLIP_ODD; neither = toggle the field as before */ /* probe REGW: fire the V1 update (0x298 bit 31) after the write */
 #define VXO_FMT_YUY2 0
@@ -125,10 +120,8 @@ typedef struct {
 #define VXO_M_HQV 64UL
 #define VXO_M_PLANAR 128UL
 #define VXO_M_CKEY 256UL
-#define VXO_M_BOB 512UL
-#define VXO_M_ALPHA 1024UL
-#define VXO_M_PROBE 2048UL
-#define VXO_R_RESULT 0 /* 0 done, 1 refused (VXO_R_REASON), 2 done but nothing visible (fully clipped) */
+#define VXO_M_BOB 512UL /* .880 (R10-130): the mask is fixed at 961 (1 | 64 | 128 | 256 | 512); bits 1024 (alpha) and 2048 (the register probe), commands 6 and 7 and flag 32 gone */
+#define VXO_R_RESULT 0 /* 0 done, 1 refused (VXO_R_REASON), 2 done but nothing visible (fully clipped), 3 (.861) not done yet: a hide pending or a flip the HQV was still busy with */
 #define VXO_R_REASON 1
 #define VXO_R_ON 2
 #define VXO_R_MASK 3

@@ -8,16 +8,23 @@ typedef unsigned int uint32_t;typedef unsigned char uint8_t;typedef unsigned sho
 #define offsetof(T,f) ((size_t)&((T*)0)->f)
 static uint32_t u32(const uint8_t *p){return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;}
 #include "hal_kernels_c.inc"
-extern uint32_t vxs_check_asm(const vxs_frame *f) __asm__("_vxs_check");
-extern void vxs_conv_asm(const vxs_frame *f) __asm__("_vxs_conv");
-extern uint32_t vxs_max16_asm(const uint8_t *p,uint32_t n) __asm__("_vxs_max16");
-extern void vxs_cmm16_asm(const uint8_t *p,uint16_t *dst,uint32_t n,uint32_t *mm) __asm__("_vxs_cmm16"); /* .645 */
-/* .767: vxs_check is the per-lane form (the frame's k1, rb1, rb2, ng: set below as vxs_tc sets them); vxs_conv8 against vxs_conv_c for
- * its layout (the records' 8 words; nothing written past the last record); vxs_mm16 and vxs_add16 against their C; vxs_eqw against a loop */
-extern void vxs_conv8_asm(const vxs_frame *f) __asm__("_vxs_conv8");
-extern void vxs_mm16_asm(const uint8_t *p,uint32_t n,uint32_t *mm) __asm__("_vxs_mm16");
-extern void vxs_add16_asm(uint16_t *dst,const uint8_t *src,uint32_t n,uint32_t gain) __asm__("_vxs_add16");
-extern int vxs_eqw_asm(const uint32_t *a,const uint32_t *b,uint32_t n) __asm__("_vxs_eqw");
+/* .889 (S138-S140); .893: S138 / S140 hard-coded (the kernels are the 8-byte-half forms), S139 deleted: built once, SFX "" */
+#ifndef SFX
+#define SFX ""
+#endif
+extern uint32_t vxs_check_asm(const vxs_frame *f) __asm__("_vxs_check" SFX);
+#ifndef CONV_SYM
+#define CONV_SYM "_vxs_conv" SFX
+#endif
+extern void vxs_conv_asm(const vxs_frame *f) __asm__(CONV_SYM);
+extern uint32_t vxs_max16_asm(const uint8_t *p,uint32_t n) __asm__("_vxs_max16" SFX);
+extern void vxs_cmm16_asm(const uint8_t *p,uint16_t *dst,uint32_t n,uint32_t *mm) __asm__("_vxs_cmm16" SFX); /* .645 */
+/* .767: vxs_check is the per-lane form (the frame's k1, rb1, rb2, ng: set below as vxs_tc sets them); (.848: vxs_conv8 deleted with the 8-word form);
+ * vxs_mm16 and vxs_add16 against their C; vxs_eqw against a loop */
+extern void vxs_mm16_asm(const uint8_t *p,uint32_t n,uint32_t *mm) __asm__("_vxs_mm16" SFX);
+extern void vxs_add16_asm(uint16_t *dst,const uint8_t *src,uint32_t n,uint32_t gain) __asm__("_vxs_add16" SFX);
+extern int vxs_eqw_asm(const uint32_t *a,const uint32_t *b,uint32_t n) __asm__("_vxs_eqw" SFX);
+extern void vxs_spanz_asm(void *d,uint32_t n) __asm__("_vxs_spanz");extern void vxs_spanc_asm(void *d,const void *s,uint32_t n) __asm__("_vxs_spanc"); /* .889 (S141) */
 extern void vxs_convg_asm(const vxs_frame *f) __asm__("_vxs_convg"); /* .767: vxs_convg against vxs_convg_c: every layout the conv cases draw, x and y from the pair array */
 static uint32_t ea[80],eb[80];
 static uint16_t da[1800+16],db[1800+16];
@@ -71,12 +78,6 @@ __attribute__((force_align_arg_pointer)) void _start(void){
     f.w=wa;vxs_convg_c(&f);f.w=wb;vxs_convg_asm(&f);cases++;
     for(i=0;i<sizeof(wa)/4;i++)if(wa[i]!=wb[i]){out("convg differs, case ");outn(t);out(" word ");outn(i);out("\n");bad++;break;}
     if(f.xy!=keep){out("convg moved the frame's pointer, case ");outn(t);out("\n");bad++;}}}
-  if(st>=32){ /* .767: vxs_conv8: its layout from the same vertices (every stride from 32), 8-word records */
-   f.coff=16;f.smode=2;f.soff=20;f.t0=24;f.v0on=1;f.two=0;f.t1=0;f.v1on=rnd()&1;f.wstride=32;
-   for(i=0;i<sizeof(wa)/4;i++)wa[i]=wb[i]=0xA5A5A5A5u;
-   f.w=wa;vxs_conv_c(&f);f.w=wb;vxs_conv8_asm(&f);cases++;
-   for(i=0;i<n*8;i++)if(wa[i]!=wb[i]){out("conv8 differs, case ");outn(t);out(" word ");outn(i);out("\n");bad++;break;}
-   for(i=n*8;i<sizeof(wb)/4;i++)if(wb[i]!=0xA5A5A5A5u){out("conv8 wrote past its records, case ");outn(t);out("\n");bad++;break;}}
  }
  for(t=0;t<20000;t++){uint32_t n=rnd()%1800,o=rnd()&1,i,lim=(rnd()&1)?0x10000:(1+rnd()%4000),ra,rb; /* vxs_max16: odd addresses, every length */
   for(i=0;i<n;i++){uint32_t a=rnd()%lim;if((rnd()%97)==0)a=0xFFFF-(rnd()&3);ib[o+i*2]=(uint8_t)a;ib[o+i*2+1]=(uint8_t)(a>>8);}
@@ -98,6 +99,14 @@ __attribute__((force_align_arg_pointer)) void _start(void){
   if(n&&(rnd()&3)){uint32_t k=rnd()%n;eb[o2+k]^=1u<<(rnd()%32);}
   for(i=0;i<n;i++)if(ea[o1+i]!=eb[o2+i]){ra=0;break;}
   rb=(uint32_t)vxs_eqw_asm(ea+o1,eb+o2,n);cases++;if(ra!=rb){out("eqw differs, case ");outn(t);out("\n");bad++;}}
+ for(t=0;t<20000;t++){uint32_t n=4*(rnd()%110),o1=4*(rnd()%4),o2=4*(rnd()%4),i,q; /* .889 (S141): vxs_spanz / vxs_spanc: every multiple of 4 up to 436 bytes, nothing past the count */
+  static uint32_t sa[140],sb[140];
+  for(i=0;i<140;i++){sa[i]=rnd();sb[i]=0xC3C3C3C3u;}
+  vxs_spanc_asm((uint8_t*)sb+o2,(const uint8_t*)sa+o1,n);cases++;
+  for(q=0;q<140*4;q++){const uint8_t g=((uint8_t*)sb)[q],w=(q>=o2&&q<o2+n)?((uint8_t*)sa)[q-o2+o1]:0xC3;if(g!=w){out("spanc differs, case ");outn(t);out("\n");bad++;break;}}
+  for(i=0;i<140;i++)sb[i]=0xC3C3C3C3u;
+  vxs_spanz_asm((uint8_t*)sb+o2,n);cases++;
+  for(q=0;q<140*4;q++){const uint8_t g=((uint8_t*)sb)[q],w=(q>=o2&&q<o2+n)?0:0xC3;if(g!=w){out("spanz differs, case ");outn(t);out("\n");bad++;break;}}}
  out("hal span kernels against the C: ");outn(cases);out(" cases, ");outn(bad);out(" differ (");outn(passed);out(" vertices passed the check)\n");
  sys_exit(bad?1:0);
 }

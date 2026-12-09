@@ -145,6 +145,8 @@ _mesa_align_calloc(size_t bytes, unsigned long alignment)
    }
 
    return mem;
+#elif defined(_WIN32) && defined(_MSC_VER)
+   return _aligned_malloc(bytes, alignment);
 #else
    uintptr_t ptr, buf;
 
@@ -181,6 +183,8 @@ _mesa_align_free(void *ptr)
 {
 #if defined(HAVE_POSIX_MEMALIGN)
    free(ptr);
+#elif defined(_WIN32) && defined(_MSC_VER)
+   _aligned_free(ptr);
 #else
    if (ptr) {
       void **cubbyHole = (void **) ((char *)ptr - sizeof(void *));
@@ -196,6 +200,10 @@ void *
 _mesa_align_realloc(void *oldBuffer, size_t oldSize, size_t newSize,
                     unsigned long alignment)
 {
+#if defined(_WIN32) && defined(_MSC_VER)
+   (void) oldSize;
+   return _aligned_realloc(oldBuffer, newSize, alignment);
+#else
    const size_t copySize = (oldSize < newSize) ? oldSize : newSize;
    void *newBuf = _mesa_align_malloc(newSize, alignment);
    if (newBuf && oldBuffer && copySize > 0) {
@@ -204,6 +212,7 @@ _mesa_align_realloc(void *oldBuffer, size_t oldSize, size_t newSize,
    if (oldBuffer)
       _mesa_align_free(oldBuffer);
    return newBuf;
+#endif
 }
 
 
@@ -260,7 +269,7 @@ _mesa_memset16( unsigned short *dst, unsigned short val, size_t n )
 void
 _mesa_bzero( void *dst, size_t n )
 {
-#if defined(__FreeBSD__)
+#if defined(__FreeBSD__) || defined(__DragonFly__)
    bzero( dst, n );
 #else
    memset( dst, 0, n );
@@ -562,6 +571,7 @@ _mesa_ffs(int i)
          bit++;
          i >>= 1;
       }
+      bit++;
    }
    return bit;
 #else
@@ -1106,9 +1116,7 @@ _mesa_exit( int status )
 }
 
 /* VX855 v10.483: vx_itrunc (imports.h); ACCEL_OPENGL_FASTINT */
-int _mesa_vx855_fastint = 1;
 /* VX855 v10.484: vx_inv_sqrtf, vx_recipf (imports.h); set by the ICD: ACCEL_OPENGL_RSQRT and SSE */
 int _mesa_vx855_rsqrt = 0;
 const float _mesa_vx855_rk[2] = { 0.5F, 3.0F };
 /* VX855 v10.485: t_vb_light.c's one-positional-light loop (ACCEL_OPENGL_LIGHTFAST) */
-int _mesa_vx855_lightfast = 1;

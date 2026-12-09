@@ -148,6 +148,7 @@ static void vbo_exec_bind_arrays( GLcontext *ctx )
    GLuint count = exec->vtx.vert_count;
    GLubyte *data = exec->vtx.buffer_map;
    const GLuint *map;
+   GLuint offs[VBO_ATTRIB_MAX];
    GLuint attr;
 
    /* Install the default (ie Current) attributes first, then overlay
@@ -175,6 +176,12 @@ static void vbo_exec_bind_arrays( GLcontext *ctx )
       break;
    }
 
+   /* VXGL .817 (second audit E-M3): each attribute's place in the vertex from the sizes of the attributes before it (the vertex holds
+    * them in attribute order: generics 16-31 before the materials 32+); a running pointer over the tnl inputs alone skipped the generics
+    * without a program, so a material read generic data */
+   {GLuint a, o = 0;
+    for (a = 0; a < VBO_ATTRIB_MAX; a++) { offs[a] = o; o += exec->vtx.attrsz[a]; }}
+
    /* Make all active attributes (including edgeflag) available as
     * arrays of floats.
     */
@@ -184,7 +191,7 @@ static void vbo_exec_bind_arrays( GLcontext *ctx )
       if (map == vbo->map_vp_none && attr >= 16 + MAT_ATTRIB_MAX)
 	 break; /* VX855 v10.493: as vbo_save_draw.c (28-31 alias 0-3: not overlaid) */
       if (exec->vtx.attrsz[src]) {
-	 arrays[attr].Ptr = (void *)data;
+	 arrays[attr].Ptr = (void *)(data + offs[src] * sizeof(GLfloat));
 	 arrays[attr].Size = exec->vtx.attrsz[src];
 	 arrays[attr].StrideB = exec->vtx.vertex_size * sizeof(GLfloat);
 	 arrays[attr].Stride = exec->vtx.vertex_size * sizeof(GLfloat);
@@ -193,7 +200,6 @@ static void vbo_exec_bind_arrays( GLcontext *ctx )
 	 arrays[attr].BufferObj = exec->vtx.bufferobj; /* NullBufferObj */
 	 arrays[attr]._MaxElement = count; /* ??? */
 
-	 data += exec->vtx.attrsz[src] * sizeof(GLfloat); /* VX855 v10.493: src (was attr: a second material read the first's place) */
       }
    }
 }

@@ -23,7 +23,7 @@
 #include "colormac.h"
 #include "macros.h"
 
-int vxgl_gl_fprog=1; /* ACCEL_OPENGL_FPROG */
+/* .883 (R10-195): vxgl_gl_fprog folded to 1 */
 
 /* ---- polynomials in atoms (all within 0..1): the diffuse colour 1-4, the specular 5-7, texture i channel c 8 + 4i + c, a clamp 32 + j */
 #define FP_NT 20 /* terms */
@@ -70,8 +70,8 @@ static void p_mul(fp_poly *r,const fp_poly *a,const fp_poly *b) {
  fp_poly t;int i,j,m,x,y;t.nt=0;
  for(i=0;i<a->nt;i++)for(j=0;j<b->nt;j++) {
   fp_term u;const fp_term *p=&a->t[i],*q=&b->t[j];
-  if(p->n+q->n>FP_ND){fp_bad=1;return;}
-  if(t.nt>=FP_NT){p_norm(&t);if(t.nt>=FP_NT){fp_bad=1;return;}}
+  if(p->n+q->n>FP_ND){fp_bad=1;r->nt=0;return;} /* .816 (review 4): the result written on the way out too (callers read it: MAD's r[c] took a garbage count) */
+  if(t.nt>=FP_NT){p_norm(&t);if(t.nt>=FP_NT){fp_bad=1;r->nt=0;return;}}
   for(m=x=y=0;x<p->n||y<q->n;m++)u.a[m]=(y>=q->n||(x<p->n&&p->a[x]<=q->a[y]))?p->a[x++]:q->a[y++]; /* merged, sorted */
   u.n=(unsigned char)m;u.k=p->k*q->k;t.t[t.nt++]=u;
  }
@@ -87,7 +87,11 @@ static int p_eq(const fp_poly *a,const fp_poly *b) {
  return sum<=1.0F/512.0F;
 }
 static int p_isconst(const fp_poly *a,float *k) {if(!a->nt){*k=0.0F;return 1;}if(a->nt==1&&!a->t[0].n){*k=a->t[0].k;return 1;}return 0;}
-static void p_range(const fp_poly *a,float *lo,float *hi) {int i;*lo=*hi=0.0F;for(i=0;i<a->nt;i++){float k=a->t[i].k;if(!a->t[i].n){*lo+=k;*hi+=k;}else if(k>0.0F)*hi+=k;else *lo+=k;}}
+/* .900L (R18_900K S03 B2): summed in double (the terms are floats: their sum is exact there for any spread under 29 binary places), then
+ * rounded outward to floats: a bound just over 1 summed in floats could round to 1 and drop a clamp the program needs */
+static float f_down(double v) {float f=(float)v;if((double)f>v){uint32_t u;memcpy(&u,&f,4);if(f>0.0F)u--;else if(f<0.0F)u++;else u=0x80000001UL;memcpy(&f,&u,4);}return f;}
+static float f_up(double v) {float f=(float)v;if((double)f<v){uint32_t u;memcpy(&u,&f,4);if(f>0.0F)u++;else if(f<0.0F)u--;else u=1UL;memcpy(&f,&u,4);}return f;}
+static void p_range(const fp_poly *a,float *lo,float *hi) {int i;double l=0.0,h=0.0;for(i=0;i<a->nt;i++){const double k=(double)a->t[i].k;if(!a->t[i].n){l+=k;h+=k;}else if(k>0.0)h+=k;else l+=k;}*lo=f_down(l);*hi=f_up(h);}
 /* v10.329 (review: MUL_SAT by 1.000005, minus the colour, times 1e5 drew 128 red on the engine, black in swrast): a clamp is left out only
  * when the value is within 0..1 exactly; a value 1e-5 over was taken as within, and a later instruction scaled the difference up.
  * A stage's result (p_unit_stage) keeps the tolerance: the engine clamps it, and only the stages after it (at most 4x each) see that */
@@ -96,6 +100,7 @@ static int p_unit_stage(const fp_poly *a) {float lo,hi;p_range(a,&lo,&hi);return
 /* r = a / d, d a constant, a constant times an atom, or a constant times (1 - an atom); 0 when it does not divide */
 static int p_div(fp_poly *r,const fp_poly *a,const fp_poly *d) {
  float k;int i,j;
+ if(!a->nt&&d->nt&&!(p_isconst(d,&k)&&k>-1e-6F&&k<1e-6F)){r->nt=0;return 1;} /* .837 (the advisor's MASTER_836D E15, speed): 0 / d is 0 (LRP with a zero channel went to software) */
  if(p_isconst(d,&k)){if(k>-1e-6F&&k<1e-6F)return 0;*r=*a;for(i=0;i<r->nt;i++)r->t[i].k/=k;p_fin(r);return 1;}
  if(d->nt==1&&d->t[0].n==1) { /* k x */
   int x=d->t[0].a[0];fp_poly t=*a;k=d->t[0].k;
@@ -158,6 +163,7 @@ static const GLfloat *param_vec(GLcontext *ctx,const struct gl_program *prog,con
 /* a source's four channels, swizzled, negated and |abs| as prog_execute.c fetch_vector4 does */
 static void fetch(GLcontext *ctx,const struct gl_program *prog,const struct prog_src_register *s,fp_poly *o) {
  fp_poly v[4];int c;
+ for(c=0;c<4;c++)o[c].nt=0; /* .817 (second audit E-H5): a fetch that fails leaves its outputs empty, not their stack garbage (the caller's case runs on) */
  if(s->RelAddr){fp_bad=1;return;}
  if(s->File==PROGRAM_TEMPORARY){if(s->Index<0||s->Index>=FP_TEMPS){fp_bad=1;return;}for(c=0;c<4;c++)v[c]=regs[s->Index][c];}
  else if(s->File==PROGRAM_INPUT) {
@@ -171,7 +177,7 @@ static void fetch(GLcontext *ctx,const struct gl_program *prog,const struct prog
   if(sw==SWIZZLE_ZERO)p_const(&o[c],0.0F);else if(sw==SWIZZLE_ONE)p_const(&o[c],1.0F);else if(sw<4)o[c]=v[sw];else{fp_bad=1;return;}
   /* .754 (outside review): Mesa's order: NegateBase, then Abs, then NegateAbs (abs(-x) came out as -abs(x)) */
   if(s->NegateBase&(1U<<c)){fp_poly z;z.nt=0;p_addto(&z,&o[c],-1.0F);o[c]=z;}
-  if(s->Abs){float k;if(!p_isconst(&o[c],&k)){float lo,hi;p_range(&o[c],&lo,&hi);if(lo<0.0F){fp_bad=1;return;}}else p_const(&o[c],k<0.0F?-k:k);
+  if(s->Abs){float k;if(!p_isconst(&o[c],&k)){float lo,hi;p_range(&o[c],&lo,&hi);if(lo<0.0F){if(hi<=0.0F){fp_poly z;z.nt=0;p_addto(&z,&o[c],-1.0F);o[c]=z;}else{fp_bad=1;return;}}}else p_const(&o[c],k<0.0F?-k:k); /* .846 (outside VXGL review P-08): an all-negative polynomial negated, as OPCODE_ABS does */
    if(s->NegateAbs){fp_poly z;z.nt=0;p_addto(&z,&o[c],-1.0F);o[c]=z;}}
  }
 }
@@ -216,7 +222,7 @@ static int run(GLcontext *ctx,const struct gl_fragment_program *fp) {
    for(c=0;c<3;c++){fp_poly t,u;int i1=(c+1)%3,i2=(c+2)%3;p_mul(&t,&a[i1],&b[i2]);p_mul(&u,&a[i2],&b[i1]);p_lin(&r[c],&t,1.0F,&u,-1.0F);}p_const(&r[3],1.0F);break;
   case OPCODE_MIN:case OPCODE_MAX:case OPCODE_SGE:case OPCODE_SLT:case OPCODE_CMP: /* constants only (folded) */
    fetch(ctx,prog,&in->SrcReg[0],a);fetch(ctx,prog,&in->SrcReg[1],b);if(in->Opcode==OPCODE_CMP)fetch(ctx,prog,&in->SrcReg[2],d);
-   for(c=0;c<4;c++){float p,q;if(!(in->DstReg.WriteMask&(1U<<c))){r[c].nt=0;continue;} /* .728 (Gemini review #20): as FLR / FRC, a channel the mask leaves out is not read (a non-constant one sent the program to software) */
+   for(c=0;c<4;c++){float p,q;if(!(in->DstReg.WriteMask&(1U<<c))){r[c].nt=0;continue;} /* .728 (outside review #20): as FLR / FRC, a channel the mask leaves out is not read (a non-constant one sent the program to software) */
     p=fconst(&a[c]);
     if(in->Opcode==OPCODE_CMP){r[c]=p<0.0F?b[c]:d[c];continue;}
     q=fconst(&b[c]);p_const(&r[c],in->Opcode==OPCODE_MIN?(p<q?p:q):in->Opcode==OPCODE_MAX?(p>q?p:q):in->Opcode==OPCODE_SGE?(p>=q?1.0F:0.0F):(p<q?1.0F:0.0F));}
@@ -248,7 +254,7 @@ static int run(GLcontext *ctx,const struct gl_fragment_program *fp) {
   default:fp_bad=1; /* TXB, TXD, DDX, DDY, LIT, DST, SCS, branches, packing, NV's condition codes (KIL_NV), a second KIL */
   }
   if(fp_bad)break;
-  if(in->SaturateMode==SATURATE_ZERO_ONE)for(c=0;c<4;c++)p_sat(&r[c]);
+  if(in->SaturateMode==SATURATE_ZERO_ONE)for(c=0;c<4;c++)if(in->DstReg.WriteMask&(1U<<c))p_sat(&r[c]); /* .817 (first audit L12): the written channels only (an unwritten one's clamp took from the 48-entry budget) */
   for(c=0;c<4;c++)if(in->DstReg.WriteMask&(1U<<c)) {
    if(in->DstReg.File==PROGRAM_TEMPORARY&&in->DstReg.Index<FP_TEMPS)regs[in->DstReg.Index][c]=r[c]; /* v10.330 (review #43): a negative index too goes to else (software) */
    else if(in->DstReg.File==PROGRAM_OUTPUT&&in->DstReg.Index==FRAG_RESULT_COLR)outc[c]=r[c];
@@ -294,7 +300,7 @@ static int run_ati(GLcontext *ctx,const struct ati_fragment_shader *sh) {
    const struct atifs_setupinst *si=&sh->SetupInst[pass][j];
    if(si->Opcode==ATI_FRAGMENT_SHADER_PASS_OP) { /* coordinates as a colour: only a register of the pass before, undivided */
     GLuint k=si->src-GL_REG_0_ATI;
-    if(si->src<GL_REG_0_ATI||si->src>GL_REG_5_ATI||(si->swizzle!=GL_SWIZZLE_STR_ATI&&si->swizzle!=GL_SWIZZLE_STQ_ATI)){fp_bad=1;break;}
+    if(!pass||si->src<GL_REG_0_ATI||si->src>GL_REG_5_ATI||(si->swizzle!=GL_SWIZZLE_STR_ATI&&si->swizzle!=GL_SWIZZLE_STQ_ATI)){fp_bad=1;break;} /* .843 (REVIEW_841K 8e): never in pass 0 (P holds the last shader's; Mesa refuses it anyway) */
     R[j][0]=P[k][0];R[j][1]=P[k][1];R[j][2]=P[k][si->swizzle==GL_SWIZZLE_STQ_ATI?3:2];R[j][3].nt=0;
    }
    else if(si->Opcode==ATI_FRAGMENT_SHADER_SAMPLE_OP) { /* unit j at its own coordinates */
@@ -432,7 +438,7 @@ static int try_op(const fp_poly *E,int nc,int k,int alpha,const fp_half *h) {
   C[c].nt=0; /* v10.330 (review #39): a channel that does not read CURRENT is matched as 0 below, not as whatever the stack held */
   if(!op_val(h,k,alpha?3:c,alpha,&r))goto no;
   p_lin(&d,&E[c],1.0F,&r.q,-1.0F);
-  if(!r.u||!r.p.nt){if(d.nt)goto no;if(r.u==1){p_const(&C[c],0.0F);u=1;}continue;} /* (CURRENT unread in this channel: matched as 0) */
+  if(!r.u||!r.p.nt){if(d.nt&&!p_eq(&E[c],&r.q))goto no; /* .843 (REVIEW_841K 8e): a residue of 1e-7 no longer sends a working shader to software */if(r.u==1){p_const(&C[c],0.0F);u=1;}continue;} /* (CURRENT unread in this channel: matched as 0) */
   if(!p_div(&C[c],&d,&r.p))goto no;
   if(r.u>=2){float t;int ch=r.u-2;if(!p_isconst(&C[c],&t)||t<-1e-4F||t>1.0F+1e-4F)goto no;
    if(tfs[ch]){if(t-tfv[ch]>1e-3F||tfv[ch]-t>1e-3F)goto no;}else{tfs[ch]=1;tfv[ch]=t<0.0F?0.0F:t>1.0F?1.0F:t;}}
@@ -450,10 +456,14 @@ no:
 static int try_dot3(const fp_poly *E,int k,uint32_t a1,uint32_t a2) {
  fp_poly P;int c;P.nt=0;
  if(++fp_steps>FP_STEPS){fp_bad=1;return 0;}
- for(c=0;c<3;c++){fp_aff x,y;fp_poly t;if(!arg_val(a1,k,c,0,&x)||!arg_val(a2,k,c,0,&y)||x.u||y.u)return 0;p_addk(&x.q,-0.5F);p_addk(&y.q,-0.5F);p_mul(&t,&x.q,&y.q);p_addto(&P,&t,4.0F);}
- for(c=0;c<3;c++)if(!p_eq(&E[c],&P))return 0;
+ for(c=0;c<3;c++){fp_aff x,y;fp_poly t;if(!arg_val(a1,k,c,0,&x)||!arg_val(a2,k,c,0,&y)||x.u||y.u)goto no;p_addk(&x.q,-0.5F);p_addk(&y.q,-0.5F);p_mul(&t,&x.q,&y.q);p_addto(&P,&t,4.0F);}
+ if(fp_bad)goto no;
+ for(c=0;c<3;c++)if(!p_eq(&E[c],&P))goto no;
  hc[k].op=24;hc[k].a1=a1;hc[k].a2=a2;hc[k].a0=1;hc[k].sc=0;pass_below(k,0);
- return fp_done();
+ if(fp_done())return 1;
+no:
+ if(fp_steps<=FP_STEPS)fp_bad=0; /* .900L (R18_900K S03 B4): as try_op (E777): an overflow in this DOT3 candidate ends the candidate, not the search */
+ return 0;
 }
 static int match(const fp_poly *Ein,int nc,int k,int alpha,int clampok) {
  static const uint32_t ops2[]={4,7,10,8,11,12,13,14,5,6,9};
@@ -480,8 +490,8 @@ static int match(const fp_poly *Ein,int nc,int k,int alpha,int clampok) {
  /* a scaled select, add or subtract (the stage's result scale) */
  for(o=0;o<3;o++){uint32_t op=o==0?2:o==1?7:10,sc;
   for(sc=1;sc<=2;sc++)for(i=0;i<nca;i++)for(j=0;j<(op==2?1:nca);j++){fp_half h;h.op=op;h.a1=cand[i];h.a2=op==2?1:cand[j];h.a0=1;h.sc=sc;if((op==2&&(h.a1&15)==1))continue;if(try_op(E,nc,k,alpha,&h))return 1;}}
- if(!alpha&&vxgl_gl_dot3rgb)for(i=0;i<nca;i++)for(j=i;j<nca;j++)if((cand[i]&15)!=1&&(cand[j]&15)!=1&&try_dot3(E,k,cand[i],cand[j]))return 1;
- if(k==0&&nst==1&&lerp_ok&&vxgl_gl_lerp)for(c=0;c<nca;c++)for(i=0;i<nca;i++)for(j=0;j<nca;j++){fp_half h;
+ if(!alpha)for(i=0;i<nca;i++)for(j=i;j<nca;j++)if((cand[i]&15)!=1&&(cand[j]&15)!=1&&try_dot3(E,k,cand[i],cand[j]))return 1;
+ if(k==0&&nst==1&&lerp_ok)for(c=0;c<nca;c++)for(i=0;i<nca;i++)for(j=0;j<nca;j++){fp_half h;
   if((cand[c]&15)==1||(cand[i]&15)==1||(cand[j]&15)==1)continue;
   h.op=26;h.a0=cand[c];h.a1=cand[i];h.a2=cand[j];h.sc=0;if(try_op(E,nc,k,alpha,&h))return 1;}
  return 0;
@@ -519,14 +529,20 @@ static fp_memo memos[FP_MEMO_N];static int memo_next;
 static fp_key fp_neg[FP_NEG_N];static int fp_neg_n,fp_neg_next;
 /* v10.333 (VXPROBE fpcache, review #22): how often the one-entry memo is hit, and (while VXPROBE turns timing on) what a translation costs */
 static uint32_t fps_calls,fps_hits,fps_miss,fps_sw,fps_on;static double fps_t0,fps_miss_us,fps_miss_max,fps_hit_us,fps_freq;
-static double fps_now(void){LARGE_INTEGER c;if(fps_freq<=0){LARGE_INTEGER f;fps_freq=QueryPerformanceFrequency(&f)&&f.QuadPart?(double)f.QuadPart:1;}QueryPerformanceCounter(&c);return (double)c.QuadPart*1e6/fps_freq;}
+static double fps_now(void){LARGE_INTEGER c;if(fps_freq<=0){LARGE_INTEGER f;fps_freq=QueryPerformanceFrequency(&f)&&f.QuadPart?(double)f.QuadPart:1;}if(!QueryPerformanceCounter(&c))return 0.0;return (double)c.QuadPart*1e6/fps_freq;} /* .846 (3k): a failed read is 0, not stack bytes */
 static void fps_miss_end(void){if(fps_on){double d=fps_now()-fps_t0;fps_miss_us+=d;if(d>fps_miss_max)fps_miss_max=d;}}
 /* o[0] translations asked for, [1] memo hits, [2] misses (translated), [3] to software, [4] microseconds in misses, [5] the longest miss,
  * [6] microseconds in hits (the key), [7] timing on; on: 0 off, 1 on, 2 counters cleared and on */
+static uint32_t fps_sat(double d){return d<0.0?0U:d>4294967295.0?0xFFFFFFFFUL:(uint32_t)d;} /* .846 (3k): the 32-bit totals held, not wrapped */
 uint32_t __stdcall VXGL_FpStats(uint32_t *o,uint32_t on) {
- if(o){o[0]=fps_calls;o[1]=fps_hits;o[2]=fps_miss;o[3]=fps_sw;o[4]=(uint32_t)fps_miss_us;o[5]=(uint32_t)fps_miss_max;o[6]=(uint32_t)fps_hit_us;o[7]=fps_on;}
+ uint32_t r[8];
+ vxgl_engine_lock(); /* .900L (R18_900K S03 B7): read, cleared and switched under the engine lock the translations count under */
+ r[0]=fps_calls;r[1]=fps_hits;r[2]=fps_miss;r[3]=fps_sw;r[4]=fps_sat(fps_miss_us);r[5]=fps_sat(fps_miss_max);r[6]=fps_sat(fps_hit_us);r[7]=fps_on;
  if(on==2){fps_calls=fps_hits=fps_miss=fps_sw=0;fps_miss_us=fps_miss_max=fps_hit_us=0;}
- fps_on=on?1U:0U;return 1;
+ fps_on=on?1U:0U;
+ vxgl_engine_unlock();
+ if(o)memcpy(o,r,sizeof(r));
+ return 1;
 }
 /* the current fragment program as stages (c->fp_*): 1 drawable, 0 software. The units it reads are the first textured stages in unit
  * order (vxgl_tex_state lays them out); proj: the units whose coordinates are projective there (their reads must be TXP) */
@@ -536,7 +552,6 @@ int vxgl_fp_compile(vxgl_ctx *c,unsigned proj,int flat_only) {
  c->fp_on=0;c->fp_nst=0;c->fp_tf_used=0;c->fp_ati=0;c->fp_kil=0;c->fp_kilref=0;
  if(!fp&&!ati)return 1;
  fps_calls++;if(fps_on)fps_t0=fps_now(); /* v10.333 */
- why="disabled (ACCEL_OPENGL_FPROG)";if(!vxgl_gl_fprog)goto sw;
  if(fp){why="not an ARB program";if(fp->Base.Target!=GL_FRAGMENT_PROGRAM_ARB)goto sw;
   if(fp->Base.Parameters)_mesa_load_state_parameters(ctx,fp->Base.Parameters);} /* as swrast does before running it */
  else {why="no ATI shader";if(!ctx->ATIFragmentShader.Current)goto sw;}
@@ -546,7 +561,7 @@ int vxgl_fp_compile(vxgl_ctx *c,unsigned proj,int flat_only) {
   const struct gl_texture_object *t=ctx->Texture.Unit[u]._Current;const struct gl_texture_image *im;GLenum b;
   why="more than three textures";if(tex_n>=3||u>=3)goto sw;
   im=t&&t->BaseLevel>=0&&t->BaseLevel<MAX_TEXTURE_LEVELS?t->Image[0][t->BaseLevel]:0;why="no texture image";if(!im)goto sw; /* .754 (outside review): a base level past the array is no image */
-  b=im->_BaseFormat;if(b==GL_DEPTH_COMPONENT||b==GL_DEPTH_STENCIL_EXT)b=t->DepthMode;if(b==GL_COLOR_INDEX)b=GL_RGBA;
+  {extern GLenum vxgl_tex_base_format(GLcontext *,struct gl_texture_object *,const struct gl_texture_image *);b=vxgl_tex_base_format(ctx,(struct gl_texture_object*)t,im);} /* .832 (design check A1): a paletted image as the texture code sends it (its palette's base format), not RGBA */
   tex_base[tex_n]=(int)b;tex_unit[tex_n]=u;tex_of_unit[u]=tex_n++;
  }
  { /* the key: the program (its instructions, parameters, constants), the units' textures, and what the stages may use */
@@ -564,8 +579,8 @@ int vxgl_fp_compile(vxgl_ctx *c,unsigned proj,int flat_only) {
     if(sh->SetupInst[p2])hk(&h,sh->SetupInst[p2],MAX_NUM_FRAGMENT_REGISTERS_ATI*sizeof(struct atifs_setupinst));}
    hs=h;
    hk(&h,sh->Constants,sizeof(sh->Constants));hk(&h,&sh->LocalConstDef,sizeof(sh->LocalConstDef));hk(&h,ctx->ATIFragmentShader.GlobalConstants,sizeof(ctx->ATIFragmentShader.GlobalConstants));}
-  v[0]=ctx->Texture._EnabledUnits;v[1]=proj;v[2]=(uint32_t)flat_only;v[3]=(uint32_t)vxgl_gl_dot3rgb|((uint32_t)vxgl_gl_lerp<<1);v[4]=vx_d3d_feat;
-  v[5]=(uint32_t)tex_n;v[6]=tex_n>0?(uint32_t)tex_base[0]:0;v[8]=tex_n>1?(uint32_t)tex_base[1]:0;v[9]=tex_n>2?(uint32_t)tex_base[2]:0; /* .518 (audit): each active texture's base format in its own word (the signed shifts overflowed for GL_INTENSITY in the third, and folded enums wider than a byte; stale entries of an earlier draw no longer count) */v[7]=ctx->Texture.Unit[0]._ReallyEnabled|(ctx->Texture.Unit[1]._ReallyEnabled<<8)|(ctx->Texture.Unit[2]._ReallyEnabled<<16);
+  v[0]=ctx->Texture._EnabledUnits;v[1]=proj;v[2]=(uint32_t)flat_only;v[3]=3U|(ctx->VertexProgram._Current?4U:0U); /* (.884: dot3rgb and lerp folded on, bits 0 and 1 kept) */ /* .820 (outside review of 818B, B3): the vertex-program flag in bit 2: .817's H19 wrote it to v[7], which the texture units' word below overwrote */v[4]=0; /* .892 (R10-353): the feature word gone */
+v[5]=(uint32_t)tex_n;v[6]=tex_n>0?(uint32_t)tex_base[0]:0;v[8]=tex_n>1?(uint32_t)tex_base[1]:0;v[9]=tex_n>2?(uint32_t)tex_base[2]:0; /* .518 (audit): each active texture's base format in its own word (the signed shifts overflowed for GL_INTENSITY in the third, and folded enums wider than a byte; stale entries of an earlier draw no longer count) */v[7]=ctx->Texture.Unit[0]._ReallyEnabled|(ctx->Texture.Unit[1]._ReallyEnabled<<8)|(ctx->Texture.Unit[2]._ReallyEnabled<<16);
   hk(&h,v,sizeof(v));hk(&hs,v,sizeof(v));
   for(m=0;m<FP_MEMO_N;m++){fp_memo *e=&memos[m];
    if(e->valid&&e->key.a==h.a&&e->key.b==h.b&&e->prog==pid&&e->ninst==ni){
@@ -583,6 +598,7 @@ int vxgl_fp_compile(vxgl_ctx *c,unsigned proj,int flat_only) {
  why="TXP with a vertex program";for(u=0;u<8;u++)if(tex_txp[u]&&ctx->VertexProgram._Current&&!(proj&(1U<<u)))goto sw; /* E777 (outside audit, GL-12): a projective lookup of coordinates a vertex program wrote, where the engine does not divide */
  ntx=tex_n;lerp_ok=tex_n<=1&&flat_only;
  fp_steps=0; /* v10.337: one budget for every stage count */
+ memset(tfs,0,sizeof(tfs));memset(tfv,0,sizeof(tfv)); /* .837 (the advisor's MASTER_836D E16): a zero-stage match kept the last program's TFACTOR words */
  for(s=ntx;s<=3;s++) { /* the fewest stages */
   if(!s){fp_poly d;for(k=0;k<4;k++){p_atom(&d,AT_D+k);if(!p_eq(&outc[k],&d))break;}if(k==4){ok=1;break;}continue;}
   nst=s;memset(tfs,0,sizeof(tfs));memset(tfv,0,sizeof(tfv));fp_group=0;fp_ctx=c;
@@ -606,8 +622,12 @@ int vxgl_fp_compile(vxgl_ctx *c,unsigned proj,int flat_only) {
    R.nt=0;p_addto(&R,P,1.0F);p_addto(&R,A,-a);p_norm(&R);
    if(fp_bad||!p_isconst(&R,&b))goto sw;
    ref=-b/a;if(!(ref>0.0F&&ref<=1.0F))goto sw;
-   {double r255=(double)ref*255.0;uint32_t rb=(uint32_t)r255;if((double)rb<r255-1e-4)rb++; /* the alpha byte at or above ref */
-    c->fp_kil=1;c->fp_kilref=rb>255U?255U:rb;}}}
+   { /* .846 (outside VXGL review 3h): the first alpha byte kept, found as swrast tests it (a * (byte / 255) + b >= 0, in float), around
+      * ref * 255: a tolerance picked the wrong side when the threshold lay just above k / 255 */
+    uint32_t rb=(uint32_t)((double)ref*255.0);int i2;if(rb>255U)rb=255U;if(rb)rb--;
+    for(i2=0;i2<3&&rb<255U;i2++){const float al=(float)rb/255.0F;volatile float pv=a*al+b;if(pv>=0.0F)break;rb++;}
+    if(rb==255U){volatile float pv=a*1.0F+b;if(pv<0.0F){c->fp_kil=2;c->fp_kilref=0;goto kil_done;}} /* .888 (CRITIQUE_R15C_888 R10-303): byte 255 killed too: every fragment is (the NEVER form) */
+    c->fp_kil=1;c->fp_kilref=rb;kil_done:;}}}
  c->fp_on=1;c->fp_nst=s;c->fp_ati=ati;
  for(k=0;k<3;k++){const fp_half *x=&hc[k],*y=&ha[k];uint32_t *o=c->fp_ops[k];o[0]=x->op;o[1]=x->a1;o[2]=x->a2;o[3]=x->a0;o[4]=x->sc;o[5]=y->op;o[6]=y->a1;o[7]=y->a2;o[8]=y->a0;o[9]=y->sc;}
  for(k=0;k<4;k++)if(tfs[k])c->fp_tf_used=1;

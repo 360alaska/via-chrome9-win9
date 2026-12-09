@@ -42,17 +42,21 @@ def build(kind):
  amb=R.getrandbits(32)&0xFFFFFF|0xFF000000
  nl=R.randint(1,3);lights=[]
  for i in range(nl):
-  ty={'spot':2,'spec':R.choice([1,2,3]),'src':R.choice([1,2,3]),'point':1}[kind] if kind!='mix' else R.choice([1,2,3])
+  ty={'spot':2,'spec':R.choice([1,2,3]),'long':R.choice([1,3]),'src':R.choice([1,2,3]),'point':1}[kind] if kind!='mix' else R.choice([1,2,3])
   th=R.uniform(.15,1.1);ph=th+R.uniform(.05,.9)
   lights.append(dict(type=ty,dif=[R.random() for _ in range(3)]+[1],spe=[R.random() for _ in range(3)]+[1],amb=[R.random()*.3 for _ in range(3)]+[1],
    pos=(R.uniform(-1.2,1.2),R.uniform(-1.2,1.2),R.uniform(-.5,1.5)),dir=unit(),rng=R.choice([1000.,3.,1.8]),fall=R.choice([1.,1.,2.,.5]),
    a0=R.choice([1.,.5]),a1=R.choice([0.,.3]),a2=R.choice([0.,.2]),theta=th,phi=ph))
- spec_on=kind in('spec','src','mix') ;local=R.choice([0,1]);cv=1 if kind=='src' else 0
+ spec_on=kind in('spec','src','mix','long') ;local=R.choice([0,1]);cv=1 if kind=='src' else 0
+ nrm=1
+ if kind=='long': # .819 (board, VXTLP 6h): normals longer than 1 without NORMALIZENORMALS: N.L and N.H unnormalised, N.H held at 1 for the power
+  nrm=0;sc_l=R.choice([1.04,1.08,1.2])
+  for v in verts:v['n']=tuple(x*sc_l for x in v['n'])
  ssrc=R.choice([1,2]) if kind=='src' else 0
- return dict(view=view,toview=toview,dirview=dirview,verts=verts,mat=mat,amb=amb,lights=lights,spec_on=spec_on,local=local,cv=cv,ssrc=ssrc,kind=kind)
+ return dict(view=view,toview=toview,dirview=dirview,verts=verts,mat=mat,amb=amb,lights=lights,spec_on=spec_on,local=local,cv=cv,ssrc=ssrc,kind=kind,nrm=nrm)
 def expect(sc,v):
  """Direct3D's fixed-function lighting of one vertex: diffuse (r g b a) and specular (r g b) in 0..1"""
- m=sc['mat'];e=sc['toview'](v['p']);n=norm(sc['dirview'](v['n']))
+ m=sc['mat'];e=sc['toview'](v['p']);n=norm(sc['dirview'](v['n'])) if sc['nrm'] else sc['dirview'](v['n'])
  ambg=[((sc['amb']>>(16-8*c))&255)/255.0 for c in range(3)]
  def col(w):return [((w>>16)&255)/255.0,((w>>8)&255)/255.0,(w&255)/255.0,((w>>24)&255)/255.0]
  md,ma,me,ms=m['dif'],m['amb'],m['emi'],m['spe']
@@ -83,7 +87,7 @@ def expect(sc,v):
    if hl>0:
     ndh=dot(n,H)/hl
     if ndh>0:
-     f=att*(ndh**m['pw'])
+     f=att*(min(ndh,1.0)**m['pw']) # .819: N.H held at 1 (Direct3D 8's own T&L on the board, VXTLP 6h)
      for c in range(3):s[c]+=f*l['spe'][c]*ms[c]
  return d,s
 def run(sc,soa):
@@ -98,12 +102,12 @@ def run(sc,soa):
   body=struct.pack('<I',l['type'])+struct.pack('<4f',*l['dif'])+struct.pack('<4f',*l['spe'])+struct.pack('<4f',*l['amb'])+struct.pack('<3f',*l['pos'])+struct.pack('<3f',*l['dir'])+struct.pack('<7f',l['rng'],l['fall'],l['a0'],l['a1'],l['a2'],l['theta'],l['phi'])
   li=LIDX[i]
   pre+=T.cmd(34,2,struct.pack('<II',li,2)+body+struct.pack('<II',li,0))
- st=[(137,1),(139,sc['amb']),(141,sc['cv']),(145,0),(146,sc['ssrc']),(147,0),(148,0),(22,1),(29,1 if sc['spec_on'] else 0),(142,sc['local']),(143,1),(28,0)]
+ st=[(137,1),(139,sc['amb']),(141,sc['cv']),(145,0),(146,sc['ssrc']),(147,0),(148,0),(22,1),(29,1 if sc['spec_on'] else 0),(142,sc['local']),(143,sc['nrm'])]+([(28,1),(140,3),(35,0),(36,f2u(.45)),(37,f2u(.8))] if sc.get('fog') else [(28,0)]) # .891 (S145): with vertex fog (linear, by depth) too
  pre+=T.rs(*st)
  draw=T.cmd(26,len(tris),struct.pack('<H',0)+b''.join(struct.pack('<3H',*t) for t in tris))
  ON('vx_d3d_tn_soa_on').value=soa
  t=B();t.setUp()
- for n,v in [('vx_d3d_feat',T.ALLF),('vx_d3d_tnl',1),('vx_d3d_prepack',1),('vx_d3d_ixpass',1),('vx_d3d_indexed',1)]:ON(n).value=v
+ for n,v in [('vx_d3d_tnl',1),('vx_d3d_prepack',1),('vx_d3d_ixpass',1),('vx_d3d_indexed',1)]:ON(n).value=v
  t._stages([(7,4,2,0,2,2,0,0)],spec=1 if sc['spec_on'] else 0)
  t.calls.clear();rc=t.run_dp2(pre+draw,vs,stride=40,fvf=fvf)
  if rc!=(0,0):return rc,None
@@ -120,7 +124,7 @@ def run(sc,soa):
  return rc,got
 def main():
  global LIDX
- bad=0;checked=0;kinds=['spot','spec','src','mix','point'];per={}
+ bad=0;checked=0;kinds=['spot','spec','src','mix','point','long'];per={}
  for s in range(SCENES):
   kind=kinds[s%len(kinds)];sc=build(kind);LIDX=[0,1,2] if s%2==0 else [17,1000,0x7FFFFFFF] # .646: odd scenes with indices past 15
   for soa in (1,0):
@@ -136,5 +140,20 @@ def main():
    checked+=nv;per[kind]=max(per.get(kind,0),worst)
    if worst>2:bad+=1;print('FAIL scene',s,kind,'soa',soa,'worst colour byte difference',worst,'over',nv,'vertices; lights',[l['type'] for l in sc['lights']],'local',sc['local'],'src',sc['ssrc'])
  ON('vx_d3d_tn_soa_on').value=1
+ # .891 (CRITIQUE_R15E_890 S145): the vertex's specular colour as the source with every light's specular colour black: the colour and specular
+ # words (the fog factor in the specular's top byte) the same with S145 on (specular lighting off) and off, the specular colour 0.
+ # .896: S145 deleted (T893 a loss on the VX855): bit 22 reaches nothing, and specular lighting with black lights still gives 0
+ sw=ON('vx_d3d_spd888');w0=sw.value;same=0
+ for s in range(24):
+  sc=build('src')
+  for l in sc['lights']:l['spe']=[0.0,0.0,0.0,1.0]
+  sc['fog']=s%2
+  for soa in (1,0):
+   sw.value=w0|(1<<22);rc1,g1=run(sc,soa);sw.value=w0&~(1<<22);rc0,g0=run(sc,soa)
+   ok=g1 is not None and g1==g0 and all(v[1]&0xFFFFFF==0 for v in g1.values())
+   if not ok:bad+=1;print('FAIL S145 scene',s,'soa',soa,'fog',sc['fog'],'on',rc1,'off',rc0)
+   else:same+=len(g1)
+ sw.value=w0
+ print('S145 (deleted .896): vertices the same with bit 22 set and clear, specular 0',same)
  print('vertices checked',checked,'worst difference by kind',per,'failures',bad);return 1 if bad else 0
 sys.exit(main())

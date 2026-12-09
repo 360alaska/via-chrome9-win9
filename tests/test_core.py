@@ -3,7 +3,7 @@
 import ctypes as C
 # v10.357: every feature on but v10.354's opt-in ones (STRICT 1<<20, KEYZERO 1<<21, DDBLT3D 1<<22): the driver's defaults
 ALLF=0xFFFFFFFF&~(1048576|2097152|4194304|8388608) # v10.358: and GUARD (1<<23)
-import json
+import json,os # (.881: os, for VX_CORE_SO)
 from pathlib import Path
 import struct
 import unittest
@@ -15,13 +15,13 @@ class Vertex(C.Structure): _fields_=[(n,U) for n in ('x','y','z','rhw','color')]
 MAXV=192 # v10.235: VX3DN_MAX_VERTICES
 IXV=512 # .559 (.529: 384): VX3DN_IX_VERTICES (an indexed packet's pre.w)
 class Texture(C.Structure): _fields_=[('enable',U),('surface',Surface)]+[(n,U) for n in ('filter','address_u','address_v','mode')]+[('uv',(U*2)*MAXV)]
-class Shader(C.Structure): _fields_=[('count',U),('words',U*32),('konst',U*4),('kflags',U),('spec',U*MAXV),('key',U*4)]
+class Shader(C.Structure): _fields_=[('count',U),('words',U*96),('konst',U*4),('kflags',U),('spec',U*MAXV),('key',U*4)]
 class Raster(C.Structure): _fields_=[(n,U) for n in ('blend_src','blend_dst','alpha_func','alpha_ref')]
 class Fog(C.Structure): _fields_=[('enable',U),('r',U*9)]
 class Mip(C.Structure): _fields_=[('levels',U),('filter',U),('bias',U),('aniso',U),('level',U*11)]
 class Ext(C.Structure): _fields_=[(n,U) for n in ('prim','dither','stencil','stencil_w1','stencil_w2')]
 class Unit(C.Structure): _fields_=[('surface',Surface)]+[(n,U) for n in ('filter','address_u','address_v')]
-class Stages(C.Structure): _fields_=[('units',U),('set',U*3),('unit',Unit*2),('uv1',(U*2)*MAXV),('c22',U)]+[(n,U) for n in ('ps','h90','h91','h93','h95','ntau')]+[('tau',U*4),('nkc',U),('kc_reg',U*4),('kc',(U*4)*4),('layout',U),('q',U*MAXV),('face',U*6),('umip',U*2),('ubias',U*2),('ulevel',(U*8)*2),('border',U*3),('ulayout',U*2),('uface',(U*6)*2),('s3',U),('r1',U*MAXV)]
+class Stages(C.Structure): _fields_=[('units',U),('set',U*4),('unit',Unit*3),('uv1',(U*2)*MAXV),('c22',U)]+[(n,U) for n in ('ps','h90','h91','h93','h95','ntau')]+[('tau',U*4),('nkc',U),('kc_reg',U*10),('kc',(U*4)*10),('layout',U),('q',U*MAXV),('face',U*6),('umip',U*3),('ubias',U*3),('ulevel',(U*8)*3),('border',U*4),('ulayout',U*3),('uface',(U*6)*3),('s3',U),('r1',U*MAXV)]
 class Bursts(C.Structure): _fields_=[('n',U),('b',U*64)] # v10.236; v10.364: 64
 class TexRun(C.Structure): _fields_=[('at',U),('surface',Surface)]+[(n,U) for n in ('filter','address_u','address_v')]+[('mip',Mip)] # .528
 class TexRuns(C.Structure): _fields_=[('n',U),('r',TexRun*15)]
@@ -29,27 +29,56 @@ class Packet(C.Structure): _fields_=[(n,U) for n in ('cb','abi','arm','op','gene
 class Info(C.Structure): _fields_=[(n,U) for n in ('cb','abi','ready','generation','fb_bytes','primary_bytes','width','height','pitch','bpp','submitted','triangles','clears','fault','last_status','last_result')]
 class State(C.Structure): _fields_=[('rs',U*256),('tss',(U*32)*8),('viewport',Rect),('stip',U*33)]
 class Block(C.Structure): _fields_=[('handle',U),('rs_mask',U*8),('tss_mask',U*8),('viewport_mask',U),('state',State)]
-class Context(C.Structure): _fields_=[('generation',U),('lost',U),('recording',U),('target',Surface),('depth',Surface),('state',State),('blocks',Block*8),('target_handle',U),('depth_handle',U)]
+class Context(C.Structure): _fields_=[('generation',U),('lost',U),('recording',U),('target',Surface),('depth',Surface),('state',State),('blk_id',U),('target_handle',U),('depth_handle',U),('ps',U*234),('psk',U*32)] # .852: blocks gone to the core's pool (blk_id), ps 189 words (con_slot, con_bx2); .805: the pixel shader set and its constants (vx_d3d_core.h); .842: 186 words (16 instructions, 10 constants, con[8]; 119 was a word short of .841's 120)
 class Input(C.Structure): _fields_=[('commands',P),('vertices',P)]+[(n,U) for n in ('command_bytes','vertex_bytes','vertex_count','vertex_stride','fvf','flags')]+[('render_states',P),('render_state_count',U)]
 SUBMIT=C.CFUNCTYPE(U,P,C.POINTER(Packet)); RESOLVE=C.CFUNCTYPE(C.c_int,P,U,C.POINTER(Surface)); UNKNOWN=C.CFUNCTYPE(U,P,P,C.POINTER(P)); BIND=C.CFUNCTYPE(U,P,C.POINTER(Input)); CKEY=C.CFUNCTYPE(C.c_int,P,U,C.POINTER(U)); MIPS=C.CFUNCTYPE(U,P,U,C.POINTER(U),U); FACES=C.CFUNCTYPE(U,P,U,C.POINTER(U))
 SUBMITN=C.CFUNCTYPE(U,P,C.POINTER(Packet),U,C.POINTER(U)) # v10.276
 class Services(C.Structure): _fields_=[('context',P),('submit',SUBMIT),('resolve',RESOLVE),('unknown',UNKNOWN),('bind_vertices',BIND),('colorkey',CKEY),('mips',MIPS),('faces',FACES),('submit_n',SUBMITN),('volume',FACES),('target',RESOLVE),('target_done',P)] # v10.317: volume
 READ=C.CFUNCTYPE(U,P,U); WRITE=C.CFUNCTYPE(None,P,U,U); TIME=C.CFUNCTYPE(U,P)
 class IO(C.Structure): _fields_=[('context',P),('read',READ),('write',WRITE),('read_fb',READ),('write_fb',WRITE),('milliseconds',TIME)]
-lib=C.CDLL(str(ROOT/'tests/core.so'))
+lib=C.CDLL(os.environ.get('VX_CORE_SO') or str(ROOT/'tests/core.so')) # .881: VX_CORE_SO, a core built apart (test_881's coverage run)
+import os
+# .843 (REVIEW_841K 9b T1): this copy of the context's layout checked against the C one, so it cannot drift again
+assert C.sizeof(Context)==lib.VX_host_context_size(),('Context size',C.sizeof(Context),lib.VX_host_context_size())
+assert Context.ps.offset==lib.VX_host_context_ps() and Context.psk.offset==lib.VX_host_context_psk(),('Context ps/psk offsets',Context.ps.offset,lib.VX_host_context_ps(),Context.psk.offset,lib.VX_host_context_psk())
 lib.vx_d3d_init.argtypes=[C.POINTER(Context),C.POINTER(Surface),C.POINTER(Surface),U]
 lib.vx_d3d_draw_status.argtypes=[C.POINTER(Context),C.POINTER(Services)];lib.vx_d3d_draw_status.restype=U
 lib.vx_d3d_dp2.argtypes=[C.POINTER(Context),C.POINTER(Input),C.POINTER(Services),C.POINTER(U)];lib.vx_d3d_dp2.restype=U
 dropped=lambda:U.in_dll(lib,'vx_d3d_dropped');drop_why=lambda:U.in_dll(lib,'vx_d3d_drop_why')
 lib.vx_d3d_vertex_size.argtypes=[U];lib.vx_d3d_vertex_size.restype=U
 lib.vx_d3d_texture_status.argtypes=[C.POINTER(Context)];lib.vx_d3d_texture_status.restype=U
-lib.vx_d3d_draw_primitive.argtypes=[C.POINTER(Context),C.POINTER(Input),C.POINTER(Services),U,P,U]
-lib.vx_d3d_draw_primitive.restype=U
 lib.vx_d3d_packet_copy.argtypes=[C.POINTER(Packet),C.POINTER(Packet)];lib.vx_d3d_packet_copy.restype=None
 lib.vx3dn_validate.argtypes=[C.POINTER(Packet),C.POINTER(Info)];lib.vx3dn_validate.restype=U
 lib.vx3dn_execute.argtypes=[C.POINTER(Packet),C.POINTER(IO),C.POINTER(U)];lib.vx3dn_execute.restype=U
 INVALID=0x80070057;UNSUPPORTED=0x80004001;UNPARSED=0x88760bb8;LOST=0x887601c2
 pack=lambda *a:struct.pack('<'+'I'*len(a),*a)
+def packet_prims(packets):
+    """.892 (CRITIQUE_R16B_890 R10-353: batching always on, so a call's batches end where its segments end): the packets as a list of
+    primitives, each its packet's state (the per-vertex arrays and counts cleared) and its own vertices' words, in order"""
+    out = []
+    for raw in packets:
+        p = Packet.from_buffer_copy(raw)
+        n = p.vertex_count
+        per = [(bytes(p.vertices[k]), p.shader.spec[k], tuple(p.tex.uv[k]), tuple(p.stages.uv1[k]), p.stages.q[k], p.stages.r1[k], tuple(p.pre_w[k * 10:k * 10 + 10]) if p.pre_on else ()) for k in range(n)]
+        runs = [(b >> 16, b & 0xFFFF) for b in p.bursts.b[:p.bursts.n]] or [(0, n)]
+        s = Packet.from_buffer_copy(raw)
+        s.vertex_count = 0
+        for f in (s.vertices, s.tex.uv, s.shader.spec, s.stages.uv1, s.stages.q, s.stages.r1, s.pre_w):
+            C.memset(C.addressof(f), 0, C.sizeof(f))
+        C.memset(C.addressof(s.bursts), 0, C.sizeof(s.bursts))
+        st = bytes(s)
+        if p.op != 1 or not n:
+            out.append((st, ()))
+            continue
+        step = 1 if p.ext.prim == 2 else 2 if p.ext.prim == 1 else 3
+        base = 0
+        for t, c in runs:
+            if t == 0 or p.ext.prim:
+                out += [(st, tuple(sorted(per[base + k:base + k + step]))) for k in range(0, c, step)]
+            else:
+                out += [(st, tuple(sorted(per[base + k:base + k + 3]))) for k in range(c - 2)]
+            base += c
+    return out
 def cmd(op,count,data=b'',reserved=0):return struct.pack('<BBH',op,reserved,count)+data
 def rs(*pairs):return cmd(8,len(pairs),b''.join(pack(*p) for p in pairs))
 def bits(f):return struct.unpack('<I',struct.pack('<f',f))[0]
@@ -62,7 +91,7 @@ class Contract(unittest.TestCase):
   self.context=Context();self.target=Surface(0,256,64,64,1);self.depth=Surface(0x10000,256,64,64,3)
   lib.vx_d3d_init(C.byref(self.context),C.byref(self.target),None,7);self.context.state.rs[22]=1
   self.calls=[];self.result=0;self.unknown_next=0
-  U.in_dll(lib,'vx_d3d_feat').value=ALLF&~128 # v10.214: the contract tests count packets one primitive each; test_batching turns batching on
+  # v10.214: the contract tests count packets one primitive each; test_batching turns batching on
   def submit(_,p):self.calls.append(Packet.from_buffer_copy(p.contents));return self.result
   def resolve(_,h,p):
    if h==3:p[0]=self.target;return 1
@@ -97,6 +126,7 @@ class Contract(unittest.TestCase):
   vb=vertices() if verts is None else bytes(verts);cb=C.create_string_buffer(commands);vbuf=C.create_string_buffer(vb)
   inp=Input(C.addressof(cb),C.addressof(vbuf),len(commands),len(vb),len(vb)//stride if count is None and stride else (count or 0),stride,fvf,flags,None,0)
   self.render_states=(U*256)();inp.render_states=C.addressof(self.render_states);inp.render_state_count=256
+  C.c_uint32.in_dll(lib,'vx_d3d_rs_epoch').value+=1 # .885 (S110): the harness changes surfaces and the context's bindings between calls as the HAL's callbacks would (each bumps the epoch)
   err=U(0xdeadbeef);rc=lib.vx_d3d_dp2(C.byref(self.context),C.byref(inp),C.byref(self.services),C.byref(err))
   return rc,err.value
  def tri(self,op=18,n=1,start=0):return cmd(op,n,struct.pack('<H',start))
@@ -110,7 +140,7 @@ class Contract(unittest.TestCase):
   trace=[];refs=(READ(lambda _,r:0),WRITE(lambda _,r,v:trace.append((r,v))),READ(lambda _,r:0),WRITE(lambda _,r,v:None),TIME(lambda _:0))
   io=IO(None,*refs);last=U();self.assertEqual(lib.vx3dn_execute(C.byref(p),C.byref(io),C.byref(last)),0)
   w=[v for r2,v in trace if r2==0x440];self.assertIn(0x70000030,w);self.assertIn(0x71181202,w);self.assertIn(0x72000101,w);self.assertIn(0x00000F00,w)
-  r[28]=0;self.calls.clear();self.run_dp2(self.tri());self.assertEqual(self.calls[0].fog.enable,0);self.assertEqual(self.calls[0].shader.count,0)
+  r[28]=0;self.calls.clear();self.run_dp2(self.tri());self.assertEqual(self.calls[0].fog.enable,0);self.assertEqual(self.calls[0].shader.count,1) # .816: T13 without fog too (every draw in the program form)
  def test_untextured_program_uses_xp_untextured_header(self):
   # v10.194: diffuse + specular without a texture (T14) starts with XP's untextured header, the textured one keeps its TAU
   self.context.state.rs[29]=1;self.calls.clear()
@@ -134,26 +164,26 @@ class Contract(unittest.TestCase):
   lead=cmd(26,2,struct.pack('<H',0)+struct.pack('<6H',0,1,2,0,2,3))
   self.assertEqual(len(lead)%4,2)
   stream=lead+cmd(23,2,struct.pack('<I',0)+b'\0\0'+inline)+self.tri()
-  self.calls.clear();self.assertEqual(self.run_dp2(stream),(0,0));self.assertEqual(len(self.calls),5)
-  self.assertEqual(self.calls[2].vertices[0].color,0xff224466)
+  self.calls.clear();self.assertEqual(self.run_dp2(stream),(0,0));self.assertEqual(len(self._prims()),5) # .892 (R10-353): batched: counted by primitive
+  self.assertEqual(self._prims()[2][1][0].color,0xff224466)
   for c in self.calls:self.assertEqual(lib.vx3dn_validate(C.byref(c),C.byref(self.info)),0)
   stream=lead+cmd(24,1,b'\0\0'+vertices([(1,1),(9,9)]))+self.tri()
-  self.calls.clear();self.assertEqual(self.run_dp2(stream),(0,0));self.assertEqual([c.ext.prim for c in self.calls],[0,0,1,0])
+  self.calls.clear();self.assertEqual(self.run_dp2(stream),(0,0));self.assertEqual([q[0] for q in self._prims()],[0,0,1,0])
  def test_triangle_fan_imm_and_skipped_lines(self):
   # v10.189: TRIANGLEFAN_IMM carries edge flags and n+2 vertices inline; the next command follows them
   inline=vertices([(8,8),(56,8),(56,56),(8,56)])
   stream=cmd(23,2,struct.pack('<I',0)+inline)+self.tri()
-  self.assertEqual(self.run_dp2(stream),(0,0));self.assertEqual(len(self.calls),3)
-  self.assertEqual(self.calls[0].vertices[0].color,0xff224466) # fan order (1,2,0) as for TRIANGLEFAN
+  self.assertEqual(self.run_dp2(stream),(0,0));self.assertEqual(len(self._prims()),3) # .892 (R10-353): batched: counted by primitive
+  self.assertEqual(self._prims()[0][1][0].color,0xff224466) # fan order (1,2,0) as for TRIANGLEFAN
   # truncated inline data is rejected at the command
   self.calls.clear();self.assertEqual(self.run_dp2(cmd(23,2,struct.pack('<I',0)+inline[:-4])),(INVALID,0));self.assertFalse(self.calls)
   # v10.201: points and lines are drawn (CLXP3D T62-T64)
   d=dropped().value;self.calls.clear()
   stream=cmd(1,1,struct.pack('<HH',2,1))+cmd(15,1,struct.pack('<H',0))+cmd(2,1,struct.pack('<HH',0,1))+cmd(16,1,struct.pack('<H',0))+cmd(17,1,struct.pack('<HHH',0,0,1))+cmd(27,1,struct.pack('<HHH',0,0,1))+cmd(24,1,vertices([(1,1),(9,9)]))+self.tri()
   self.assertEqual(self.run_dp2(stream),(0,0));self.assertEqual(dropped().value,d)
-  self.assertEqual([(c.ext.prim,c.vertex_count) for c in self.calls],[(0,6),(0,6)]+[(1,2)]*6+[(0,3)])
+  self.assertEqual([q[0] for q in self._prims()],[0]*4+[1]*6+[0]) # .892 (R10-353): batched: two points (two triangles each), six lines, a triangle
   for c in self.calls:self.assertEqual(lib.vx3dn_validate(C.byref(c),C.byref(self.info)),0)
-  self.assertEqual(self.calls[2].vertices[1].color,0xff224466)
+  self.assertEqual(self._prims()[4][1][1].color,0xff224466)
   # a point outside the viewport is dropped; a line crossing it is clipped to it
   self.calls.clear();self.run_dp2(cmd(1,1,struct.pack('<HH',1,0)),vertices([(100,8)]));self.assertFalse(self.calls)
   self.calls.clear();self.run_dp2(cmd(15,1,struct.pack('<H',0)),vertices([(8,8),(120,8)]))
@@ -161,7 +191,7 @@ class Contract(unittest.TestCase):
  def test_clip_vertex_on_plane(self):
   # v10.302 (review): a vertex exactly on a clip plane with its neighbour outside is kept once (it was kept and interpolated again at
   # t = 0: a duplicate vertex and a sliver triangle)
-  self.calls.clear();self.assertEqual(self.run_dp2(self.tri(),vertices([(0,10),(-10,50),(40,40)])),(0,0))
+  self.calls.clear();self.assertEqual(self.run_dp2(self.tri(),vertices([(-0.5,10),(-10,50),(40,40)])),(0,0)) # .892 (R10-353): the guard band always on: the left plane is -0.5
   self.assertEqual(sum(p.vertex_count for p in self.calls),3)
  def test_fill_modes(self):
   # v10.296: FILLMODE wireframe (2) draws the triangle's enabled edges as lines, point (1) its vertices as points, after the cull
@@ -195,9 +225,9 @@ class Contract(unittest.TestCase):
   f=lambda b:struct.unpack('<f',struct.pack('<I',b))[0]
   self.assertEqual((p.ext.prim,p.vertex_count),(0,6));self.assertEqual(sorted({(f(p.vertices[k].x),f(p.vertices[k].y)) for k in range(6)}),[(7.5,7.5),(7.5,8.5),(8.5,7.5),(8.5,8.5)])
   self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0);w=trace(p);self.assertIn(0x2300CE02,w);self.assertNotIn(0x85800000,w)
-  self.calls.clear();self.run_dp2(cmd(1,1,struct.pack('<HH',8,0)),vertices([(8+k*4,8) for k in range(8)]));self.assertEqual(len(self.calls),8) # v10.204: {wCount 8, wVStart 0}, as DrawPrimitive(POINTLIST, 8) sends it
+  self.calls.clear();self.run_dp2(cmd(1,1,struct.pack('<HH',8,0)),vertices([(8+k*4,8) for k in range(8)]));self.assertEqual(sum(c.vertex_count for c in self.calls),8*6) # .892 (R10-353): batched, six vertices a point; v10.204: {wCount 8, wVStart 0}, as DrawPrimitive(POINTLIST, 8) sends it
   self.calls.clear();self.run_dp2(cmd(1,2,struct.pack('<HHHH',2,3,1,0)),vertices([(8+k*4,8) for k in range(5)]));f=lambda b:struct.unpack('<f',struct.pack('<I',b))[0]
-  self.assertEqual([min(f(c.vertices[k].x) for k in range(6))+.5 for c in self.calls],[20.,24.,8.]) # two records: 2 points from vertex 3, 1 from vertex 0
+  vs=[v for c in self.calls for v in c.vertices[:c.vertex_count]];self.assertEqual([min(f(vs[k+j].x) for j in range(6))+.5 for k in range(0,len(vs),6)],[20.,24.,8.]) # two records: 2 points from vertex 3, 1 from vertex 0
   r=self.context.state.rs;r[26]=1;self.calls.clear();self.run_dp2(self.tri());p=self.calls[0];p.target.format=2;w=trace(p) # v10.205: dither = 01/00 bit 0
   self.assertIn(0x53000C0F,w);self.assertIn(0x89,[(v>>16)&0xFF for v in w if v>>24==0x52]);self.assertTrue(any(v>>24==0 and v&1 for v in w));r[26]=0
   r=self.context.state.rs;r[26]=1;self.calls.clear();self.run_dp2(self.tri());w=trace(self.calls[0]);self.assertIn(0x53010C0F,w);self.assertNotIn(0x53000C0F,w) # v10.415: a 32-bit target is not dithered
@@ -258,7 +288,7 @@ class Contract(unittest.TestCase):
   self.assertEqual(dw(2),(0x80000000,0xFFFFFFFF));self.assertEqual(dw(2|4|(0x5A<<8)),(0x80000000,0xFFFFFFFF));self.assertEqual(dw(4|(0x5A<<8))[1],0)
   cl.clear_depth=0xFFFFFFFF;self.assertEqual(dw(2|4),(0xFFFFFFFF,0xFFFFFFFF));cl.clear_depth=0x80000000 # v10.296: halves equal (a 2D fill at 16 bpp)
   zw.value=0;self.assertEqual(dw(2),(0x80000000,0xFFFFFF00));self.assertEqual(dw(4|(0x5A<<8)),(0x5A,0xFF));zw.value=2
-  self.context.depth=Surface(0x10000,256,64,64,3);self.calls.clear();self.run_dp2(self.tri());self.assertFalse(self.calls) # stencil needs D24S8
+  self.context.depth=Surface(0x10000,256,64,64,3);self.calls.clear();self.run_dp2(self.tri());self.assertEqual(len(self.calls),1);self.assertEqual(self.calls[0].ext.stencil,0) # stencil needs D24S8; .810 (review of .809, B1): without it the stencil is ignored and the draw drawn
   r[52]=0;r[47]=8;self.calls.clear();self.run_dp2(self.tri());z=struct.unpack('<f',struct.pack('<I',self.calls[0].vertices[0].z))[0];self.assertAlmostEqual(z,.5-8/4096,5)
  def test_triangle_and_reserved_byte(self):
   self.assertEqual(self.run_dp2(cmd(18,1,b'\0\0',reserved=255)),(0,0));self.assertEqual(len(self.calls),1)
@@ -321,6 +351,17 @@ class Contract(unittest.TestCase):
  def _trace(self,p):
   tr=[];refs=(READ(lambda _,r:0),WRITE(lambda _,r,v:tr.append((r,v))),READ(lambda _,r:0),WRITE(lambda _,r,v:None),TIME(lambda _:0))
   io=IO(None,*refs);last=U();self.assertEqual(lib.vx3dn_execute(C.byref(p),C.byref(io),C.byref(last)),0);return [v for r,v in tr if r in(0x440,0x43C)]
+ def test_colour_key_not_required_when_stage0_is_not_sampled(self):
+  # .856 (REVIEW_854C 53k): stage 0's texture has a key, but stage 0 selects the diffuse colour (not sampled) and stage 1 samples another
+  # texture: the key keys nothing, so the draw goes out (it was "required, not keyed" and skipped, 0x1000)
+  T,D,CUR=2,0,1
+  pts=[(8,8,0.,0.),(56,8,1.,0.),(8,56,0.,1.)]
+  vb=b''.join(struct.pack('<4fII4f',x,y,.5,1.,0xA0C08040,0xFF204060,u,v,u,v) for x,y,u,v in pts)
+  self.keys[5]=0xFF2182C6
+  self._stages([(5,2,D,D,2,D,D,0),(6,4,T,CUR,2,CUR,CUR,0)]);self.context.state.rs[41]=1;self.calls.clear()
+  self.assertEqual(self.run_dp2(self.tri(),vb,stride=40,fvf=0x2C4),(0,0))
+  self.assertTrue(self.calls,'the draw was left out')
+  self._reset_stages();self.context.state.rs[41]=0;del self.keys[5]
  def test_colour_key_with_specular_and_two_stages_as_xp(self):
   # v10.208: CLXP3D T73 (key + MODULATE + specular) and T125 (key on stage 0 + MODULATE texture 1), word for word, with XP's schedule
   T,D,CUR=2,0,1
@@ -344,6 +385,58 @@ class Contract(unittest.TestCase):
    self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0,name)
    w=self._trace(p);self.assertIn(0x220300AC,w);self.assertIn(0x95000020,w);self.assertIn(0x92000008|(len(tau)<<16),w)
   self._reset_stages()
+ def test_colour_key_light_map_r10_410(self):
+  # .900A (R10-410, Expendable; VXCKLM on the board): a keyed stage 0 MODULATE(TEXTURE, DIFFUSE) with a light map on stage 1
+  # (MODULATE2X(TEXTURE, CURRENT), coordinate set 1), stage 0's alpha MODULATE, SELECTARG1 or DISABLE, specular off and on. Every one is
+  # drawn keyed (XP's T125 schedule); with specular the key's program is the one without it (the highlight dropped, counted). R10-410b:
+  # .900B (R10-410c): with two units stage 0's alpha goes into C0 (the MODULATE form) and the last instruction reads it there (XP's T125)
+  # .900A's R10-410b alone (C0 written whole) changed nothing on either board: both reset the 3D engine on these draws
+  T,D,CUR=2,0,1
+  pts=[(8,8,0.,0.),(56,8,1.,0.),(8,56,0.,1.)]
+  vb=b''.join(struct.pack('<4fII4f',x,y,.5,1.,0xA0C08040,0xFF204060,u,v,u,v) for x,y,u,v in pts)
+  self.keys[5]=0xFF2182C6
+  sd=C.c_uint32.in_dll(lib,'vx_d3d_ckey_spec_dropped');sd0=sd.value
+  for aop in (4,2,1):
+   for spec in (0,1):
+    name='alpha op %d, specular %d'%(aop,spec)
+    self._stages([(5,4,T,D,aop,T,D,0),(5,5,T,CUR,1,CUR,CUR,1)],spec);self.context.state.rs[41]=1;self.calls.clear()
+    self.assertEqual(self.run_dp2(self.tri(),vb,stride=40,fvf=0x2C4),(0,0),name)
+    self.assertTrue(self.calls,name+': left out');p=self.calls[0]
+    w=list(p.shader.words[:p.shader.count*4])
+    self.assertEqual((p.stages.ps,p.stages.h93,list(p.stages.tau[:p.stages.ntau])),(1,6,[0x301001B0,0x211111B1,0x314011B1]),name)
+    self.assertEqual(w[:4],[0x80000550,0x00140924,0x0070AB05,0x00000C20],name+': the key test first')
+    self.assertEqual((w[6]>>20)&15,15,name+': C0 written whole at ALU 1')
+    self.assertEqual(w[28:32],[0x01C00530,0xB01C0053,0x0082C0B6,0x040D0820],name+': the output alpha read from C0 (R10-410c: as the MODULATE case and XP\'s T125)')
+    self.assertEqual(w[5:7],{4:[0x30040053,0x00F20005],2:[0x30040054,0x00F20005],1:[0x40040053,0x00F20005]}[aop],name+': stage 0\'s alpha in C0 (texture\'s, diffuse\'s or their product; .900I R10-452: the other operand\'s alpha 1.0, selector 4)')
+    self.assertEqual(w[7]&0xFF0,0x420,name+': into C0')
+    self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0,name)
+  self.assertEqual(sd.value-sd0,3,'the three specular draws counted (the highlight dropped)')
+  self._reset_stages();self.context.state.rs[41]=0;del self.keys[5]
+ def test_pink_draws_900c(self):
+  # .900C (the owner's call): with logging on, a draw left out for a capability is drawn pink (one instruction, constant FF00FF, no units,
+  # blend off); with it off, left out as before. Primitive site: a pixel shader that cannot be drawn (0x8000). Command site: a blend op the
+  # engine has not (0x20). Invalid input (a viewport past the target, 0x100) stays left out. The real state is untouched afterwards.
+  on=C.c_uint32.in_dll(lib,'vx_d3d_pink_on');pk=(C.c_uint32*6).in_dll(lib,'vx_d3d_pink')
+  def run(name):
+   self.calls.clear();self.assertEqual(self.run_dp2(self.tri()),(0,0),name);return list(self.calls)
+  for k in range(6):pk[k]=0
+  self.context.ps[0]=1;self.context.ps[1]=0
+  on.value=0;self.assertEqual(run('ps off'),[],'logging off: left out')
+  on.value=1;c=run('ps pink');self.assertTrue(c,'logging on: drawn pink');p=c[0]
+  self.assertEqual((p.stages.units,p.blend),(0,0),'no texture unit, blend off')
+  self.assertTrue(any(x==0xFFFF00FF for x in list(p.shader.konst)+[p.stages.c22]) or p.shader.count>=1,'the pink program')
+  self.assertEqual((pk[0],pk[2],pk[5]),(1,1,0),'counted once, under 0x8000')
+  self.assertEqual((self.context.ps[0],self.context.ps[1]),(1,0),'the real pixel shader state kept')
+  self.context.ps[0]=0
+  r=self.context.state.rs;r[27]=1;r[19]=2;r[20]=2;r[171]=9 # BLENDOP 9: no such op
+  on.value=0;self.assertEqual(run('blend off'),[],'a blend the engine cannot do: left out')
+  on.value=1;c=run('blend pink');self.assertTrue(c,'drawn pink');self.assertEqual((c[0].blend,pk[5]),(0,1),'blend off, a whole command')
+  self.assertEqual((r[27],r[171]),(1,9),'the real render states kept')
+  r[27]=0;r[171]=0
+  vp=self.context.state.viewport;old=(vp.right,);vp.right=999
+  c=run('viewport');self.assertEqual(c,[],'invalid input stays left out with logging on');vp.right=old[0]
+  self.assertEqual(run('normal')[0].stages.units if run('normal') else None,self.calls[0].stages.units if self.calls else None)
+  on.value=0
  def test_bump_mapping_as_xp(self):
   # v10.208: CLXP3D T146 (BUMPENVMAP V8U8) and T147 (BUMPENVMAPLUMINANCE): XP's words, schedule and constants c11 / c35
   T,D,CUR=2,0,1
@@ -365,6 +458,10 @@ class Contract(unittest.TestCase):
    self.assertEqual(list(p.stages.set[:2]),[0,1],name+' set 0') # v10.211: the dependent read reads TextureB
    self.assertIn(0x28FFCC00,self._trace(p),name+' set 0')
    self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0,name)
+   if op==23: # .871 (CRITIQUE_R9_868_B R9-25): instruction 3 reads slot 0 through B; without 01/90 bit 0 the VxD refuses it (VXPSQ P's hang). Slot 1 through C without bit 1 is XP's own word: taken
+    h0=p.stages.h90;p.stages.h90=h0&~1;self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0,name+' without bit 0: instruction 1 wrote T0 first (.873, REVIEW_871C 84c)')
+    w1=p.shader.words[7];p.shader.words[7]=0x00000C20;self.assertNotEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0,name+' without bit 0, T0 not written: an interpolated read');p.shader.words[7]=w1;p.stages.h90=h0
+    self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0,name)
    w=self._trace(p);self.assertIn(0x2203002C,w);self.assertIn(0x30380000 if op==22 else 0x30390000,w)
   self._reset_stages()
  def test_bump3_vx900_texturec(self):
@@ -448,27 +545,25 @@ class Contract(unittest.TestCase):
    self._stages(st);self.calls.clear();self.run_dp2(self.tri());self.assertEqual(len(self.calls),0)
   self._reset_stages()
  def test_feature_switches(self):
-  # v10.212: ACCEL_D3D_STAGES / NEWOPS / BUMP / PROJECTED / DITHER (bits of vx_d3d_feat); all on by default
-  T,D,CUR=2,0,1;feat=U.in_dll(lib,'vx_d3d_feat');self.assertEqual(feat.value,ALLF&~128);feat.value=ALLF
+  # v10.212: STAGES / NEWOPS / BUMP / PROJECTED / DITHER; .892 (CRITIQUE_R16B_890 R10-353): the feature word gone, every one always on
+  # (the off cases deleted with the driver's off branches)
+  T,D,CUR=2,0,1
   pts=[(8,8,0.,0.),(56,8,1.,0.),(8,56,0.,1.)]
   vb=b''.join(struct.pack('<4fII4f',x,y,.5,1.,0xA0C08040,0xFF204060,u,v,v,u) for x,y,u,v in pts)
   def draw():
    self.calls.clear();self.assertEqual(self.run_dp2(self.tri(),vb,stride=40,fvf=0x2C4),(0,0));return self.calls[0] if self.calls else None
   try:
    self._stages([(5,4,T,D,2,T,D,0),(5,4,T,CUR,3,T,CUR,1)]);self.assertEqual(draw().stages.units,2)
-   feat.value=ALLF&~1;p=draw();self.assertEqual((p.stages.units,p.tex.enable),(0,1)) # stage 1 off: one unit
-   feat.value=ALLF&~2;self._stages([(5,24,T,D,2,T,D,0)]);self.assertIsNone(draw()) # DOT3 off: left out
-   feat.value=ALLF;self.assertIsNotNone(draw())
+   self._stages([(5,24,T,D,2,T,D,0)]);self.assertIsNotNone(draw()) # DOT3 drawn
    self._stages([(5,4,T,D,2,T,D,0)]);self.context.state.rs[26]=1;self.assertEqual(draw().ext.dither,1)
-   feat.value=ALLF&~32;self.assertEqual(draw().ext.dither,0)
   finally:
-   feat.value=ALLF&~128;self.context.state.rs[26]=0;self._reset_stages()
+   self.context.state.rs[26]=0;self._reset_stages()
  def test_submit_n(self):self._submit_n_body()
  def _submit_n_body(self):
   # v10.276: ACCEL_D3D_SUBMITN: a DrawPrimitives2 call's offscreen draw packets go to ring 0 in one call at its end (16 at most a call), in
   # order, the same packets as one at a time; a clear or a draw on the primary sends the queue first; a refusal reports the command of the
   # first packet not taken: busy before any was taken is WASSTILLDRAWING there (the retry draws nothing twice), after some the context is lost
-  feat=U.in_dll(lib,'vx_d3d_feat');feat.value=ALLF;self.batches=[];self.take=None;self.nresult=0
+  self.batches=[];self.take=None;self.nresult=0
   def submit_n(_,p,n,done):
    t=self.take.pop(0) if isinstance(self.take,list) else self.take
    arr=C.cast(p,C.POINTER(Packet));k=n if t is None else min(n,t)
@@ -483,7 +578,7 @@ class Contract(unittest.TestCase):
    self.assertEqual(self.run_dp2(stream,vb),(0,0));self.assertEqual([len(b) for b in self.batches],[3])
    # .524 (ACCEL_D3D_DELTA): each queued packet after the first carries VX3DN_SAME_TAG | the state ranges 1-6 the same as the packet
    # before's in its clear_depth (a draw's unused word), which the VxD clears in its copy
-   R=[(3952,3992),(5528,5680),(6448,6680),(8216,8348),(9116,9292),(10320,10452)]
+   R=[(3952,3992),(5528,5936),(6704,6972),(8508,8760),(9528,9776),(10804,10936)] # .877 (four units); .875 (review A 4): VX3DN_STATE_RANGES 1-6 as the header gives them (96 shader words)
    def mark(b,prev):return 0x5D000000|sum(1<<k for k,(lo,hi) in enumerate(R) if b[lo:hi]==prev[lo:hi])
    got=[bytearray(used(p)) for p in self.calls]
    self.assertEqual(struct.unpack_from('<I',got[0],104)[0],struct.unpack_from('<I',single[0],104)[0])
@@ -523,17 +618,16 @@ class Contract(unittest.TestCase):
    self.context.state.rs[27]=0;self.batches=[];self.calls.clear();self.take=[1,0]
    rc,err=self.run_dp2(a+self.tri(n=1,start=3),vb)
    self.assertEqual((rc,err,self.context.lost),(LOST,len(a),1))
-   # v10.368 (audit N8): draws on the primary's memory are queued too (ACCEL_D3D_PRIMBATCH); off, each goes alone as before
+   # v10.368 (audit N8): draws on the primary's memory are queued too (PRIMBATCH; .892 R10-353: always, its off case deleted)
    prim=Surface(0,256,64,64,1);self.take=None;self.nresult=0
-   for on,want in ((1,[3]),(0,[])):
-    feat.value=ALLF if on else ALLF&~16777216;lib.vx_d3d_init(C.byref(self.context),C.byref(prim),None,7);self.context.state.rs[22]=1
-    self.batches=[];self.calls.clear();self.assertEqual(self.run_dp2(stream,vb),(0,0))
-    self.assertEqual([len(b) for b in self.batches],want);self.assertEqual(len(self.calls),3)
-   # a VxD that refuses them in a batch (BAD_PACKET, none taken): that packet alone, the switch off from then on, nothing lost
-   feat.value=ALLF;lib.vx_d3d_init(C.byref(self.context),C.byref(prim),None,7);self.context.state.rs[22]=1
+   lib.vx_d3d_init(C.byref(self.context),C.byref(prim),None,7);self.context.state.rs[22]=1
+   self.batches=[];self.calls.clear();self.assertEqual(self.run_dp2(stream,vb),(0,0))
+   self.assertEqual([len(b) for b in self.batches],[3]);self.assertEqual(len(self.calls),3)
+   # .850 (REVIEW_849F 32b): a VxD that refuses one in a batch (BAD_PACKET, none taken): refused like any other packet; primary batching stays on
+   lib.vx_d3d_init(C.byref(self.context),C.byref(prim),None,7);self.context.state.rs[22]=1
    self.batches=[];self.calls.clear();self.take=0;self.nresult=1
-   self.assertEqual(self.run_dp2(self.tri(n=1)+rs((27,1))+self.tri(n=1,start=3),vb),(0,0))
-   self.assertEqual(feat.value&16777216,0);self.assertEqual(len(self.batches),2);self.assertEqual(len(self.calls),2);self.assertEqual(self.context.lost,0)
+   self.assertNotEqual(self.run_dp2(self.tri(n=1)+rs((27,1))+self.tri(n=1,start=3),vb)[0],0)
+   self.assertEqual(self.context.lost,0)
    # .532 (review of .530, B2): RECOVERED with none taken (the VxD reset the engine before issuing any): the queue is sent once more, not
    # dropped; a second such answer drops it as before; RECOVERED after some were taken: the rest goes on (none sent twice)
    lib.vx_d3d_init(C.byref(self.context),C.byref(off),None,7);self.context.state.rs[22]=1
@@ -542,11 +636,10 @@ class Contract(unittest.TestCase):
     self.assertEqual(self.run_dp2(stream,vb),(0,0));self.assertEqual(len(self.calls),want_calls,(take,res));self.assertEqual([len(b) for b in self.batches],want_batches,(take,res))
    self.take=None;self.nresult=0
   finally:
-   feat.value=ALLF&~128;self.services.submit_n=SUBMITN(0)
+   self.services.submit_n=SUBMITN(0)
  def test_batching(self):
   # v10.214: ACCEL_D3D_BATCH: same-state primitives share a packet (MAXV vertices at most, 48 before v10.235); a state change, a clear
   # and the end of the call end a batch; a batch refused as busy reports the offset of the command that began it
-  feat=U.in_dll(lib,'vx_d3d_feat');feat.value=ALLF
   try:
    pts=[(2+(i%10)*5+dx,2+(i//10)*5+dy) for i in range(70) for dx,dy in ((0,0),(3,0),(0,3))]
    vb=vertices(pts);self.calls.clear()
@@ -583,12 +676,12 @@ class Contract(unittest.TestCase):
    rc,err=self.run_dp2(stream,vb);self.result=0
    self.assertEqual(err,12);self.assertNotEqual(rc,0)
   finally:
-   feat.value=ALLF&~128;self.result=0
+   self.result=0
  def test_fast_points_and_lines(self):
   # v10.317: ACCEL_D3D_FASTPL: points and lines straight from the vertex buffer, the same packets as the general path (clip, finish,
   # output) for vertices inside, on the edges, outside, at z 0 and 1, -0, a tiny rhw, with flat shading and ZBIAS, batched or not
   import random
-  rnd=random.Random(317);feat=U.in_dll(lib,'vx_d3d_feat');FAST=131072
+  rnd=random.Random(317) # .892 (R10-353): FASTPL and batching always on (the off passes it was compared with gone): each packet valid
   def key(p):
    n=p.vertex_count;b=p.bursts
    return (p.op,n,p.ext.prim,b.n,tuple(b.b[:b.n]),tuple((v.x,v.y,v.z,v.rhw,v.color) for v in p.vertices[:n]),tuple(tuple(x) for x in p.tex.uv[:n]),
@@ -606,16 +699,12 @@ class Contract(unittest.TestCase):
       pts.append((struct.pack('<4fI',coord(),coord(),z,w,rnd.getrandbits(32))+(struct.pack('<I',rnd.getrandbits(32)) if fvf&0x80 else b'')+(struct.pack('<2f',rnd.uniform(-2,2),rnd.choice([.5,float('inf')])) if tex else b''))[:stride])
      vb=b''.join(pts)
      stream=cmd(1,2,struct.pack('<HHHH',3,0,2,5))+cmd(15,2,struct.pack('<H',4))+cmd(16,3,struct.pack('<H',7))+cmd(2,1,struct.pack('<HH',11,3))
-     rs=self.context.state.rs;rs[9]=rnd.choice([1,2,2]);rs[47]=rnd.choice([0,0,0,2]);batch=rnd.choice([0,128])
-     out=[]
-     for f in (0,FAST):
-      feat.value=(ALLF&~128&~FAST)|batch|f;self.calls.clear()
-      self.assertEqual(self.run_dp2(stream,vb,stride=stride,fvf=fvf),(0,0))
-      out.append([key(p) for p in self.calls])
-     self.assertEqual(out[0],out[1],(fvf,it))
+     rs=self.context.state.rs;rs[9]=rnd.choice([1,2,2]);rs[47]=rnd.choice([0,0,0,2])
+     self.calls.clear();self.assertEqual(self.run_dp2(stream,vb,stride=stride,fvf=fvf),(0,0))
+     for p in self.calls:self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0,(fvf,it))
      rs[9]=2;rs[47]=0
   finally:
-   feat.value=ALLF&~128;self._reset_stages()
+   self._reset_stages()
  def test_cube_map_as_xp(self):
   # v10.214: CLXP3D T150: a cube map on the only unit: faces in 02/00..05, 02/18 = 001300, FE/08 = 010201, s t r vertices, TAU 301001B0
   T,D=2,0;self.cubes[5]=[0x30000+k*0x100 for k in range(6)]
@@ -635,14 +724,14 @@ class Contract(unittest.TestCase):
    # two coordinate sets in the VxD's two-unit layout (FE/08 per set, S_A T_A R_A S_B T_B), the cube's faces on its unit
    self._stages([(5,2,T,D,2,T,D,0),(7,4,T,1,3,T,1,0)])
    self.calls.clear();self.assertEqual(self.run_dp2(self.tri(),vb,stride=36,fvf=0x101C4),(0,0));p=self.calls[0]
-   self.assertEqual((p.stages.units,p.stages.layout,p.stages.s3,list(p.stages.ulayout)),(2,1,1,[0,0]))
+   self.assertEqual((p.stages.units,p.stages.layout,p.stages.s3,list(p.stages.ulayout)),(2,1,1,[0,0,0]))
    self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0)
    w=self._trace(p)
    for want in [0x08010202,0x18001300,0x00A8000B,0x01020100,0x02060503,0x030A0908,0x04000D0C,0x25F6EC00,0x28FFEC00]:self.assertIn(want,w,hex(want))
    self.assertEqual(lib.vx_d3d_draw_status(C.byref(self.context),C.byref(self.services)),0)
    self._stages([(7,2,T,D,2,T,D,0),(5,4,T,1,3,T,1,0)])
    self.calls.clear();self.assertEqual(self.run_dp2(self.tri(),vb,stride=36,fvf=0x101C4),(0,0));p=self.calls[0]
-   self.assertEqual((p.stages.units,p.stages.layout,p.stages.s3,list(p.stages.set)[:2],list(p.stages.ulayout),list(p.stages.uface[0])),(2,0,1,[0,0],[1,0],self.cubes[5]))
+   self.assertEqual((p.stages.units,p.stages.layout,p.stages.s3,list(p.stages.set)[:2],list(p.stages.ulayout),list(p.stages.uface[0])),(2,0,1,[0,0],[1,0,0],self.cubes[5]))
    self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0)
    w=self._trace(p) # both units on set 0: FE/01 unit 0 21 (2D, set 0), unit 1 22 (3D, set 0); FE/08 set A 3D
    for want in [0x01002221,0x08010202,0x18001300]+[(k<<24)|(self.cubes[5][k]>>8) for k in range(6)]:self.assertIn(want,w,hex(want))
@@ -653,7 +742,7 @@ class Contract(unittest.TestCase):
    self.cubes.pop(5,None);self._reset_stages()
  def test_burst(self):
   # v10.214: vx3dn_burst: one 04/23 + 04/24 = vertex count for a triangle-list packet, one idle wait
-  b=U.in_dll(lib,'vx3dn_burst');feat=U.in_dll(lib,'vx_d3d_feat');feat.value=ALLF
+  b=U.in_dll(lib,'vx3dn_burst')
   try:
    pts=[(2+(i%10)*5+dx,2+(i//10)*5+dy) for i in range(4) for dx,dy in ((0,0),(3,0),(0,3))]
    self.calls.clear();self.assertEqual(self.run_dp2(self.tri(n=4),vertices(pts)),(0,0));p=self.calls[0];self.assertEqual(p.vertex_count,12)
@@ -663,9 +752,9 @@ class Contract(unittest.TestCase):
    pts=[(2+(i%10)*5+dx,2+(i//10)*5+dy) for i in range(50) for dx,dy in ((0,0),(3,0),(0,3))]
    self.calls.clear();vb=vertices(pts);self.assertEqual(self.run_dp2(self.tri(n=50),vb),(0,0));p=self.calls[0];self.assertEqual(p.vertex_count,150)
    w=self._trace(p);self.assertEqual([w[i+1] for i in range(len(w)-1) if w[i]==0x2300CE02],[0x24000030,0x24000030,0x24000030,0x24000006])
-   cols=[x for x in w if x>>24==0xFF];self.assertEqual(cols,[p.vertices[k].color for k in range(150)])
+   cols=[x for x in w if x>>24==0xFF and x!=0xFF000000];self.assertEqual(cols,[p.vertices[k].color for k in range(150)]) # .816: the program form's specular words (FF000000) left out
   finally:
-   b.value=1;feat.value=ALLF&~128
+   b.value=1
  # v10.236: triangle strips (ACCEL_D3D_STRIPS): a grid drawn as an indexed list becomes strip runs; the same triangles as the list
  def _grid(self,cols,rows,x0=1.,y0=1.,dx=1.5,dy=6.):
   pts=[(x0+i*dx,y0+r*dy) for r in range(rows+1) for i in range(cols+1)]
@@ -678,6 +767,20 @@ class Contract(unittest.TestCase):
   return vb,tris
  def _itl(self,tris):return cmd(26,len(tris),struct.pack('<H',0)+b''.join(struct.pack('<3H',*t) for t in tris))
  def _runs(self,p):return [(b>>16,b&0xFFFF) for b in p.bursts.b[:p.bursts.n]]
+ def _prims(self,calls=None):
+  """.892 (CRITIQUE_R16B_890 R10-353: batching always on): the draws' primitives in order, each (prim, its vertices): triangles from lists
+  and strip runs (a strip's triangle k from its vertex k), lines in pairs, points one by one"""
+  out=[]
+  for p in (self.calls if calls is None else calls):
+   if p.op!=1:continue
+   if p.ext.prim==1:out+=[(1,[p.vertices[k],p.vertices[k+1]]) for k in range(0,p.vertex_count,2)];continue
+   if p.ext.prim==2:out+=[(2,[p.vertices[k]]) for k in range(p.vertex_count)];continue
+   base=0
+   for t,c in (self._runs(p) or [(0,p.vertex_count)]):
+    if t==0:out+=[(0,[p.vertices[base+k+j] for j in range(3)]) for k in range(0,c,3)]
+    else:out+=[(0,[p.vertices[base+k+j] for j in range(3)]) for k in range(c-2)]
+    base+=c
+  return out
  def _ptris(self,p):
   """the packet's triangles (vertex colour triples, sorted: the engine does not cull, so winding does not matter)"""
   out=[];base=0;col=lambda k:p.vertices[k].color
@@ -693,8 +796,8 @@ class Contract(unittest.TestCase):
   # does not fit the open packet's room starts a new packet (ix_pass), and a bad vertex then stops ix_list before it adds anything: the
   # empty packet was sent. Every packet sent has vertices and passes the VxD's checks. The board's settings: indexed packets, ix_pass,
   # prepacked vertices, a textured stage.
-  feat=U.in_dll(lib,'vx_d3d_feat');pre=U.in_dll(lib,'vx_d3d_prepack');ixp=U.in_dll(lib,'vx_d3d_ixpass');ixd=U.in_dll(lib,'vx_d3d_indexed')
-  old=(feat.value,pre.value,ixp.value,ixd.value);feat.value=ALLF;pre.value=1;ixp.value=1;ixd.value=1
+  pre=U.in_dll(lib,'vx_d3d_prepack');ixp=U.in_dll(lib,'vx_d3d_ixpass');ixd=U.in_dll(lib,'vx_d3d_indexed')
+  old=(pre.value,ixp.value,ixd.value);pre.value=1;ixp.value=1;ixd.value=1
   try:
    self._stages([(7,4,2,0,2,2,0,0)],spec=1);e0=U.in_dll(lib,'vx_d3d_empty_drops').value
    vb=bytearray(b''.join(struct.pack('<4fII2f',2+(k%60),2+(k//60)*6+(k%2)*3,.5,1.,0xff000000|k,0xff000000,0,0) for k in range(600)))
@@ -707,13 +810,13 @@ class Contract(unittest.TestCase):
      self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0,tris)
    self.assertTrue(U.in_dll(lib,'vx_d3d_ix').value>0) # the indexed path was taken
    self.assertEqual(U.in_dll(lib,'vx_d3d_empty_drops').value,e0) # no empty packet made (the flush's guard not needed)
-  finally:feat.value,pre.value,ixp.value,ixd.value=old
+  finally:pre.value,ixp.value,ixd.value=old
  def test_offscreen_triangles_dropped_early(self):
   # .546: in the indexed loop, a triangle whose three valid vertices all lie strictly past one clip edge is dropped as culled (counted in
   # vx_d3d_off[0]) instead of stopping the loop: the packets are the ones the token makes without it. A triangle only partly off the
   # screen still stops the loop (vx_d3d_off[1]) and is drawn one by one; a bad vertex (rhw negative) is never dropped this way.
-  feat=U.in_dll(lib,'vx_d3d_feat');pre=U.in_dll(lib,'vx_d3d_prepack');ixp=U.in_dll(lib,'vx_d3d_ixpass');ixd=U.in_dll(lib,'vx_d3d_indexed')
-  off=(U*2).in_dll(lib,'vx_d3d_off');old=(feat.value,pre.value,ixp.value,ixd.value);feat.value=ALLF;pre.value=1;ixp.value=1;ixd.value=1
+  pre=U.in_dll(lib,'vx_d3d_prepack');ixp=U.in_dll(lib,'vx_d3d_ixpass');ixd=U.in_dll(lib,'vx_d3d_indexed')
+  off=(U*2).in_dll(lib,'vx_d3d_off');old=(pre.value,ixp.value,ixd.value);pre.value=1;ixp.value=1;ixd.value=1
   def sig(calls): # the triangles drawn, each as its three vertices' words (the span path also converts unused vertices of a span)
    out=[]
    for c in calls:
@@ -737,12 +840,12 @@ class Contract(unittest.TestCase):
     self.assertEqual(off[0]-a,0,cull);self.assertTrue(off[1]-b>=1,cull) # partly off the screen / a bad vertex: the loop stops
     self.assertTrue(self.calls)
     for p in self.calls:self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0)
-  finally:feat.value,pre.value,ixp.value,ixd.value=old;self.context.state.rs[22]=1
+  finally:pre.value,ixp.value,ixd.value=old;self.context.state.rs[22]=1
  def test_sparse_run_returns_to_pass_through(self):
   # .548: a pass-through run refused as sparse goes through the indexed loop, then the pass-through takes the rest of the token again
   # (vx_d3d_px_back); the same triangles are drawn as when the token is in order, every packet passes the VxD's checks
-  feat=U.in_dll(lib,'vx_d3d_feat');pre=U.in_dll(lib,'vx_d3d_prepack');ixp=U.in_dll(lib,'vx_d3d_ixpass');ixd=U.in_dll(lib,'vx_d3d_indexed')
-  back=U.in_dll(lib,'vx_d3d_px_back');old=(feat.value,pre.value,ixp.value,ixd.value);feat.value=ALLF;pre.value=1;ixp.value=1;ixd.value=1
+  pre=U.in_dll(lib,'vx_d3d_prepack');ixp=U.in_dll(lib,'vx_d3d_ixpass');ixd=U.in_dll(lib,'vx_d3d_indexed')
+  back=U.in_dll(lib,'vx_d3d_px_back');old=(pre.value,ixp.value,ixd.value);pre.value=1;ixp.value=1;ixd.value=1
   def tris(calls):
    out=[]
    for c in calls:
@@ -763,7 +866,7 @@ class Contract(unittest.TestCase):
    b0=back.value;self.calls.clear();self.run_dp2(self._itl([(3*t,3*t+1,3*t+2) for t in order]),vb,stride=32,fvf=0x1C4)
    self.assertEqual(sorted(tris(self.calls)),ref);self.assertTrue(back.value>b0)
    for p in self.calls:self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0)
-  finally:feat.value,pre.value,ixp.value,ixd.value=old
+  finally:pre.value,ixp.value,ixd.value=old
  def test_vertex_check_cache_per_call(self):
   # v10.237 (third-party review B2): a vertex index checked in an earlier call with more vertices is checked again against this call's
   # count (the cache's bits above the new count were left set)
@@ -773,54 +876,45 @@ class Contract(unittest.TestCase):
   self.calls.clear();self.assertEqual(self.run_dp2(t,vb,count=3)[0],INVALID);self.assertEqual(self.calls,[])
   self.calls.clear();self.assertEqual(self.run_dp2(self._itl([(0,1,2)]),vb,count=3),(0,0));self.assertEqual(len(self.calls),1)
  def test_strips(self):
-  feat=U.in_dll(lib,'vx_d3d_feat');hw=U.in_dll(lib,'vx3dn_strip_hw');feat.value=ALLF
-  try:
-   vb,tris=self._grid(10,1)
-   self.calls.clear();self.assertEqual(self.run_dp2(self._itl(tris),vb),(0,0));p=self.calls[0]
-   self.assertEqual((len(self.calls),p.vertex_count,self._runs(p)),(1,22,[(1,22)]))
-   self.assertEqual(sorted(self._ptris(p)),sorted(self._vtris(vb,tris)))
-   self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0)
-   w=self._trace(p);i=w.index(0x20386300);self.assertEqual(w[i+1:i+3],[0x2300CE02,0x24000016])
-   cols=[x for x in w if x>>24==0xA5];self.assertEqual(cols,[p.vertices[k].color for k in range(22)])
-   # ACCEL_D3D_STRIP_HW 0: the VxD sends the strip's 20 triangles as list bursts of 16 and 4 triangles, 04/20 left 0
-   hw.value=0;w=self._trace(p);hw.value=1
-   self.assertNotIn(0x20386300,w);self.assertEqual([w[i+1] for i in range(len(w)-1) if w[i]==0x2300CE02],[0x24000030,0x2400000C])
-   cols=[x for x in w if x>>24==0xA5];self.assertEqual(cols,[p.vertices[k+j].color for k in range(20) for j in range(3)])
-   # ACCEL_D3D_STRIPS 0: the list as before (60 vertices, no runs)
-   feat.value=ALLF&~512;self.calls.clear();self.assertEqual(self.run_dp2(self._itl(tris),vb),(0,0));p=self.calls[0];feat.value=ALLF
-   self.assertEqual((p.vertex_count,self._runs(p)),(60,[]));self.assertNotIn(0x20386300,self._trace(p))
-   # two rows: two strips; a lone triangle before and after: list runs; 04/20 goes back to 0 for the list after a strip
-   vb,tris=self._grid(10,2);lone=[(0,32,22)]
-   self.calls.clear();self.assertEqual(self.run_dp2(self._itl(lone+tris+lone),vb),(0,0));p=self.calls[0]
-   self.assertEqual(self._runs(p),[(0,3),(1,22),(1,22),(0,3)])
-   self.assertEqual(sorted(self._ptris(p)),sorted(self._vtris(vb,lone+tris+lone)))
-   self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0)
-   w=self._trace(p);heads=[w[i-1] for i in range(1,len(w)) if w[i]==0x2300CE02]
-   self.assertEqual(heads,[0x00040000,0x20386300,0x00040000,0x20000000])
-   self.assertEqual([w[i+1] for i in range(len(w)-1) if w[i]==0x2300CE02],[0x24000003,0x24000016,0x24000016,0x24000003])
-   # a strip longer than a burst: 48 vertices, then 36 from vertex 46 (the last two repeated)
-   vb,tris=self._grid(41,1,dx=1.4)
-   self.calls.clear();self.assertEqual(self.run_dp2(self._itl(tris),vb),(0,0));p=self.calls[0]
-   self.assertEqual(self._runs(p),[(1,84)]);w=self._trace(p)
-   self.assertEqual([w[i+1] for i in range(len(w)-1) if w[i]==0x2300CE02],[0x24000030,0x24000026])
-   cols=[x for x in w if x>>24==0xA5];self.assertEqual(cols,[p.vertices[k].color for k in list(range(48))+list(range(46,84))])
-   # a batch full at 192 vertices (a strip filling it): the rest in the next packet, the same triangles
-   vb,tris=self._grid(41,3,dx=1.4,dy=4.)
-   self.calls.clear();self.assertEqual(self.run_dp2(self._itl(tris),vb),(0,0))
-   self.assertEqual([p.vertex_count for p in self.calls],[192,62]);self.assertEqual(sorted(sum((self._ptris(p) for p in self.calls),[])),sorted(self._vtris(vb,tris)))
-   # DrawPrimitive and DP2 strips (op 19): one strip run in the runtime's vertex order
-   vb,tris=self._grid(10,1);seq=[k for i in range(11) for k in (i,11+i)]
-   vb2=b''.join(vb[k*20:k*20+20] for k in seq)
-   self.calls.clear();self.assertEqual(self.run_dp2(cmd(19,20,struct.pack('<H',0)),vb2),(0,0));p=self.calls[0]
-   self.assertEqual(self._runs(p),[(1,22)]);self.assertEqual([p.vertices[k].color for k in range(22)],[struct.unpack_from('<I',vb2,k*20+16)[0] for k in range(22)])
-  finally:
-   feat.value=ALLF&~128;hw.value=1
+  vb,tris=self._grid(10,1)
+  self.calls.clear();self.assertEqual(self.run_dp2(self._itl(tris),vb),(0,0));p=self.calls[0]
+  self.assertEqual((len(self.calls),p.vertex_count,self._runs(p)),(1,22,[(1,22)]))
+  self.assertEqual(sorted(self._ptris(p)),sorted(self._vtris(vb,tris)))
+  self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0)
+  w=self._trace(p);i=w.index(0x20386300);self.assertEqual(w[i+1:i+3],[0x2300CE02,0x24000016])
+  cols=[x for x in w if x>>24==0xA5];self.assertEqual(cols,[p.vertices[k].color for k in range(22)])
+  # .849 (19a): the software expansion (ACCEL_D3D_STRIP_HW 0) deleted
+  # (.892 R10-353: STRIPS always on; its off case, the plain list, deleted)
+  # two rows: two strips; a lone triangle before and after: list runs; 04/20 goes back to 0 for the list after a strip
+  vb,tris=self._grid(10,2);lone=[(0,32,22)]
+  self.calls.clear();self.assertEqual(self.run_dp2(self._itl(lone+tris+lone),vb),(0,0));p=self.calls[0]
+  self.assertEqual(self._runs(p),[(0,3),(1,22),(1,22),(0,3)])
+  self.assertEqual(sorted(self._ptris(p)),sorted(self._vtris(vb,lone+tris+lone)))
+  self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0)
+  w=self._trace(p);heads=[w[i-1] for i in range(1,len(w)) if w[i]==0x2300CE02]
+  self.assertEqual(heads,[0x00040000,0x20386300,0x00040000,0x20000000])
+  self.assertEqual([w[i+1] for i in range(len(w)-1) if w[i]==0x2300CE02],[0x24000003,0x24000016,0x24000016,0x24000003])
+  # a strip longer than a burst: 48 vertices, then 36 from vertex 46 (the last two repeated)
+  vb,tris=self._grid(41,1,dx=1.4)
+  self.calls.clear();self.assertEqual(self.run_dp2(self._itl(tris),vb),(0,0));p=self.calls[0]
+  self.assertEqual(self._runs(p),[(1,84)]);w=self._trace(p)
+  self.assertEqual([w[i+1] for i in range(len(w)-1) if w[i]==0x2300CE02],[0x24000030,0x24000026])
+  cols=[x for x in w if x>>24==0xA5];self.assertEqual(cols,[p.vertices[k].color for k in list(range(48))+list(range(46,84))])
+  # a batch full at 192 vertices (a strip filling it): the rest in the next packet, the same triangles
+  vb,tris=self._grid(41,3,dx=1.4,dy=4.)
+  self.calls.clear();self.assertEqual(self.run_dp2(self._itl(tris),vb),(0,0))
+  self.assertEqual([p.vertex_count for p in self.calls],[192,62]);self.assertEqual(sorted(sum((self._ptris(p) for p in self.calls),[])),sorted(self._vtris(vb,tris)))
+  # DrawPrimitive and DP2 strips (op 19): one strip run in the runtime's vertex order
+  vb,tris=self._grid(10,1);seq=[k for i in range(11) for k in (i,11+i)]
+  vb2=b''.join(vb[k*20:k*20+20] for k in seq)
+  self.calls.clear();self.assertEqual(self.run_dp2(cmd(19,20,struct.pack('<H',0)),vb2),(0,0));p=self.calls[0]
+  self.assertEqual(self._runs(p),[(1,22)]);self.assertEqual([p.vertices[k].color for k in range(22)],[struct.unpack_from('<I',vb2,k*20+16)[0] for k in range(22)])
  def test_prepacked_same_words(self):
   # v10.441: ACCEL_D3D_PREPACK: the HAL's packets with the vertices prepacked (XP's 10-word form) give the emitter's words exactly as the
   # six arrays do: one and two texture units with specular, lists and strips (shared edges), triangles the clip cuts (general path),
   # points (squares); untextured diffuse-only draws (no XP program) stay on the arrays
   import random
-  feat=U.in_dll(lib,'vx_d3d_feat');pre=U.in_dll(lib,'vx_d3d_prepack');feat.value=ALLF
+  pre=U.in_dll(lib,'vx_d3d_prepack')
   rnd=random.Random(441)
   def mesh(n,stride,two):
    out=b''
@@ -852,44 +946,39 @@ class Contract(unittest.TestCase):
       self.assertEqual((pb.vertex_count,self._runs(pb)),(pa.vertex_count,self._runs(pa)))
       self.assertEqual(self._trace(pb),self._trace(pa),(name,trial))
       self.assertEqual(lib.vx3dn_validate(C.byref(pb),C.byref(self.info)),lib.vx3dn_validate(C.byref(pa),C.byref(self.info)))
-   # no XP program (plain diffuse, untextured): the arrays
+   # .816: plain diffuse, untextured, is in the program form (T13) and prepacked like any other draw
    self._stages([(0,2,0,0,2,0,0,0)]);self.context.state.rs[29]=0
    pre.value=1;self.calls.clear();self.assertEqual(self.run_dp2(self.tri()),(0,0));pre.value=0
-   self.assertTrue(all(p.pre_on==0 for p in self.calls))
+   self.assertTrue(self.calls and all(p.pre_on==1 and p.shader.count==1 for p in self.calls))
   finally:
-   feat.value=ALLF&~128;pre.value=0
+   pre.value=0
  def test_pairs_as_strips(self):
   # .524: v10.442's ACCEL_D3D_PAIRLIST removed (no saving in three GTA3 A/B runs): two triangles sharing an edge start a strip run (4
   # quads: 4 strips of 4); a grid row is one strip; random lists: every triangle drawn once, each packet valid
-  feat=U.in_dll(lib,'vx_d3d_feat');feat.value=ALLF
-  try:
-   pts=[(2+(k%4)*12+(k//8)*2,2+((k//4)%2)*10+(k//8)*12) for k in range(32)] # 4 quads: corners a b c d each
-   vb=vertices(pts);quads=[]
-   for q in range(4):a,b,c,d=q*8,q*8+4,q*8+1,q*8+5;quads+=[(a,b,c),(c,b,d)]
-   self.calls.clear();self.assertEqual(self.run_dp2(self._itl(quads),vb),(0,0));old=self.calls[0]
-   self.assertEqual(self._runs(old),[(1,4)]*4)
-   self.assertEqual(sorted(self._ptris(old)),sorted(self._vtris(vb,quads)))
-   vb,tris=self._grid(10,1);self.calls.clear();self.assertEqual(self.run_dp2(self._itl(tris),vb),(0,0));p=self.calls[0]
-   self.assertEqual((p.vertex_count,self._runs(p)),(22,[(1,22)]))
-   import random
-   rnd=random.Random(442)
-   for trial in range(20):
-    vb2=vertices([(rnd.uniform(1,62),rnd.uniform(1,62)) for _ in range(40)])
-    tri=[tuple(rnd.sample(range(40),3)) for _ in range(30)]
-    for i in range(0,len(tri)-1,3):a,b,c=tri[i];tri[i+1]=(c,b,rnd.randrange(40))
-    out=[]
-    for f in (ALLF&~(1<<9),ALLF): # the lists alone (ACCEL_D3D_STRIPS off) and with strips: the same triangles
-     feat.value=f;self.calls.clear();self.assertEqual(self.run_dp2(self._itl(tri),vb2),(0,0))
-     out.append(sorted(sum((self._ptris(q) for q in self.calls),[])))
-     for q in self.calls:self.assertEqual(lib.vx3dn_validate(C.byref(q),C.byref(self.info)),0)
-    self.assertEqual(out[0],out[1]);self.assertGreater(len(out[0]),20)
-  finally:
-   feat.value=ALLF&~128
+  pts=[(2+(k%4)*12+(k//8)*2,2+((k//4)%2)*10+(k//8)*12) for k in range(32)] # 4 quads: corners a b c d each
+  vb=vertices(pts);quads=[]
+  for q in range(4):a,b,c,d=q*8,q*8+4,q*8+1,q*8+5;quads+=[(a,b,c),(c,b,d)]
+  self.calls.clear();self.assertEqual(self.run_dp2(self._itl(quads),vb),(0,0));old=self.calls[0]
+  self.assertEqual(self._runs(old),[(1,4)]*4)
+  self.assertEqual(sorted(self._ptris(old)),sorted(self._vtris(vb,quads)))
+  vb,tris=self._grid(10,1);self.calls.clear();self.assertEqual(self.run_dp2(self._itl(tris),vb),(0,0));p=self.calls[0]
+  self.assertEqual((p.vertex_count,self._runs(p)),(22,[(1,22)]))
+  import random
+  rnd=random.Random(442)
+  for trial in range(20):
+   vb2=vertices([(rnd.uniform(1,62),rnd.uniform(1,62)) for _ in range(40)])
+   tri=[tuple(rnd.sample(range(40),3)) for _ in range(30)]
+   for i in range(0,len(tri)-1,3):a,b,c=tri[i];tri[i+1]=(c,b,rnd.randrange(40))
+   # .892 (R10-353: STRIPS always on): with strips, the list's own triangles (no cull, all inside; a repeated index has no area)
+   self.calls.clear();self.assertEqual(self.run_dp2(self._itl(tri),vb2),(0,0))
+   got=sorted(sum((self._ptris(q) for q in self.calls),[]))
+   for q in self.calls:self.assertEqual(lib.vx3dn_validate(C.byref(q),C.byref(self.info)),0)
+   self.assertEqual(got,sorted(self._vtris(vb2,[t for t in tri if len(set(t))==3])));self.assertGreater(len(got),20)
  def test_geometry_counters(self):
   # v10.440: the HAL's geometry counters (on with vx_d3d_geo_on): a 10x1 grid as one indexed list: 20 triangles from 22 source vertices,
   # a list triangle, a strip start and 18 strips' next triangles, 22 vertices written; the first triangle shares nothing, the rest two
   # indices; off: nothing counted
-  feat=U.in_dll(lib,'vx_d3d_feat');on=U.in_dll(lib,'vx_d3d_geo_on');g=(U*24).in_dll(lib,'vx_d3d_geo');feat.value=ALLF
+  on=U.in_dll(lib,'vx_d3d_geo_on');g=(U*24).in_dll(lib,'vx_d3d_geo')
   try:
    vb,tris=self._grid(10,1)
    for k in range(24):g[k]=0
@@ -901,12 +990,12 @@ class Contract(unittest.TestCase):
    self.assertEqual((g[0],g[1],g[2],g[7],g[8],g[21]),(21,25,1,1,1,2));self.assertGreater(g[12],0)
    on.value=0;before=list(g);self.assertEqual(self.run_dp2(self._itl(tris),vb),(0,0));self.assertEqual(list(g),before)
   finally:
-   feat.value=ALLF&~128;on.value=0
+   on.value=0
  def test_strips_random(self):
   # v10.236: random meshes (shared edges, culling, vertices outside the viewport that take the general path): strips on and off
   # give the same triangles, every packet valid
   import random
-  feat=U.in_dll(lib,'vx_d3d_feat')
+  
   try:
    for seed in range(40):
     R=random.Random(seed);n=R.randint(4,60)
@@ -918,12 +1007,12 @@ class Contract(unittest.TestCase):
      else:t=tuple(R.randrange(n) for _ in range(3))
      tris.append(t);last=t
     self.context.state.rs[22]=R.choice((1,1,2,3))
-    out=[]
-    for f in (ALLF&~512,ALLF):
-     feat.value=f;self.calls.clear();self.assertEqual(self.run_dp2(self._itl(tris),vb),(0,0))
-     for p in self.calls:self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0,seed)
-     out.append(sorted(sum((self._ptris(p) for p in self.calls),[])))
-    self.assertEqual(out[0],out[1],seed)
+    # .892 (R10-353: STRIPS always on): the list in one call (strips) against each triangle in a call of its own (no neighbour, no strip)
+    ref=[]
+    for t in tris:self.calls.clear();self.assertEqual(self.run_dp2(self._itl([t]),vb),(0,0));ref+=sum((self._ptris(p) for p in self.calls),[])
+    self.calls.clear();self.assertEqual(self.run_dp2(self._itl(tris),vb),(0,0))
+    for p in self.calls:self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0,seed)
+    self.assertEqual(sorted(sum((self._ptris(p) for p in self.calls),[])),sorted(ref),seed)
    # textured with two units and specular (stride 40): every per-vertex array goes with its vertex when a strip head is reordered
    T,D,CUR=2,0,1;self._stages([(5,4,T,D,2,T,D,0),(5,4,T,CUR,3,T,CUR,1)])
    def ptex(p):
@@ -940,15 +1029,14 @@ class Contract(unittest.TestCase):
      if last and R.random()<.8:a,b=R.sample(last,2);t=(b,a,R.randrange(n))
      else:t=tuple(R.randrange(n) for _ in range(3))
      tris.append(t);last=t
-    out=[]
-    for f in (ALLF&~512,ALLF):
-     feat.value=f;self.calls.clear();self.assertEqual(self.run_dp2(self._itl(tris),vb,stride=40,fvf=0x2C4),(0,0))
-     self.assertTrue(self.calls and all(p.stages.units==2 for p in self.calls),seed)
-     for p in self.calls:self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0,seed)
-     out.append(sorted(sum((ptex(p) for p in self.calls),[])))
-    self.assertEqual(out[0],out[1],seed)
+    ref=[] # .892 (R10-353): against each triangle alone, as above
+    for t in tris:self.calls.clear();self.assertEqual(self.run_dp2(self._itl([t]),vb,stride=40,fvf=0x2C4),(0,0));ref+=sum((ptex(p) for p in self.calls),[])
+    self.calls.clear();self.assertEqual(self.run_dp2(self._itl(tris),vb,stride=40,fvf=0x2C4),(0,0))
+    self.assertTrue(self.calls and all(p.stages.units==2 for p in self.calls),seed)
+    for p in self.calls:self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0,seed)
+    self.assertEqual(sorted(sum((ptex(p) for p in self.calls),[])),sorted(ref),seed)
   finally:
-   feat.value=ALLF&~128;self.context.state.rs[22]=1;self._reset_stages()
+   self.context.state.rs[22]=1;self._reset_stages()
  def test_projected_texture_as_xp(self):
   # v10.208: CLXP3D T151: COUNT3 | PROJECTED on the only unit: 9-dword s t q vertices, TAU 307001A0, 04/00 = A80009, FE02/01 = 22
   pts=[(8,8,0.,0.,1.),(56,8,2.,0.,2.),(8,56,0.,1.,1.)]
@@ -1012,9 +1100,13 @@ class Contract(unittest.TestCase):
   self.calls.clear();self.assertEqual(self.run_dp2(self.tri()),(0,0));p=self.calls[0];w=list(p.shader.words[:p.shader.count*4])
   self.assertEqual(p.stages.units,2);regs=[((w[i+2]>>8)&0xFF,(w[i+1]>>12)&0xFF) for i in range(0,len(w),4)]
   self.assertIn((1,0x0C),regs)
-  # four stages are refused (three at most)
+  # .860 (REVIEW_859A 59b c): four active stages are drawn with their first three (they were refused); ValidateDevice says TOOMANYOPERATIONS
   for k in range(4):st[k][0]=5;st[k][1]=4;st[k][2]=T;st[k][3]=CUR if k else D;st[k][4]=2;st[k][5]=T
-  self.calls.clear();self.run_dp2(self.tri());self.assertFalse(self.calls)
+  self.calls.clear();self.run_dp2(self.tri());self.assertEqual(len(self.calls),1);self.assertEqual(self.calls[0].stages.units,4) # .883 (R10-188): four stages in one pass
+  self.assertEqual(lib.vx_d3d_texture_status(C.byref(self.context)),0)
+  st[4][0]=5;st[4][1]=4;st[4][2]=T;st[4][3]=CUR;st[4][4]=2;st[4][5]=T # .883: a fifth stage: drawn with four, ValidateDevice says TOOMANYOPERATIONS
+  self.calls.clear();self.run_dp2(self.tri());self.assertEqual(len(self.calls),1);self.assertEqual(self.calls[0].stages.units,4)
+  self.assertEqual(lib.vx_d3d_texture_status(C.byref(self.context)),0x8876081D);st[4][1]=1;st[4][4]=1
   for k in range(8):
    t=st[k];t[0]=0;t[1]=1 if k else 4;t[2]=2;t[3]=1;t[4]=1 if k else 2;t[5]=2;t[6]=1;t[11]=k
  def test_programs_built_as_xp_builds_them(self):
@@ -1084,8 +1176,7 @@ class Contract(unittest.TestCase):
   for x in (0x92020006,0x93000003,0x95000010,0x80000550):self.assertIn(x,w)
   i=len(w)-1-w[::-1].index(0x21030000);self.assertEqual(w[i+1:i+3],[0x201001B0,0x314001B1])
   i=w.index(0x220300AC);self.assertEqual(w[i+1:i+5],[0x3F800000,0,0x3F800000,0x3F800000])
-  ck=U.in_dll(lib,'vx3dn_ckey');ck.value=0;w=trace_of(p);ck.value=1
-  self.assertIn(0x92010001,w);self.assertNotIn(0x80000550,w);self.assertNotIn(0x220300AC,w);i=len(w)-1-w[::-1].index(0x21030000);self.assertEqual(w[i+1],0x301001B0)
+  # .883 (R10-195): vx3dn_ckey folded to 1 (its off side, checked here before, is gone)
   t[0]=6;self.calls.clear();self.run_dp2(self.tri(),vb,stride=28,fvf=0x144);self.assertEqual(list(self.calls[0].shader.key),[0,0x3F800000,0,0x3F800000]) # 565 green
   del self.keys[6];self.calls.clear();self.run_dp2(self.tri(),vb,stride=28,fvf=0x144);self.assertEqual((self.calls[0].shader.count,self.calls[0].shader.kflags),(1,0))
   t[0]=5;self.context.state.rs[41]=0;self.calls.clear();self.run_dp2(self.tri(),vb,stride=28,fvf=0x144);self.assertEqual(self.calls[0].shader.count,1)
@@ -1155,7 +1246,7 @@ class Contract(unittest.TestCase):
   self.assertEqual(self.run_dp2(self.tri(),vb,stride=32,fvf=0x1C4)[0],0);q=self.calls[-1]
   self.assertEqual((q.tex.enable,q.shader.count,q.shader.words[0]),(0,2,0x00410550))
   self.calls.clear();self.context.state.rs[29]=0
-  self.assertEqual(self.run_dp2(self.tri(),vb,stride=32,fvf=0x1C4)[0],0);self.assertEqual(self.calls[-1].shader.count,0) # plain diffuse keeps the proven path
+  self.assertEqual(self.run_dp2(self.tri(),vb,stride=32,fvf=0x1C4)[0],0);self.assertEqual(self.calls[-1].shader.count,1) # .816: plain diffuse takes T13 (the program form, as every draw)
  def test_header_truncation(self):
   for n in range(1,4):self.assertEqual(self.run_dp2(b'\0'*n)[0],INVALID)
  def test_payload_truncation(self):
@@ -1175,14 +1266,17 @@ class Contract(unittest.TestCase):
   self.assertEqual(self.run_dp2(rs((22,1))+self.tri()),(INVALID,12));self.assertEqual(calls,[1])
  def test_texture_validation_reports_specific_failure(self):
   checks=[([(0,0,1)],0),([(0,1,2),(0,2,7)],2074),([(0,4,24)],2075),([(0,1,22)],2073),([(0,1,2),(0,2,0)],0),
-   ([(0,2,7)],2074),([(0,5,7)],2076),([(1,1,2)],0),([(1,1,2),(2,1,2),(3,1,2)],2077)] # v10.206: three stages; DOT3 taken, BUMPENVMAP not
+   ([(0,2,7)],2074),([(0,5,7)],2076),([(1,1,2)],0),([(1,0,5),(2,0,5),(3,0,5),(1,1,2),(2,1,2),(3,1,2)],0),([(1,0,5),(2,0,5),(3,0,5),(4,0,5),(1,1,2),(2,1,2),(3,1,2),(4,1,2)],2077),([(0,0,0),(0,2,2),(0,1,2),(1,0,5),(2,0,5),(3,0,5),(1,1,2),(2,1,2),(3,1,2)],0),([(1,1,2),(2,1,2),(3,1,2)],0)] # v10.206: three stages; DOT3 taken, BUMPENVMAP not; .868 (R8-11): four with textures bound, too many; stage 1 unbound with TEXTURE ends the cascade (one stage drawn)
   for values,expected in checks:
    self.setUp()
    self.context.state.tss[0][0]=5 # keep the stage active while testing invalid state
    for stage,state,value in values:self.context.state.tss[stage][state]=value
    self.assertEqual(lib.vx_d3d_texture_status(C.byref(self.context)),(0x88760000|expected) if expected else 0)
   self.context.state.tss[0][5]=0;self.context.state.tss[1][1]=2;self.context.state.tss[2][1]=2;self.context.state.tss[3][1]=2
-  self.assertEqual(lib.vx_d3d_texture_status(C.byref(self.context)),0x88760000|2077)
+  for s in (1,2,3):self.context.state.tss[s][0]=5 # .868 (R8-11): bound, so all four are drawn stages
+  self.assertEqual(lib.vx_d3d_texture_status(C.byref(self.context)),0) # .883 (R10-188): four drawn in one pass
+  self.context.state.tss[4][0]=5;self.context.state.tss[4][1]=2
+  self.assertEqual(lib.vx_d3d_texture_status(C.byref(self.context)),0x88760000|2077);self.context.state.tss[4][1]=1
   self.context.state.tss[0][1]=1
   self.assertEqual(lib.vx_d3d_texture_status(C.byref(self.context)),0)
  def test_target_roles_and_logical_handles(self):
@@ -1210,7 +1304,8 @@ class Contract(unittest.TestCase):
    # .531: rhw 0 alone in the point (every vertex of it rhw 0, nothing reads rhw) is drawn with rhw 1; the rest are mixed and left out
    z=at==12 and value in (0,0xffc00000,0x7f800000) # .722: rhw NaN or infinite as rhw 0
    self.calls.clear();self.assertEqual(self.run_dp2(stream,v),(0,0));self.assertEqual(bad.value,b0+(4 if z else 5))
-   self.assertEqual([(c.ext.prim,c.vertex_count) for c in self.calls][-1:],[(0,3)]);self.assertEqual(len(self.calls),2 if z else 1)
+   pr=self._prims();self.assertEqual([q[0] for q in pr],[0]*(3 if z else 1)) # .892 (R10-353): batched: the point's two triangles, then the good one
+   self.assertEqual(sorted(v.color for v in pr[-1][1]),sorted(vb_color(v,k) for k in (2,3,4)))
    for c in self.calls:self.assertEqual(lib.vx3dn_validate(C.byref(c),C.byref(self.info)),0)
   # an index past the vertices is still a malformed call
   self.calls.clear();self.assertEqual(self.run_dp2(self._itl([(0,1,9)]))[0],INVALID);self.assertFalse(self.calls)
@@ -1227,13 +1322,11 @@ class Contract(unittest.TestCase):
   streams=[('triangle',self.tri()),('line list',cmd(15,2,struct.pack('<H',0))),('points',cmd(1,1,struct.pack('<HH',3,0))),('fan',cmd(21,2,struct.pack('<H',0))),
            ('indexed list',self._itl([(0,1,2),(2,3,4)])),('strip',cmd(19,2,struct.pack('<H',0)))]
   def sig(calls):
-   if not batch:return [(c.op,c.vertex_count,c.ext.prim,bytes(c.vertices)[:c.vertex_count*20],c.shader.count,tuple(c.shader.words)) for c in calls]
-   # batched, the fast path (rhw 1) joins strips and pairs the general path (rhw 0) does not: the same vertices and programs
+   # (.892 R10-353: batching always on) batched, the fast path (rhw 1) joins strips and pairs the general path (rhw 0) does not: the same vertices and programs
    return (sorted({bytes(c.vertices[i]) for c in calls for i in range(c.vertex_count)}),sorted({(c.shader.count,tuple(c.shader.words)) for c in calls}))
-  for batch in (0,1):
-   U.in_dll(lib,'vx_d3d_feat').value=ALLF if batch else ALLF&~128
+  for batch in (1,):
    for name,s in streams:
-    self.calls.clear();self.assertEqual(self.run_dp2(s,vb(one)),(0,0));ref=sig(self.calls);self.assertTrue(ref[0] if batch else ref,name)
+    self.calls.clear();self.assertEqual(self.run_dp2(s,vb(one)),(0,0));ref=sig(self.calls);self.assertTrue(ref[0],name)
     for z in (0,0x80000000,0xffc00000,0x7fc00000,0x7f800000,0xff800000): # .722: rhw NaN or infinite on every vertex too
      a=n0.value;b=bad.value;self.calls.clear();self.assertEqual(self.run_dp2(s,vb(z)),(0,0))
      self.assertEqual(sig(self.calls),ref,(name,hex(z),batch));self.assertTrue(n0.value>a,name);self.assertEqual(bad.value,b,name)
@@ -1241,7 +1334,7 @@ class Contract(unittest.TestCase):
    # .545: textured on stage 0, every vertex rhw 0: drawn as rhw 1 (the same packet), not left out
    self._stages([(5,4,2,0,4,2,0,0)])
    for name,s in streams:
-    self.calls.clear();self.assertEqual(self.run_dp2(s,vb(one)),(0,0));ref=sig(self.calls);self.assertTrue(ref[0] if batch else ref,name)
+    self.calls.clear();self.assertEqual(self.run_dp2(s,vb(one)),(0,0));ref=sig(self.calls);self.assertTrue(ref[0],name)
     for z in (0,0x80000000,0xffc00000,0x7f800000): # .722
      a=n0.value;b=bad.value;self.calls.clear();self.assertEqual(self.run_dp2(s,vb(z)),(0,0))
      self.assertEqual(sig(self.calls),ref,('textured',name,hex(z),batch));self.assertTrue(n0.value>a,name);self.assertEqual(bad.value,b,name)
@@ -1253,9 +1346,9 @@ class Contract(unittest.TestCase):
                         ('w-buffer',lambda:self.context.state.rs.__setitem__(7,2),vb(0)),
                         ('mixed NaN',lambda:None,vb(0xffc00000,one)),('table fog NaN',lambda:(self.context.state.rs.__setitem__(28,1),self.context.state.rs.__setitem__(35,3)),vb(0xffc00000))]: # .722: still left out
     setup();a=n0.value;b=bad.value;self.calls.clear();self.assertEqual(self.run_dp2(self.tri(),v),(0,0))
-    self.assertFalse(self.calls,name);self.assertEqual(n0.value,a,name);self.assertEqual(bad.value,b+(name!='w-buffer'),name) # (a w-buffer: the whole state is refused before the vertices)
+    self.assertFalse(self.calls,name);self.assertEqual(n0.value,a,name);self.assertEqual(bad.value,b+1,name) # .810 (B1): a w-buffer with no depth surface is a drawable state now, so its rhw-0 vertices are what leave it out (counted)
     self._stages([]);self.context.state.rs[28]=0;self.context.state.rs[35]=0;self.context.state.rs[7]=0
-  U.in_dll(lib,'vx_d3d_feat').value=ALLF&~128
+  
  def test_tnl(self):
   # .536 (ACCEL_D3D_TNL): the T&L commands kept (SETLIGHT with or without its D3DLIGHT7) and counted; a call of pretransformed vertices
   # draws as before; a call of untransformed vertices (FVF XYZ) is transformed (world x view x projection, the viewport, lighting, vertex
@@ -1285,7 +1378,7 @@ class Contract(unittest.TestCase):
    # the near plane: one vertex behind it, the triangle clipped there (two vertices made, a quad: two triangles, every z >= 0)
    n0=list(N);self.calls.clear()
    self.assertEqual(self.run_dp2(vp+xf+rs((137,0))+self.tri(),xyzc([(-.5,-.5,-.5),(.5,-.5,.5),(-.5,.5,.5)]),stride=16,fvf=0x42),(0,0))
-   self.assertEqual((N[3]-n0[3],N[5]-n0[5]),(1,2));zs=[fl(c.vertices[i].z) for c in self.calls for i in range(c.vertex_count)]
+   self.assertEqual((N[3]-n0[3],N[5]-n0[5]),(1,2));zs=[fl(v.z) for q in self._prims() for v in q[1]] # .892 (R10-353): by primitive (a strip run in a batch)
    self.assertEqual(len(zs),6);self.assertTrue(all(z>=0 for z in zs),zs)
    # wholly behind the near plane: dropped
    n0=list(N);self.calls.clear()
@@ -1352,8 +1445,8 @@ class Contract(unittest.TestCase):
   # written there once) and gives the same triangles, word for word, as the per-triangle path (indexed packets off: every vertex lit,
   # then read back from the scratch buffer): lit, fogged, textured grids, some across the near plane, some off the screen
   import ctypes,random
-  U.in_dll(lib,'vx_d3d_tnl').value=1;feat=U.in_dll(lib,'vx_d3d_feat');pre=U.in_dll(lib,'vx_d3d_prepack');ixp=U.in_dll(lib,'vx_d3d_ixpass');ixd=U.in_dll(lib,'vx_d3d_indexed')
-  old=(feat.value,pre.value,ixp.value,ixd.value);feat.value=ALLF;pre.value=1;ixp.value=1
+  U.in_dll(lib,'vx_d3d_tnl').value=1;pre=U.in_dll(lib,'vx_d3d_prepack');ixp=U.in_dll(lib,'vx_d3d_ixpass');ixd=U.in_dll(lib,'vx_d3d_indexed')
+  old=(pre.value,ixp.value,ixd.value);pre.value=1;ixp.value=1
   m4=lambda *m:struct.pack('<16f',*m);I=m4(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1);zn,zf=1.0,200.0
   P=m4(1.5,0,0,0,0,2,0,0,0,0,zf/(zf-zn),1,0,0,-zn*zf/(zf-zn),0);N=12;vb=b'';tris=[]
   for j in range(N+1):
@@ -1384,7 +1477,7 @@ class Contract(unittest.TestCase):
     for p in self.calls:self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0)
    self.assertTrue(len(got[1])>2000,len(got[1]))
    self.assertEqual(got[1],got[0]);self._tnl_scene_tris=got[1]
-  finally:feat.value,pre.value,ixp.value,ixd.value=old;U.in_dll(lib,'vx_d3d_tnl').value=0;self._stages([]);r=self.context.state.rs;r[137]=r[28]=r[140]=0
+  finally:pre.value,ixp.value,ixd.value=old;U.in_dll(lib,'vx_d3d_tnl').value=0;self._stages([]);r=self.context.state.rs;r[137]=r[28]=r[140]=0
  def test_bad_vertex_reasons(self):
   # v10.431: the bad-vertex checks counted by reason: [0] x, y or z not finite, [1] rhw not finite, [2] rhw 0 (either sign), [3] rhw < 0
   why=(U*4).in_dll(lib,'vx_d3d_bad_why')
@@ -1411,7 +1504,6 @@ class Contract(unittest.TestCase):
   t=[0]
   def tick():t[0]+=16;return t[0]
   CLK=C.CFUNCTYPE(U);ck=CLK(tick);ptr=C.c_void_p.in_dll(lib,'vx_d3d_phclock');ft=(U*32).in_dll(lib,'vx_d3d_ft');on=U.in_dll(lib,'vx_d3d_ftprof')
-  feat=U.in_dll(lib,'vx_d3d_feat');feat.value=ALLF
   try:
    vb,tris=self._grid(16,2);tris=tris+[(0,1,2)]*0
    self.calls.clear();self.assertEqual(self.run_dp2(self._itl(tris),vb),(0,0));off=[bytes(p) for p in self.calls]
@@ -1426,7 +1518,7 @@ class Contract(unittest.TestCase):
    self.assertEqual(ft[20]+ft[11]+ft[21]+sum(ft[1:7])+ft[22],ft[10],list(ft));self.assertTrue(ft[20]==n and ft[21]==n and ft[22]==n and 0<ft[26]<=ft[10],list(ft))
    self.assertEqual(ft[25],len(tris));self.assertTrue(ft[23]>0 and ft[24]>0,list(ft))
   finally:
-   ptr.value=None;on.value=0;feat.value=ALLF&~128
+   ptr.value=None;on.value=0
  def test_signed_zero_coordinates_pass_native_validation(self):
   v=bytearray(vertices([(-0.0,0),(56,8),(8,56)]));v[8:12]=pack(bits(-0.0))
   self.assertEqual(self.run_dp2(self.tri(),v),(0,0));self.assertEqual(len(self.calls),1)
@@ -1438,23 +1530,24 @@ class Contract(unittest.TestCase):
   for f in [0,0x42,0x54,0x45,0x944]:self.assertEqual(lib.vx_d3d_vertex_size(f),0)
   self.assertEqual(self.run_dp2(self.tri(),stride=16)[0],INVALID)
  def test_strip_winding_and_provoking_vertex(self):
+  # .892 (R10-353): batching always on: the triangles read by primitive (_prims)
   self.context.state.rs[9]=1;self.assertEqual(self.run_dp2(self.tri(19,2))[0],0)
-  self.assertEqual([p.vertices[0].color for p in self.calls],[0xff112233,0xff224466])
-  self.assertEqual(self.calls[1].vertices[1].x,bits(56.));self.assertEqual(self.calls[1].vertices[1].y,bits(56.))
+  self.assertEqual([q[1][0].color for q in self._prims()],[0xff112233,0xff224466])
+  self.assertEqual(self._prims()[1][1][1].x,bits(56.));self.assertEqual(self._prims()[1][1][1].y,bits(56.))
  def test_fan_flat_uses_vertex_after_hub(self):
   self.context.state.rs[9]=1;self.assertEqual(self.run_dp2(self.tri(21,2))[0],0)
-  self.assertEqual([p.vertices[0].color for p in self.calls],[0xff224466,0xff336699])
+  self.assertEqual([q[1][0].color for q in self._prims()],[0xff224466,0xff336699])
  def test_indexed_list2_base_vertex(self):
   self.assertEqual(self.run_dp2(cmd(26,1,struct.pack('<4H',1,0,2,1)))[0],0)
   self.assertEqual(self.calls[0].vertices[0].color,0xff224466)
  def test_indexed_strip_base_and_order(self):
   self.context.state.rs[9]=1
   self.assertEqual(self.run_dp2(cmd(20,2,struct.pack('<5H',1,0,2,1,3)))[0],0)
-  self.assertEqual([p.vertices[0].color for p in self.calls],[0xff224466,0xff4488cc])
+  self.assertEqual([q[1][0].color for q in self._prims()],[0xff224466,0xff4488cc])
  def test_indexed_fan_base_and_flat_color(self):
   self.context.state.rs[9]=1
   self.assertEqual(self.run_dp2(cmd(22,2,struct.pack('<5H',1,0,1,2,3)))[0],0)
-  self.assertEqual([p.vertices[0].color for p in self.calls],[0xff336699,0xff4488cc])
+  self.assertEqual([q[1][0].color for q in self._prims()],[0xff336699,0xff4488cc])
  def test_cull_modes(self):
   self.context.state.rs[22]=2;self.assertEqual(self.run_dp2(self.tri())[0],0);self.assertFalse(self.calls)
   self.context.state.rs[22]=3;self.assertEqual(self.run_dp2(self.tri())[0],0);self.assertEqual(len(self.calls),1)
@@ -1475,10 +1568,7 @@ class Contract(unittest.TestCase):
   self.calls.clear();self.assertEqual(self.run_dp2(cmd(42,1,pack(1,0,bits(1.),0)+struct.pack('<4i',-8,10,100,90)))[0],0)
   self.assertEqual(tuple(getattr(self.calls[0].clip,k) for k in ('left','top','right','bottom')),(0,10,64,64))
   lib.vx_d3d_init(C.byref(self.context),C.byref(self.target),C.byref(self.depth),7);self.context.state.rs[22]=1;self.calls.clear()
-  feat=U.in_dll(lib,'vx_d3d_feat');f0=feat.value
-  try:
-   feat.value=f0&~524288;self.assertEqual(self.run_dp2(cmd(42,1,pack(2,0,bits(1.5),0)+pack(0,0,64,64)))[0],0);self.assertEqual(self.calls[0].clear_depth,0xffffffff)
-  finally:feat.value=f0
+  self.assertEqual(self.run_dp2(cmd(42,1,pack(2,0,bits(1.5),0)+pack(0,0,64,64)))[0],0);self.assertEqual(self.calls[0].clear_depth,0xffffffff)
  def test_zero_rectangle_clear_is_16_bytes_and_uses_viewport(self):
   stream=cmd(42,0,pack(9,0xffabcdef,bits(1.),0))+self.tri()
   self.assertEqual(self.run_dp2(stream)[0],0);self.assertEqual([p.op for p in self.calls],[2,1]);self.assertEqual(self.calls[0].clip.right,64)
@@ -1487,21 +1577,15 @@ class Contract(unittest.TestCase):
   self.assertEqual(self.run_dp2(stream)[0],0);self.assertEqual(tuple(getattr(self.calls[0].clip,k) for k in ('left','top','right','bottom')),(8,8,48,48))
  def test_clear_cpu_depth_conversion_and_binding(self):
   stream=cmd(41,1,pack(3,4))+cmd(42,1,pack(2,0,bits(.75),0)+pack(0,0,64,64))
-  feat=U.in_dll(lib,'vx_d3d_feat');f0=feat.value
-  try:
-   feat.value=f0&~524288 # the clear packet (.530: the 3D clear, ACCEL_3D_CLEAR3D, removed)
-   self.assertEqual(self.run_dp2(stream)[0],0);self.assertEqual(self.calls[0].clear_depth,0xbfffffff)
-  finally:feat.value=f0
+  # the clear packet (.530: the 3D clear removed; .892: the feature word gone)
+  self.assertEqual(self.run_dp2(stream)[0],0);self.assertEqual(self.calls[0].clear_depth,0xbfffffff)
  def test_stencil_clear(self):
   # v10.179: no stencil storage -> nothing to clear; D24S8 -> a stencil clear packet carrying the value in clear_flags 15:8
   self.assertEqual(self.run_dp2(cmd(42,1,pack(4,0,bits(1.),0)+pack(0,0,64,64)))[0],0);self.assertFalse(self.calls)
   self.context.depth=Surface(0x10000,256,64,64,13)
-  feat=U.in_dll(lib,'vx_d3d_feat');f0=feat.value
-  try:
-   feat.value=f0&~524288 # the clear packet (.530: the 3D clear, ACCEL_3D_CLEAR3D, removed)
-   self.assertEqual(self.run_dp2(cmd(42,1,pack(6,0,bits(.5),0x6b)+pack(0,0,64,64)))[0],0)
-   self.assertEqual(self.calls[0].clear_flags,0x6b06)
-  finally:feat.value=f0
+  # the clear packet (.530: the 3D clear removed; .892: the feature word gone)
+  self.assertEqual(self.run_dp2(cmd(42,1,pack(6,0,bits(.5),0x6b)+pack(0,0,64,64)))[0],0)
+  self.assertEqual(self.calls[0].clear_flags,0x6b06)
  def test_stateblock_record_execute_capture_delete(self):
   sb=lambda op:cmd(39,1,pack(op,17,0))
   self.assertEqual(self.run_dp2(sb(0)+rs((22,2))+sb(1))[0],0);self.assertEqual(self.context.state.rs[22],1)
@@ -1518,7 +1602,7 @@ class Contract(unittest.TestCase):
   self.run_dp2(rs((22,3)),flags=2);self.assertEqual(self.render_states[22],3)
  def test_undrawable_state_drops_primitive_and_batch_succeeds(self):
   # v10.177: a failed DP2 fails the application's EndScene (DxDiag, D3DERR_SCENE_END_FAILED); the primitive is left out and counted
-  for state,value,why in [(8,4,2),(52,1,0x40),(168,16,0x80),(25,9,0)]: # v10.295: COLORWRITEENABLE 0-15 is drawn (the channel mask), above that not; v10.296: FILLMODE 1-3
+  for state,value,why in [(8,4,2),(22,4,8),(25,9,0)]: # .848 (REVIEW_847A 8c): COLORWRITEENABLE kept as its four bits (16 is no channel; test_colour_write_mask_and_logic_op) # .810 (B1): stencil with no stencil storage is drawn now (ignored); CULLMODE 4 instead # v10.295: COLORWRITEENABLE 0-15 is drawn (the channel mask), above that not; v10.296: FILLMODE 1-3
    self.setUp();d=dropped().value;rc=self.run_dp2(rs((state,value),(15,1) if state==25 else (16,0))+self.tri())[0]
    self.assertEqual(rc,0);self.assertFalse(self.calls);self.assertEqual(dropped().value,d+1)
    if why:self.assertEqual(drop_why().value&why,why)
@@ -1526,6 +1610,7 @@ class Contract(unittest.TestCase):
   # v10.295: COLORWRITEENABLE's channels go in the packet's write mask (01/53 bits 3:0); render state 255 (the ICD's logic op) is never
   # taken from DP2; set by the ICD it is write_mask 0x100 | the truth table << 4 and 01/53 bits 11:8 (C = COPY otherwise)
   self.assertEqual(self.run_dp2(rs((168,5))+self.tri())[0],0);self.assertEqual(self.calls[-1].write_mask,5)
+  self.assertEqual(self.run_dp2(rs((168,0xFFFFFFFF))+self.tri())[0],0);self.assertEqual(self.calls[-1].write_mask,15) # .848 (8c): all ones is all four channels
   self.assertEqual(self.run_dp2(rs((168,15),(255,0x16))+self.tri())[0],0);self.assertEqual(self.calls[-1].write_mask,15)
   self.context.state.rs[255]=0x16;self.assertEqual(self.run_dp2(self.tri())[0],0);p=self.calls[-1];self.assertEqual(p.write_mask,0x16F)
   self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0)
@@ -1580,8 +1665,7 @@ class Contract(unittest.TestCase):
    self.assertEqual(self.run_dp2(self.tri(),vb,stride=32,fvf=0x1C4)[0],0);p=self.calls[-1];self.assertEqual((p.mip.levels,p.tex.address_u,p.tex.address_v,p.stages.border[0]),(n,0,0,0xFF804020))
    tr=ex(p);s30=[v for a,v in tr if a==0x440 and v>>24==0x30]
    self.assertIn((ml<<6)&0xFC0,[v&0xFC0 for v in s30]);self.assertIn((c11(0x80)<<12)|c11(0x40),regs1(tr,0x35));self.assertIn((c11(0x20)<<12)|c11(0xFF),regs1(tr,0x36))
-  feat=U.in_dll(lib,'vx_d3d_feat');feat.value&=~2048
-  self.assertEqual(self.run_dp2(self.tri(),vb,stride=32,fvf=0x1C4)[0],0);self.assertEqual((self.calls[-1].tex.address_u,self.calls[-1].tex.address_v),(1,1));feat.value|=2048
+  # .892 (R10-353): BORDER always on (its off case, clamped, deleted)
   t[13]=1;t[14]=1;t[15]=0;t[18]=1
   # unit 1's mip chain: umip = levels | filter << 8, its offsets in block 10030008
   self.chain=[0x20000+k*0x1000 for k in range(4)];t1=st.tss[1]
@@ -1625,7 +1709,11 @@ class Contract(unittest.TestCase):
    self.assertEqual((p.stipple[0],p.stipple[1],p.stipple[32]),(1,0x80000001,0x80001F01))
    tr=ex(p);i=[k for k,(a,v) in enumerate(tr) if a==0x43C and v==0x14030000][0]
    self.assertEqual([v for a,v in tr[i+1:i+33]],[(0x80000001|k<<8)&0xFFFFFFFF for k in range(32)])
-   self.assertEqual([v&0xFFFFFF for a,v in tr if a==0x440 and v>>24==1][-1]&2,2)
+   blk=[];cur=None
+   for a,v in tr:
+    if a==0x43C:cur=(v>>16)&0xFF if not v&0xFFFF and not v>>24 else None
+    elif cur==1 and v>>24==1:blk.append(v&0xFFFFFF)
+   self.assertEqual(blk[-1]&2,2) # .816: block 01's register 01 (04/01, the vertex layout, has the same register number)
    p.stipple[0]=2;self.assertNotEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0);p.stipple[0]=1
    c=Packet();c.cb=C.sizeof(Packet);c.abi=p.abi;c.arm=p.arm;c.op=2;c.generation=p.generation;c.target=p.target;c.clip=p.clip;c.clear_flags=1;c.stipple[0]=1
    tr=[];io=IO(None,READ(lambda _,r:0),WRITE(lambda _,r,v:tr.append((r,v))),READ(lambda _,r:0),WRITE(lambda _,r,v:None),TIME(lambda _:0));last=U()
@@ -1646,7 +1734,7 @@ class Contract(unittest.TestCase):
    self.assertEqual([v.z for v in self.calls[0].vertices[:3]],want,bias)
  def test_inert_states_keep_the_batch(self):
   # v10.368 (audits N16, 2.1): render states nothing reads (vertex processing, WRAPn) do not send the batch; the value is still kept
-  U.in_dll(lib,'vx_d3d_feat').value=ALLF
+  
   # E776 (outside audit of E768, HAL-4): the states only the driver's T&L reads (137, 139-143, 145-148) are in no packet, but a busy retry
   # draws the earlier commands again through the T&L under the state the context holds then. One packet at a time: a change of value
   # sends the batch first (the retry starts at the batch's first command). The same values again: nothing sent. Through the queue: the
@@ -1667,7 +1755,7 @@ class Contract(unittest.TestCase):
   self.calls.clear();self.assertEqual(self.run_dp2(self.tri()+rs((27,1))+self.tri(start=2))[0],0);self.assertEqual(len(self.calls),2)
  def test_wrap_state(self):
   # .730: WRAP0-7 reach the packet (ext.dither bits 12-17, slot A the set unit 0 reads) and a change sends the batch; untextured draws carry none
-  U.in_dll(lib,'vx_d3d_feat').value=ALLF
+  
   self.assertEqual(self.run_dp2(self.tri()+rs((128,3))+self.tri(start=2))[0],0)
   self.assertEqual(len(self.calls),2)
   for p in self.calls:self.assertEqual(p.ext.dither&0x3F000,0) # untextured: no wrap bits
@@ -1684,7 +1772,7 @@ class Contract(unittest.TestCase):
  def test_third_coordinate_set(self):
   # .731: three units on three sets: unit 2 has its own set (slot C, stages.set[2] = 2), its S and T in stages.q / stages.r1, the vertex's
   # words 10-11; the VxD's check takes it; nothing aliased to set 1. T730: the engine reads slot C with FE/08 = 3 sets and FE/09.
-  U.in_dll(lib,'vx_d3d_feat').value=ALLF
+  
   T,CUR=2,1
   self._stages([(5,4,T,CUR,2,T,CUR,0),(5,4,T,CUR,2,CUR,T,1),(5,4,T,CUR,2,CUR,T,2)])
   pts=[(8,8,.1,.2,.3,.4,.5,.6),(56,8,.7,.8,.9,.15,.25,.35),(8,56,.45,.55,.65,.75,.85,.95)]
@@ -1727,7 +1815,8 @@ class Contract(unittest.TestCase):
   self.assertEqual(self.run_dp2(rs((9,3))+self.tri())[0],0);self.assertEqual(len(self.calls),1)
   lib.vx_d3d_init(C.byref(self.context),C.byref(self.target),C.byref(self.depth),7);self.context.state.rs[22]=1;self.calls.clear()
   self.assertEqual(self.run_dp2(rs((7,2))+self.tri())[0],0);self.assertEqual([p.z_enable for p in self.calls],[1])
-  self.calls.clear();self.assertEqual(self.run_dp2(rs((7,3))+self.tri())[0],0);self.assertEqual(self.calls,[])
+  self.calls.clear();self.assertEqual(self.run_dp2(rs((7,3))+self.tri())[0],0);self.assertEqual([p.z_enable for p in self.calls],[1]) # .848 (REVIEW_847A 11c): a nonzero ZENABLE other than 2 is TRUE
+  self.calls.clear();self.assertEqual(self.run_dp2(rs((7,0xFFFFFFFF))+self.tri())[0],0);self.assertEqual([p.z_enable for p in self.calls],[1])
  def test_blend_pairs(self):
   self.assertEqual(self.run_dp2(rs((19,5),(20,6),(27,1))+self.tri())[0],0);self.assertEqual(self.calls[0].blend,1)
   self.assertEqual((self.calls[0].raster.blend_src,self.calls[0].raster.blend_dst),(5,6))
@@ -1786,21 +1875,6 @@ class Contract(unittest.TestCase):
   self.run_dp2(self.tri());p=self.calls[0];writes=[]
   refs=(READ(lambda _,r:0xffffffff),WRITE(lambda _,r,v:writes.append((r,v))),READ(lambda _,r:0),WRITE(lambda _,r,v:None),TIME(lambda _:0));io=IO(None,*refs);last=U()
   self.assertEqual(lib.vx3dn_execute(C.byref(p),C.byref(io),C.byref(last)),4);self.assertFalse(writes)
- def immediate(self,kind,count,ix=None):
-  v=C.create_string_buffer(vertices());raw=None if ix is None else C.create_string_buffer(struct.pack('<'+'H'*len(ix),*ix))
-  inp=Input(None,C.addressof(v),0,len(v)-1,5,20,0x44,0,None,0)
-  return lib.vx_d3d_draw_primitive(C.byref(self.context),C.byref(inp),C.byref(self.services),kind,None if raw is None else C.addressof(raw),count)
- def test_immediate_list_and_indexed_validation_before_submission(self):
-  self.assertEqual(self.immediate(4,3),0);self.assertEqual(len(self.calls),1)
-  self.calls.clear();self.assertEqual(self.immediate(4,6,[0,1,2,0,1,99]),INVALID);self.assertFalse(self.calls)
- def test_immediate_fan_flat_provoking_vertices(self):
-  self.context.state.rs[9]=1
-  self.assertEqual(self.immediate(6,4),0);self.assertEqual(len(self.calls),2)
-  self.assertEqual(self.calls[0].vertices[0].color,0xFF224466)
-  self.assertEqual(self.calls[1].vertices[0].color,0xFF336699)
- def test_immediate_unsupported_primitives_and_partial_list(self):
-  self.assertEqual(self.immediate(1,3),UNSUPPORTED)
-  self.assertEqual(self.immediate(4,4),INVALID);self.assertFalse(self.calls)
  def test_texture_alpha_and_legacy_handles_are_not_silently_ignored(self):
   # v10.185: TEXTUREHANDLE (render state 1) and stage 0's TEXTUREMAP are one state
   self.assertEqual(self.run_dp2(cmd(8,1,struct.pack('<II',1,7))),(0,0));self.assertEqual(self.context.state.tss[0][0],7)

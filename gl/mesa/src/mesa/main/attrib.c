@@ -1201,7 +1201,7 @@ _mesa_PopAttrib(void)
 
                /* restore clip planes */
                for (i = 0; i < MAX_CLIP_PLANES; i++) {
-                  const GLuint mask = 1 << 1;
+                  const GLuint mask = 1 << i;
                   const GLfloat *eyePlane = xform->EyeUserPlane[i];
                   COPY_4V(ctx->Transform.EyeUserPlane[i], eyePlane);
                   if (xform->ClipPlanesEnabled & mask) {
@@ -1286,6 +1286,53 @@ adjust_buffer_object_ref_counts(struct gl_array_attrib *array, GLint step)
 }
 
 
+/* VXGL .837 (M5): a reference given up; a named buffer at 0 deleted, as glVertexPointer does (varray.c) */
+static void
+vx_unref_buffer(GLcontext *ctx, struct gl_buffer_object *b)
+{
+   if (!b)
+      return;
+   b->RefCount--;
+   if (b->RefCount <= 0 && b->Name)   /* (out of the name table already: only glDeleteBuffers takes the table's reference, and removes it) */
+      (*ctx->Driver.DeleteBuffer)( ctx, b );
+}
+static void
+vx_release_array_refs(GLcontext *ctx, struct gl_array_object *o)
+{
+   GLuint i;
+   vx_unref_buffer(ctx, o->Vertex.BufferObj);
+   vx_unref_buffer(ctx, o->Normal.BufferObj);
+   vx_unref_buffer(ctx, o->Color.BufferObj);
+   vx_unref_buffer(ctx, o->SecondaryColor.BufferObj);
+   vx_unref_buffer(ctx, o->FogCoord.BufferObj);
+   vx_unref_buffer(ctx, o->Index.BufferObj);
+   vx_unref_buffer(ctx, o->EdgeFlag.BufferObj);
+   for (i = 0; i < MAX_TEXTURE_COORD_UNITS; i++)
+      vx_unref_buffer(ctx, o->TexCoord[i].BufferObj);
+   for (i = 0; i < VERT_ATTRIB_MAX; i++)
+      vx_unref_buffer(ctx, o->VertexAttrib[i].BufferObj);
+}
+
+/* VXGL .837 (M5, VXTEX's case 21 under the host's leak check): a pushed binding put back. By name as Mesa did, unless the name was deleted
+ * while only the pushed state held the object (or now names another): then the saved object itself is bound again (binding by its old
+ * name made a new, empty object under it, which nothing ever freed); its storage was kept by the pushed state's reference */
+static void
+vx_restore_binding(GLcontext *ctx, GLenum target, struct gl_buffer_object **bind, struct gl_buffer_object *saved)
+{
+   struct gl_buffer_object *old = *bind;
+   if (saved == ctx->Array.NullBufferObj || _mesa_lookup_bufferobj(ctx, saved->Name) == saved) {
+      _mesa_BindBufferARB(target, saved->Name);
+      return;
+   }
+   if (old == saved)
+      return;
+   *bind = saved;
+   saved->RefCount++;
+   if (ctx->Driver.BindBuffer)
+      ctx->Driver.BindBuffer(ctx, target, saved);
+   vx_unref_buffer(ctx, old);
+}
+
 #define GL_CLIENT_PACK_BIT (1<<20)
 #define GL_CLIENT_UNPACK_BIT (1<<21)
 
@@ -1336,12 +1383,8 @@ _mesa_PushClientAttrib(GLbitfield mask)
       attr = MALLOC_STRUCT( gl_array_attrib );
       obj = MALLOC_STRUCT( gl_array_object );
 
-#if FEATURE_ARB_vertex_buffer_object
-      /* increment ref counts since we're copying pointers to these objects */
-      ctx->Array.ArrayBufferObj->RefCount++;
-      ctx->Array.ElementArrayBufferObj->RefCount++;
-#endif
-
+      /* VXGL .822 (Mesa patches for .821, "not fixed yet"): the two bound buffers' counts were raised here by hand and again in
+       * adjust_buffer_object_ref_counts below, and the pop took one away: a buffer object leaked at every push and pop with a VBO bound */
       MEMCPY( attr, &ctx->Array, sizeof(struct gl_array_attrib) );
       MEMCPY( obj, ctx->Array.ArrayObj, sizeof(struct gl_array_object) );
 
@@ -1408,8 +1451,12 @@ _mesa_PopClientAttrib(void)
 	    struct gl_array_attrib * data =
 	      (struct gl_array_attrib *) attr->data;
 
-            adjust_buffer_object_ref_counts(&ctx->Array, -1);
-	 
+            /* VXGL .822: the counts the push raised are the saved state's objects (its arrays' and its two bindings').
+             * VXGL .837 (the advisor's MASTER_836D M5): .822 dropped them all before the binds and the copy below, so the current array
+             * object's buffers kept the references the copy writes over (one high) and the saved ones lost theirs (one low: a later
+             * glDeleteBuffers freed a buffer still referenced). Now: the binds first; then the current object's array references are
+             * given up (it is written over), the saved arrays' references go with the copy (they become the current ones), and the
+             * saved bindings' references are dropped (the binds took their own). */
             ctx->Array.ActiveTexture = data->ActiveTexture;
 	    ctx->Array.LockFirst = data->LockFirst;
 	    ctx->Array.LockCount = data->LockCount;
@@ -1417,10 +1464,11 @@ _mesa_PopClientAttrib(void)
 	    _mesa_BindVertexArrayAPPLE( data->ArrayObj->Name );
 	    
 #if FEATURE_ARB_vertex_buffer_object
-            _mesa_BindBufferARB(GL_ARRAY_BUFFER_ARB,
-                                data->ArrayBufferObj->Name);
-            _mesa_BindBufferARB(GL_ELEMENT_ARRAY_BUFFER_ARB,
-                                data->ElementArrayBufferObj->Name);
+            vx_restore_binding(ctx, GL_ARRAY_BUFFER_ARB, &ctx->Array.ArrayBufferObj, data->ArrayBufferObj);
+            vx_restore_binding(ctx, GL_ELEMENT_ARRAY_BUFFER_ARB, &ctx->Array.ElementArrayBufferObj, data->ElementArrayBufferObj);
+            vx_release_array_refs(ctx, ctx->Array.ArrayObj);
+            vx_unref_buffer(ctx, data->ArrayBufferObj);
+            vx_unref_buffer(ctx, data->ElementArrayBufferObj);
 #endif
 
 	    MEMCPY( ctx->Array.ArrayObj, data->ArrayObj,

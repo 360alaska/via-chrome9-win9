@@ -37,20 +37,33 @@ static unsigned char d_get(void) { /* bit0 SCL, bit1 SDA */
  v=d_sr_get(d_reg);
  return (unsigned char)(((v&0x08)?1:0)|((v&0x04)?2:0));
 }
-static void d_start(void) {d_set(1,1); d_delay(); d_set(1,0); d_delay(); d_set(0,0); d_delay();}
-static void d_stop(void) {d_set(0,0); d_delay(); d_set(1,0); d_delay(); d_set(1,1); d_delay();}
+/* .900L (R18_900K P02 B10): SCL raised, then read until the monitor lets it rise (I2C clock stretching: a slow EEPROM holds it low), at
+ * most 256 reads (about a millisecond), so a monitor that holds it is waited for and a line held for good does not stop the read.
+ * .900M (T900L: the F8 VX855 read no EDID on .900L, 24 modes against .900J's 50): the wait reads the register only (no write) and only
+ * after the old settle delay. d_get writes SR31 / SR26 back (bit 0) before it reads; called the moment SCL was let go, that write can put
+ * back a low SCL that had not risen yet, and the loop then holds the clock low itself: the bit is never clocked. The high phase is now the
+ * old one (d_set, d_delay) with the stretch wait after it. Every rise of SCL waits (the START, the STOP and the master's ACK clock
+ * raised it without, so a monitor that stretched there lost the read: tests/ddc_sim.c). */
+static void d_scl_up(int sda) {int k; d_set(1,sda); d_delay(); for(k=0;k<256&&!(d_sr_get(d_reg)&0x08);k++) ;}
+static void d_start(void) {d_scl_up(1); d_delay(); d_set(1,0); d_delay(); d_set(0,0); d_delay();} /* .900M: a repeated START waits for a held clock too */
+static void d_stop(void) {d_set(0,0); d_delay(); d_scl_up(0); d_delay(); d_set(1,1); d_delay();} /* .900M: and the STOP */
 static int d_put(unsigned char b) { /* 1 = ACK */
  int i,ack;
- for(i=7;i>=0;i--) {d_set(0,(b>>i)&1); d_delay(); d_set(1,(b>>i)&1); d_delay(); d_set(0,(b>>i)&1); d_delay();}
- d_set(0,1); d_delay(); d_set(1,1); d_delay(); ack=(d_get()&2)?0:1; d_set(0,1); d_delay();
+ for(i=7;i>=0;i--) {d_set(0,(b>>i)&1); d_delay(); d_scl_up((b>>i)&1); d_delay(); d_set(0,(b>>i)&1); d_delay();}
+ d_set(0,1); d_delay(); d_scl_up(1); d_delay(); ack=(d_get()&2)?0:1; d_set(0,1); d_delay();
  return ack;
 }
 static unsigned char d_getb(int ack) {
  int i; unsigned char v=0;
  d_set(0,1);
- for(i=0;i<8;i++) {d_delay(); d_set(1,1); d_delay(); v=(unsigned char)((v<<1)|((d_get()&2)?1:0)); d_set(0,1);}
- d_set(0,ack?0:1); d_delay(); d_set(1,ack?0:1); d_delay(); d_set(0,ack?0:1); d_delay(); d_set(0,1);
+ for(i=0;i<8;i++) {d_delay(); d_scl_up(1); d_delay(); v=(unsigned char)((v<<1)|((d_get()&2)?1:0)); d_set(0,1);}
+ d_set(0,ack?0:1); d_delay(); d_scl_up(ack?0:1); d_delay(); d_set(0,ack?0:1); d_delay(); d_set(0,1); /* .900M: the master's ACK clock waits as well */
  return v;
+}
+/* .885 (CRITIQUE_884 R10-202c): the whole header (00 FF FF FF FF FF FF 00) and EDID version 1 (e[18]): the mode filter reads version 1's
+ * layout; the old test looked at bytes 0, 1, 2 and 7 only */
+static int edid_hdr_ok(const unsigned char *e) {
+ unsigned k; if(e[0]||e[7]) return 0; for(k=1;k<7;k++) if(e[k]!=0xFF) return 0; return e[18]==1;
 }
 static int d_read(unsigned char *e) {
  unsigned int k,sum=0; int ok=0;
@@ -64,7 +77,7 @@ static int d_read(unsigned char *e) {
  d_stop(); d_set(1,1);
  if(!ok) return 0;
  for(k=0;k<128;k++) sum+=e[k];
- if((sum&255)||e[0]||e[1]!=0xFF||e[2]!=0xFF||e[7]) return 0;
+ if((sum&255)||!edid_hdr_ok(e)) return 0; /* .885 (R10-202c): all eight header bytes, version 1 */
  return 1;
 }
 
@@ -87,6 +100,7 @@ void VX_edid_probe(void) {
 }
 
 /* Does the monitor list this resolution (established, standard or detailed timings), or do its range limits cover it at 60 Hz? */
+int VX_timing_60(unsigned w, unsigned h, unsigned long *ht, unsigned long *vt, unsigned long *khz); /* vxd_vesa.c (.885) */
 int VX_edid_mode_ok(unsigned w,unsigned h) {
  static const unsigned short e1[8][2]={{720,400},{720,400},{640,480},{640,480},{640,480},{640,480},{800,600},{800,600}};
  static const unsigned short e2[8][2]={{800,600},{800,600},{832,624},{1024,768},{1024,768},{1024,768},{1024,768},{1280,1024}};
@@ -94,7 +108,7 @@ int VX_edid_mode_ok(unsigned w,unsigned h) {
  if(!vx_edid_ok) return 0;
  for(i=0;i<8;i++) {
   if((e[35]&(0x80>>i)) && e1[i][0]==w && e1[i][1]==h) return 1;
-  if((e[36]&(0x80>>i)) && e2[i][0]==w && e2[i][1]==h) return 1;
+  if(i!=3 && (e[36]&(0x80>>i)) && e2[i][0]==w && e2[i][1]==h) return 1; /* .885 (R10-202a): bit 3 (e[36] 0x10) is 1024x768 at 87 Hz interlaced: no proof of 60 Hz progressive (a 48 kHz line rate) */
  }
  if((e[37]&0x80) && w==1152 && h==870) return 1;
  for(i=0;i<8;i++) {
@@ -105,7 +119,7 @@ int VX_edid_mode_ok(unsigned w,unsigned h) {
   if(x==w && (y>h?y-h:h-y)<=4) return 1;
  }
  for(d=54;d<=108;d+=18) {
-  if(e[d] || e[d+1]) {
+  if((e[d] || e[d+1]) && !(e[d+17]&0x80)) { /* .885 (R10-202a): an interlaced detailed timing is no proof of the progressive one */
    unsigned ha=e[d+2]|((unsigned)(e[d+4]&0xF0)<<4), va=e[d+5]|((unsigned)(e[d+7]&0xF0)<<4);
    if(ha==w && va==h) return 1;
   }
@@ -116,11 +130,18 @@ int VX_edid_mode_ok(unsigned w,unsigned h) {
   fits=1;
  }
  for(d=54;d<=108;d+=18) {
-  if(!e[d] && !e[d+1] && !e[d+2] && e[d+3]==0xFD) {   /* monitor range limits: assume 60 Hz and typical blanking */
-   unsigned vmin=e[d+5], vmax=e[d+6], hmin=e[d+7], hmax=e[d+8], pmax=(unsigned)e[d+9]*10u;
-   unsigned vt=h+h/25+8, hf=(60u*vt+500u)/1000u, ht=w+w/4, pix=(hf*ht)/1000u;
-   if(60<vmin || 60>vmax || hf<hmin || hf>hmax) return 0;
-   if(e[d+9]!=0xFF && e[d+9]!=0 && pix>pmax) return 0;
+  if(!e[d] && !e[d+1] && !e[d+2] && e[d+3]==0xFD) {   /* monitor range limits at 60 Hz */
+   /* .885 (CRITIQUE_884 R10-202b): the line rate and the clock of the timing this driver will send (VX_timing_60: the DMT table or GTF), not
+    * a guess of the blanking (w*5/4, h+h/25+8) */
+   unsigned long ht,vt,khz; unsigned vmin=e[d+5], vmax=e[d+6], hmin=e[d+7], hmax=e[d+8], hf, vf;
+   if(e[18]==1 && e[19]>=4) {   /* .890 (CRITIQUE_R15D_888 R10-317): EDID 1.4's offset flags (byte 4): each limit 255 higher (a high-refresh
+                                 * panel's maximum line rate read as a few kHz refused every mode) */
+    if(e[d+4]&8) hmax+=255; if(e[d+4]&4) hmin+=255; if(e[d+4]&2) vmax+=255; if(e[d+4]&1) vmin+=255;
+   }
+   (void)VX_timing_60(w,h,&ht,&vt,&khz); hf=(unsigned)((khz+ht/2)/ht);
+   vf=(ht&&vt)?(unsigned)((khz*1000UL+(ht*vt)/2)/(ht*vt)):60; /* .894 (CRITIQUE_R16C_890 R10-365d): the timing's own refresh, not 60 (the timing table can hold a 75 Hz entry) */
+   if(vf<vmin || vf>vmax || hf<hmin || hf>hmax) return 0;
+   if(e[d+9]!=0xFF && e[d+9]!=0 && khz>(unsigned long)e[d+9]*10000UL) return 0;
    return 1;
   }
  }
@@ -132,6 +153,7 @@ int VX_edid_mode_ok(unsigned w,unsigned h) {
  return 0;
 }
 
+int VX_edid_set(const unsigned char *e,int bus);
 /* Runtime bus scan for diagnosis (VX2EDID asks for it): per bus 12 DWORDs: [0] idle lines (3 = both high), [1] device count, [2..9] 7-bit addresses that
  * answered, [10] 0xA0 (EDID) answered, [11] 1 = a valid EDID was read now. A valid EDID found here is kept as the "late" EDID. */
 unsigned char vx_edid_late[128];
@@ -152,7 +174,8 @@ void VX_edid_scan(DWORD *o) {
    for(a=0x08;a<=0x77;a++) {int ack; d_start(); ack=d_put((unsigned char)(a<<1)); d_stop(); if(ack && n<8) q[2+n++]=a;}
    q[1]=n;
    d_start(); q[10]=d_put(0xA0); d_stop();
-   if(d_read(tmp)) {q[11]=1; if(!vx_edid_late_ok) {memcpy(vx_edid_late,tmp,128); vx_edid_late_ok=1; vx_edid_late_bus=num[b];}}
+   if(d_read(tmp)) {q[11]=1; if(!vx_edid_late_ok) {memcpy(vx_edid_late,tmp,128); vx_edid_late_ok=1; vx_edid_late_bus=num[b];}
+    if(!vx_edid_ok) VX_edid_set(tmp,num[b]);} /* .843 (REVIEW_841K 4b): a valid late EDID is adopted (the timing and DVI rules use it at once; the mode list at the next boot's enumeration, VESA_configure_noedid's retry) */
   }
   d_set(1,1);
   d_sr_mask(d_reg,0xFF,saved);
@@ -164,7 +187,7 @@ void VX_edid_scan(DWORD *o) {
 int VX_edid_set(const unsigned char *e,int bus) {
  unsigned k,sum=0;
  for(k=0;k<128;k++) sum+=e[k];
- if((sum&255)||e[0]||e[1]!=0xFF||e[2]!=0xFF||e[7]) return 0;
+ if((sum&255)||!edid_hdr_ok(e)) return 0; /* .885 (R10-202c) */
  memcpy(vx_edid,e,128); vx_edid_ok=1; vx_edid_bus=bus;
  return 1;
 }

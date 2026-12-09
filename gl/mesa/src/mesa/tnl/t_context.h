@@ -556,6 +556,10 @@ typedef struct
    /* VX855 .514 (audit of .509): the deferred byte colours of the draw being run (t_draw.c), per context: two contexts on two threads
     * shared one pointer, count, stride and flag */
    GLboolean vx855_ub_active;
+   /* VXGL .837 (the advisor's MASTER_836D L14): these were process statics (t_draw.c, t_vb_vertex.c): two drawing threads shared them */
+   int vx855_lw_draw, vx855_cva_hit, vx855_nest; /* .837B: vx855_nest (t_draw.c) */
+   unsigned long vx855_lw_gen;
+   GLuint vx855_lw_draws;
    const GLubyte *vx855_ub_ptr;
    GLuint vx855_ub_count, vx855_ub_stride;
 

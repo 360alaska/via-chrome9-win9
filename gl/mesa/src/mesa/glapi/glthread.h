@@ -175,7 +175,13 @@ typedef volatile LONG _glthread_Mutex;
 #define _glthread_DECLARE_STATIC_MUTEX(name)  /*static*/ _glthread_Mutex name = 0
 #define _glthread_INIT_MUTEX(name)  ((name) = 0)
 #define _glthread_DESTROY_MUTEX(name)  ((void)0)
-#define _glthread_LOCK_MUTEX(name)  do { while (InterlockedExchange((LPLONG)&(name), 1)) Sleep(0); } while (0)
+/* .821 (VXREV test 3: two threads hung with shared lists): a held lock holds its owner's thread id (lock cmpxchg), so VXGL_LockState can
+ * say who holds each lock; a thread that waits is listed (vxgl_icd.c vxgl_spin_wait) with the lock it waits for, a second take of a lock
+ * its own thread holds counted; .822: after 16 tries the wait sleeps a tick (vxgl_spin_wait) */
+LONG _glthread_vx_cas(volatile LONG *p,LONG v); /* the old value: 0 when the lock was free and is now v's */
+#pragma aux _glthread_vx_cas = "xor eax,eax" "lock cmpxchg [edx],ecx" parm [edx] [ecx] value [eax] modify exact [eax];
+extern void vxgl_spin_wait(volatile LONG *m);
+#define _glthread_LOCK_MUTEX(name)  do { if (_glthread_vx_cas(&(name), (LONG)GetCurrentThreadId())) vxgl_spin_wait(&(name)); } while (0)
 #define _glthread_UNLOCK_MUTEX(name)  InterlockedExchange((LPLONG)&(name), 0)
 
 #endif /* WIN32_THREADS */

@@ -748,7 +748,18 @@ static void v208_tests(LPDIRECTDRAWSURFACE7 quads) {
    rs_set(D3DRENDERSTATE_SPECULARENABLE,FALSE);q2spec=0;
    if(g8){IDirect3DDevice7_SetTexture(dev,1,g8);set_stage(0,D3DTOP_SELECTARG1,D3DTA_TEXTURE,D3DTA_DIFFUSE,D3DTOP_SELECTARG1,D3DTA_TEXTURE,D3DTA_DIFFUSE,0);
     set_stage(1,D3DTOP_MODULATE,D3DTA_TEXTURE,D3DTA_CURRENT,D3DTOP_SELECTARG2,D3DTA_TEXTURE,D3DTA_CURRENT,0);
-    if(quad2(0xFFFFFFFFUL)&&read_points(pk,got,2))check("   colour key on stage 0, MODULATE texture 1 808080: K keyed, N = 634110 (T125)",near_rgb(got[0],0x000060UL)&&near_rgb(got[1],0x634110UL));else check("   colour key + two stages",0);}
+    if(quad2(0xFFFFFFFFUL)&&read_points(pk,got,2))check("   colour key on stage 0, MODULATE texture 1 808080: K keyed, N = 634110 (T125)",near_rgb(got[0],0x000060UL)&&near_rgb(got[1],0x634110UL));else check("   colour key + two stages",0);
+    /* v2.99b (driver .810, review of .809 T2: the colour key's rewrite puts C0 in the third operand, and XP's fire-bit rule was seen with
+     * CURRENT as the first argument only): CURRENT as the second argument (MODULATE and ADD swapped) and as the third (MULTIPLYADD's and
+     * LERP's ARG0). Each must draw (no stall) with K keyed */
+    set_stage(1,D3DTOP_MODULATE,D3DTA_CURRENT,D3DTA_TEXTURE,D3DTOP_SELECTARG2,D3DTA_TEXTURE,D3DTA_CURRENT,0);
+    if(quad2(0xFFFFFFFFUL)&&read_points(pk,got,2))check("   colour key, stage 1 MODULATE (CURRENT, TEXTURE): K keyed, N = 634110",near_rgb(got[0],0x000060UL)&&near_rgb(got[1],0x634110UL));else check("   colour key, MODULATE swapped",0);
+    set_stage(1,D3DTOP_ADD,D3DTA_CURRENT,D3DTA_TEXTURE,D3DTOP_SELECTARG2,D3DTA_TEXTURE,D3DTA_CURRENT,0);
+    if(quad2(0xFFFFFFFFUL)&&read_points(pk,got,2))check("   colour key, stage 1 ADD (CURRENT, TEXTURE): K keyed, N = FFFFA1",near_rgb(got[0],0x000060UL)&&near_rgb(got[1],0xFFFFA1UL));else check("   colour key, ADD swapped",0);
+    /* v2.99c (driver .812): the MULTIPLYADD and LERP cases are gone: they are Direct3D 8 operations (25, 26, with ARG0) that Direct3D 7 does
+     * not have, so a Direct3D 7 program cannot set them (the driver refused them, as it should; .811 counted that as FAIL), and Direct3D 8
+     * has no colour key: the colour key with CURRENT as a third argument cannot be reached */
+  }
   } else check("   colour key texture",0);
   stages_off();if(kt)IDirectDrawSurface7_Release(kt);}
  /* 3. bump mapping (T146-T148): du, dv = +0.25, -0.25 on the left, -0.25, +0.25 on the right, matrix 0.5 0 0 0.5, texture 1 = the quadrants
@@ -997,6 +1008,31 @@ static void texture_tests(void) {
    if(!t16){check(f16[k].name,0);continue;}
    if(note("   SetTexture(16-bit)",IDirect3DDevice7_SetTexture(dev,0,t16))&&tex_quad(0,1)){sprintf(line,"   texture format %s",f16[k].name);expect(pts,want,5,line);}
    IDirect3DDevice7_SetTexture(dev,0,0);IDirectDrawSurface7_Release(t16);}
+ }
+ /* v2.99e (driver .856, LOCKFAST 48a): a texture drawn, Locked and changed, then drawn again with every state the same and no Clear between:
+  * the second draw must show the new texels. .856 keeps the VxD's state cache across a Lock (it was started over), so the second draw is
+  * a same-state packet; the engine's texture cache must still be strobed for it (the left half the old colour, the right half the new) */
+ {static const int pk[]={64,96,128,96};LPDIRECTDRAWSURFACE7 lt=0;DDSURFACEDESC2 d;DWORD x,y,w2[2];int pass;
+  memset(&d,0,sizeof(d));d.dwSize=sizeof(d);d.dwFlags=DDSD_CAPS|DDSD_WIDTH|DDSD_HEIGHT|DDSD_PIXELFORMAT;d.dwWidth=8;d.dwHeight=8;d.ddsCaps.dwCaps=DDSCAPS_TEXTURE|DDSCAPS_VIDEOMEMORY;
+  d.ddpfPixelFormat.dwSize=sizeof(DDPIXELFORMAT);d.ddpfPixelFormat.dwFlags=DDPF_RGB|DDPF_ALPHAPIXELS;d.ddpfPixelFormat.dwRGBBitCount=32;
+  d.ddpfPixelFormat.dwRBitMask=0xFF0000UL;d.ddpfPixelFormat.dwGBitMask=0xFF00UL;d.ddpfPixelFormat.dwBBitMask=0xFFUL;d.ddpfPixelFormat.dwRGBAlphaBitMask=0xFF000000UL;
+  if(!note("   CreateSurface(texture locked between two draws)",IDirectDraw7_CreateSurface(dd,&d,&lt,0)))check("   a texture changed between two same-state draws (.856 48a)",0);
+  else{int ok=1;
+   if(!note("   SetTexture(locked texture)",IDirect3DDevice7_SetTexture(dev,0,lt))||!ts(D3DTSS_COLOROP,D3DTOP_SELECTARG1)||!ts(D3DTSS_COLORARG1,D3DTA_TEXTURE)||!ts(D3DTSS_ALPHAOP,D3DTOP_SELECTARG1)||!ts(D3DTSS_ALPHAARG1,D3DTA_TEXTURE))ok=0;
+   for(pass=0;pass<2&&ok;pass++){tl_vertex v[6];int k;const float x0=pass?96.0F:32.0F,x1=pass?160.0F:96.0F;
+    memset(&d,0,sizeof(d));d.dwSize=sizeof(d);
+    if(!note("   Lock(texture)",IDirectDrawSurface7_Lock(lt,0,&d,DDLOCK_WAIT|DDLOCK_WRITEONLY,0))){ok=0;break;}
+    for(y=0;y<8;y++)for(x=0;x<8;x++)((DWORD*)((BYTE*)d.lpSurface+y*d.lPitch))[x]=pass?0xFF20C040UL:0xFFC04020UL;
+    note("   Unlock(texture)",IDirectDrawSurface7_Unlock(lt,0));
+    memset(v,0,sizeof(v));v[0].x=x0;v[0].y=32;v[1].x=x1;v[1].y=32;v[2].x=x0;v[2].y=160;v[3]=v[1];v[4].x=x1;v[4].y=160;v[5]=v[2];
+    v[1].u=v[4].u=1;v[2].v=v[4].v=1;v[5]=v[2];v[3]=v[1];
+    for(k=0;k<6;k++){v[k].z=.5F;v[k].rhw=1;v[k].color=0xFFFFFFFFUL;v[k].spec=0;}
+    if((!pass&&!note("   Clear",IDirect3DDevice7_Clear(dev,0,0,D3DCLEAR_TARGET,0xFF000060UL,1,0)))||!note("   BeginScene",IDirect3DDevice7_BeginScene(dev))){ok=0;break;}
+    if(!note("   DrawPrimitive(the texture's half)",IDirect3DDevice7_DrawPrimitive(dev,D3DPT_TRIANGLELIST,D3DFVF_TLVERTEX,v,6,0)))ok=0;
+    note("   EndScene",IDirect3DDevice7_EndScene(dev));}
+   if(ok&&read_points(pk,w2,2))check("   a texture changed between two same-state draws, no Clear between (.856 48a: left C04020, right 20C040)",near_rgb(w2[0],0xC04020UL)&&near_rgb(w2[1],0x20C040UL));
+   else check("   a texture changed between two same-state draws (.856 48a)",0);
+   IDirect3DDevice7_SetTexture(dev,0,0);IDirectDrawSurface7_Release(lt);}
  }
  /* v2.22 (v10.197): texture colour key (SetColorKey DDCKEY_SRCBLT + COLORKEYENABLE, SELECTARG1 texture). Left half of the texture is the key
   * colour K, right half its channel-reversed twin N: keyed pixels show the clear colour 000060, so K keyed and N drawn settles the key's
@@ -1359,6 +1395,14 @@ static void raster_tests(void) {
    rs_set(D3DRENDERSTATE_ZBIAS,1);if(flat_draw(.5F,0xFF0000FFUL))one_point(80,72,&g2);rs_set(D3DRENDERSTATE_ZBIAS,0);
    fprintf(logfile,"   without ZBIAS %06lX, with ZBIAS 1 %06lX\n",(unsigned long)got,(unsigned long)g2);check(line,got==0xFF0000UL&&g2==0x0000FFUL);}
   else check(line,0);
+  /* v2.50 (.843, REVIEW_841K 5.3: E4 moved ZBIAS into finish(), which lines and points use too, as Direct3D specifies): a line and a
+   * point at the triangle's depth win with ZBIAS 1 */
+  {static const float zl[4]={20.5F,100.5F,220.5F,100.5F},zp[2]={150.5F,150.5F};static const int zpl[]={120,100,120,99,120,101},zpp[]={150,150,149,149,150,149,149,150};int okl=0,okp=0;
+   sprintf(line,"   %s ZBIAS 1: a line and a point at the triangles' depth drawn over them (.843)",zname[z]);
+   if(clear(D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER,dst,1)&&full_draw(.5F,0xFFFF0000UL)){rs_set(D3DRENDERSTATE_ZBIAS,1);
+    if(prim_draw(D3DPT_LINELIST,zl,2,0xFFFFFFFFUL))okl=any_near(zpl,3,0xFFFFFFUL);
+    if(prim_draw(D3DPT_POINTLIST,zp,1,0xFFFF00FFUL))okp=any_near(zpp,4,0xFF00FFUL);rs_set(D3DRENDERSTATE_ZBIAS,0);}
+   fprintf(logfile,"   the line %s, the point %s\n",okl?"drawn":"not drawn",okp?"drawn":"not drawn");check(line,okl&&okp);}
   if(z==3) { /* v2.27 (v10.201): stencil: REPLACE 1 inside the triangle, then EQUAL 1 over the whole target; INCR, then EQUAL 2 */
    DWORD in=0,out=0;
    rs_set(D3DRENDERSTATE_ZFUNC,D3DCMP_ALWAYS);rs_set(D3DRENDERSTATE_STENCILENABLE,TRUE);rs_set(D3DRENDERSTATE_STENCILMASK,0xFF);rs_set(D3DRENDERSTATE_STENCILWRITEMASK,0xFF);
@@ -2333,7 +2377,7 @@ int main(int argc,char **argv) {
  {int k;for(k=1;k<argc;k++)if(!strcmp(argv[k],"--nohang"))no_hang=1;} /* v2.72 */
  if(argc==2&&no_hang)do_tex=1; /* VXDX7 --nohang: the texture tests without the hang */
  logfile=fopen("VXDX7.TXT","w");if(!logfile)return 1;
- fprintf(logfile,"VX855 Direct3D M2 (VXDX7 v2.99); mode=%s%s. No software device fallback.\n",do_ss?"the supersampling test":do_modes?"Tunnel full screen through display modes":do_tunnel?"Tunnel (DirectX 5 SDK), windowed":do_wt?"WinTune 98 Direct3D test, repeated":do_enum?"DirectX 5/6 device enumeration":do_raster?"blend, alpha test, depth formats, clears":do_stencil?"stencil through Direct3D":do_splane?"stencil plane layout":do_tex?"textures":do_flip?"full-screen flip chains":do_draw?"draw+readback":do_draws?"draw states another application sent":"query only",(do_tunnel||do_modes)?(sysmem?", -systemmemory":", HAL"):"");
+ fprintf(logfile,"VX855 Direct3D M2 (VXDX7 v2.99e, driver .856); mode=%s%s. No software device fallback.\n",do_ss?"the supersampling test":do_modes?"Tunnel full screen through display modes":do_tunnel?"Tunnel (DirectX 5 SDK), windowed":do_wt?"WinTune 98 Direct3D test, repeated":do_enum?"DirectX 5/6 device enumeration":do_raster?"blend, alpha test, depth formats, clears":do_stencil?"stencil through Direct3D":do_splane?"stencil plane layout":do_tex?"textures":do_flip?"full-screen flip chains":do_draw?"draw+readback":do_draws?"draw states another application sent":"query only",(do_tunnel||do_modes)?(sysmem?", -systemmemory":", HAL"):"");
  code_probe("at start, before DirectDraw");
  ddlib=LoadLibraryA("DDRAW.DLL");if(!ddlib){fprintf(logfile,"DDRAW.DLL missing\n");failures++;goto done;}
  create=(HRESULT (WINAPI *)(GUID *,void **,REFIID,IUnknown *))GetProcAddress(ddlib,"DirectDrawCreateEx");
@@ -2403,6 +2447,11 @@ done:
  if(clipper)IDirectDrawClipper_Release(clipper);if(rt)IDirectDrawSurface7_Release(rt);if(depth)IDirectDrawSurface7_Release(depth);
  if(d3d)IDirect3D7_Release(d3d);if(dd)IDirectDraw7_Release(dd);
  if(window&&IsWindow(window))DestroyWindow(window);if(endpoint!=INVALID_HANDLE_VALUE)CloseHandle(endpoint);if(ddlib)FreeLibrary(ddlib);
+ {char dl[MAX_PATH];UINT n=GetSystemDirectoryA(dl,MAX_PATH-16);HMODULE hm=0;DWORD (WINAPI *qp)(DWORD*,DWORD)=0;static DWORD w[952]; /* v2.99d (.854, REVIEW_852A 42c): the colour-keyed draws the driver skipped, by why */
+  if(n&&n<MAX_PATH-16){strcpy(dl+n,dl[n-1]=='\\'?"VXDDRAW.DLL":"\\VXDDRAW.DLL");hm=LoadLibraryA(dl);}
+  qp=hm?(DWORD (WINAPI *)(DWORD*,DWORD))GetProcAddress(hm,"VX_D3D_QueryPhases"):0;
+  if(qp&&qp(w,952)==952)fprintf(logfile,"the driver: colour-keyed draws skipped (the key not possible) since it loaded: the format %lu, the stages' program %lu, other %lu (QueryPhases 948-950)\n",w[948],w[949],w[950]);
+  else fprintf(logfile,"the driver's skipped colour-keyed draws not read (a driver before .853)\n");}
  fprintf(logfile,"Finished: devices=%lu failures=%lu.\n", /* v2.88 (.531): the old line about host builds removed */(unsigned long)devices,(unsigned long)failures);
  fclose(logfile);printf("VXDX7.TXT written: %lu failure(s).\n",(unsigned long)failures);return failures?1:0;
 }

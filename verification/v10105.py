@@ -38,7 +38,7 @@ def v10105_checks():
   assert g.call('VX2D_hwcur_active')==0 and (g.reg[0x2F0]&1)==0;cases.append(f'{bpp}bpp hardware cursor set 1: start-up registers as OpenChrome writes them for the VX855, 64x64 ARGB image (opaque where AND is 0, transparent where AND is 1 and XOR 0, the rest of the 64x64 clear), cursor still off')
   assert g.call('VX2D_hwcur_move',(10,20))==1;r=g.reg;assert r[0x2F8]==(10<<16|20) and r[0x2FC]==0 and r[0x2F0]==0x36000005 and g.call('VX2D_hwcur_active')==1
   assert g.call('VX2D_hwcur_move',(300,200))==1;assert g.reg[0x2F8]==(300<<16|200);cases.append(f'{bpp}bpp hardware cursor set 1: the first move shows it, later moves only change the position')
-  assert g.call('VX2D_hwcur_move',((-5)&0xFFFFFFFF,(-7)&0xFFFFFFFF))==1;assert g.reg[0x2F8]==0 and g.reg[0x2FC]==(4<<16|6),{hex(k):hex(v) for k,v in g.reg.items() if k>=0x2F8};cases.append(f'{bpp}bpp hardware cursor set 1: a negative position becomes 0 with an origin offset (even pixels, as OpenChrome)')
+  assert g.call('VX2D_hwcur_move',((-5)&0xFFFFFFFF,(-7)&0xFFFFFFFF))==1;assert g.reg[0x2F8]==(1<<16|1) and g.reg[0x2FC]==(6<<16|8),{hex(k):hex(v) for k,v in g.reg.items() if k>=0x2F8};cases.append(f'{bpp}bpp hardware cursor set 1: a negative position: an even origin offset (OpenChrome), an odd one exact through the position 1 (.888 R10-254: -5, -7 give origin 6, 8 at 1, 1)')
   g.call('VX2D_hwcur_hide');assert g.reg[0x2F0]==0x36000004 and g.call('VX2D_hwcur_active')==0
   st=ctl(g,0xFFFFFE16);assert (st[0],st[1],st[2],st[3])==(3,1,1,0),st;cases.append(f'{bpp}bpp hardware cursor: hide clears only the enable bit; the counters report moves, shape loads and hides')
  # --- register set 2 ---
@@ -78,6 +78,7 @@ def v10105_checks():
   g=GPU(bpp);assert g.submit(g.request())==1;g.timeout=True;g.stuck=True;assert g.submit(g.request())==3
   geometry(g,1024,768,bpp)
   r=flip_ctl(g,1,0x4000);assert r[0]==4,r;cases.append(f'{bpp}bpp a flip while the engine is lost is refused (VXF_LOST) and the display address is not written')
-  r=flip_ctl(g,3);assert r[0]==0;cases.append(f'{bpp}bpp returning to the desktop (reset) still works while the engine is lost')
- g=GPU(32);geometry(g,1024,768,32);r=flip_ctl(g,1,0x4000);assert r[0]==0,r;cases.append('control: the same flip on a healthy engine succeeds')
+  r=flip_ctl(g,3);assert r[0]==4 and r[4]==0,r;cases.append(f'{bpp}bpp returning to the desktop (reset) while the engine is lost: start 0 written, answered LOST (.885 R10-218: the HAL keeps the chain)')
+ g=GPU(32);geometry(g,1024,768,32);r=flip_ctl(g,1,0x300000);assert r[0]==0,r;cases.append('control: a flip on a healthy engine succeeds (.880, R10-97: to a back buffer past the primary; 0x4000 lies inside it and is refused)')
+ g=GPU(32);geometry(g,1024,768,32);r=flip_ctl(g,1,0x4000);assert r[0]==1,r;cases.append('.880 (R10-97): a flip to an offset inside the primary (not the primary itself) is refused')
  return cases

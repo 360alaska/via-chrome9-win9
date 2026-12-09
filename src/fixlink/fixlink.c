@@ -1128,8 +1128,9 @@ bool pe_relink_section(PE_section_t *section, void *section_data, void *clb_data
 							PE_hint_name_table_t *hnt = rva_to_ptr(*ilt, section, section_data);
 							if(hnt != NULL)
 							{
+								void *fm = rva_to_ptr(*ilt, section, free_mem);
 								hlen = hnt_len(hnt);
-								memset(rva_to_ptr(*ilt, section, free_mem), 0xFF, hlen);
+								if(fm != NULL) memset(fm, 0xFF, hlen); /* .843 (REVIEW_841K 8e): never memset a NULL */
 							}
 						}
 						else
@@ -1142,17 +1143,16 @@ bool pe_relink_section(PE_section_t *section, void *section_data, void *clb_data
 					}
 					itl_len++;
 					
-					memset(
-						rva_to_ptr(idt->rva_import_lookup_table, section, free_mem),
-						0xFF, sizeof(PE_idata_idt_t));
-					
-					memset(
-						rva_to_ptr(idt->rva_import_address_table, section, free_mem),
-						0xFF, sizeof(PE_idata_idt_t));
-						
-					memset(
-						rva_to_ptr(idt->rva_dllname, section, free_mem),
-						0xFF, strlen(name)+1);
+					/* .843 (REVIEW_841K 8e): the lookup and address tables are itl_len words each (the entries and the terminator), not one
+					 * directory entry's 20 bytes: the rest was handed out as free space and could be written over */
+					{
+						void *p1 = rva_to_ptr(idt->rva_import_lookup_table, section, free_mem);
+						void *p2 = rva_to_ptr(idt->rva_import_address_table, section, free_mem);
+						void *p3 = rva_to_ptr(idt->rva_dllname, section, free_mem);
+						if(p1 != NULL) memset(p1, 0xFF, itl_len * sizeof(uint32_t));
+						if(p2 != NULL) memset(p2, 0xFF, itl_len * sizeof(uint32_t));
+						if(p3 != NULL) memset(p3, 0xFF, strlen(name)+1);
+					}
 				} /* name != NULL */
 			}
 			memset(free_mem + data_offset + dirs*sizeof(PE_idata_idt_t), 0xFF, sizeof(uint32_t));

@@ -12,7 +12,7 @@ PRE=cmd(28,1,struct.pack('<4I',0,0,64,64))+cmd(36,3,struct.pack('<I',1)+ID+struc
 PL=(U*6).in_dll(lib,'vx_d3d_tn_pl');TN=(U*12).in_dll(lib,'vx_d3d_tn')
 def ctx():
  t=Contract('test_tnl');t.setUp()
- for n,v in [('vx_d3d_feat',ALLF),('vx_d3d_tnl',1),('vx_d3d_prepack',1),('vx_d3d_ixpass',1),('vx_d3d_indexed',1)]:U.in_dll(lib,n).value=v
+ for n,v in [('vx_d3d_tnl',1),('vx_d3d_prepack',1),('vx_d3d_ixpass',1),('vx_d3d_indexed',1)]:U.in_dll(lib,n).value=v
  return t
 def scr(p):x,y,z=p;return (32+x*32,32-y*32,z,1.0)
 def clipseg(a,b):
@@ -127,7 +127,7 @@ ok=r==(0,0) and len(g)==4*(n-1)*2+n*6;print(('ok   ' if ok else 'FAIL ')+'four s
 SP=(U*2).in_dll(lib,'vx_d3d_tn_split')
 def plain():
  t=Contract('test_tnl');t.setUp()
- for n,v in [('vx_d3d_feat',ALLF),('vx_d3d_tnl',1),('vx_d3d_prepack',0),('vx_d3d_ixpass',0),('vx_d3d_indexed',0)]:U.in_dll(lib,n).value=v
+ for n,v in [('vx_d3d_tnl',1),('vx_d3d_prepack',0),('vx_d3d_ixpass',0),('vx_d3d_indexed',0)]:U.in_dll(lib,n).value=v
  return t
 def tris_of(t):
  o=[]

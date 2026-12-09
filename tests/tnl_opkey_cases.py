@@ -69,7 +69,7 @@ for it in range(SCENES):
   for indexed in (0,1):
    g('vx_d3d_tn_opkey').value=on;SU[0]=0
    t=Contract('test_tnl');t.setUp()
-   for n,v in [('vx_d3d_feat',ALLF),('vx_d3d_tnl',1),('vx_d3d_prepack',indexed),('vx_d3d_ixpass',indexed),('vx_d3d_indexed',indexed)]:g(n).value=v
+   for n,v in [('vx_d3d_tnl',1),('vx_d3d_prepack',indexed),('vx_d3d_ixpass',indexed),('vx_d3d_indexed',indexed)]:g(n).value=v
    r=t.run_dp2(cmds,vb,stride=36,fvf=0x152);out.append((r,tris_set(t),SU[0]))
  ok=all(o[0]==out[0][0] for o in out) and out[0][1]==out[2][1] and out[1][1]==out[3][1] and out[2][2]<=out[0][2]
  b0+=out[0][2];b1+=out[2][2]

@@ -25,10 +25,14 @@
 int vxgl_sse_active=0; /* 1 once the kernels are in Mesa's tables */
 unsigned long vxgl_sse_calls[3]; /* transforms, clip tests (with divide), clip tests without */
 
-static unsigned mx_enter(void);
-#pragma aux mx_enter = ".686" ".xmm2" "sub esp,8" "stmxcsr [esp]" "mov dword ptr [esp+4],1F80h" "ldmxcsr [esp+4]" "mov eax,[esp]" "add esp,8" value [eax] modify exact [eax];
-static void mx_leave(unsigned old);
-#pragma aux mx_leave = ".686" ".xmm2" "push eax" "ldmxcsr [esp]" "add esp,4" parm [eax] modify exact [];
+/* .823B (S5): LDMXCSR only when the value changes; the leave reads MXCSR again (flags the work raised cleared as before) */
+static unsigned mx_get(void);
+#pragma aux mx_get = ".686" ".xmm2" "push eax" "stmxcsr [esp]" "pop eax" value [eax] modify exact [eax];
+static void mx_set(unsigned v);
+#pragma aux mx_set = ".686" ".xmm2" "push eax" "ldmxcsr [esp]" "add esp,4" parm [eax] modify exact [];
+extern int vxgl_mx_held_me(void); /* .835 (B8): pl_run holds 0x1F80; .888 (R10-241): this thread's */
+static unsigned mx_enter(void) {unsigned o;if(vxgl_mx_held_me())return 0x1F80U;o=mx_get();if((o&0xFFC0U)!=0x1F80U)mx_set(0x1F80U);return o;} /* .840: the control bits only */
+static void mx_leave(unsigned old) {if(vxgl_mx_held_me())return;if((old&0xFFC0U)!=0x1F80U)mx_set(old);} /* .840 (D S3): the control bits only. .848 (REVIEW_847A 5c): no kernel changes MXCSR's control bits, so after mx_enter they are 0x1F80: no STMXCSR to see whether to restore */
 
 /* esi from, edi to (16-byte elements), ecx count, edx stride, eax matrix */
 static void xf4_loop(const GLfloat *from,GLfloat *to,GLuint n,GLuint stride,const GLfloat *m);
@@ -68,24 +72,29 @@ static void xf2_loop(const GLfloat *from,GLfloat *to,GLuint n,GLuint stride,cons
  "movups [edi],xmm0" "add esi,edx" "add edi,16" "dec ecx" "jnz L1" "L2:" \
  parm [esi] [edi] [ecx] [edx] [eax] modify exact [esi edi ecx];
 
+/* .848 (REVIEW_847A 5a): a fast accept first: inside all six planes is |c| <= w for x, y, z (non-NaN), so |c| (the sign bits cleared,
+ * andnps) against w (cmpnleps: true on NaN, and in lane 3 for w < 0) with nothing set is inside: 6 instructions for an inside vertex in
+ * place of 12; anything set goes to the two compares as before, which decide it exactly. */
 /* One clip vertex: esi the clip coordinates, edi the projected output, edx the constants (sign bits x4, then 1.0). Returns the compare bits:
  * 0-2 w < x, y, z (right, top, far); 4-6 w < -x, -y, -z (left, bottom, near). With none set the projected vertex is written. */
 static unsigned clip1(const GLfloat *c,GLfloat *proj,const GLfloat *k);
 #pragma aux clip1 = ".686" ".xmm2" "movups xmm0,[esi]" "movaps xmm1,xmm0" "shufps xmm1,xmm1,0FFh" \
+ "movups xmm3,[edx]" "movaps xmm2,xmm3" "andnps xmm2,xmm0" "cmpnleps xmm2,xmm1" "movmskps eax,xmm2" "test eax,eax" "jz L3" \
  "movaps xmm2,xmm1" "cmpltps xmm2,xmm0" "movmskps eax,xmm2" \
- "movups xmm3,[edx]" "xorps xmm3,xmm0" "movaps xmm2,xmm1" "cmpltps xmm2,xmm3" "movmskps ecx,xmm2" \
+ "xorps xmm3,xmm0" "movaps xmm2,xmm1" "cmpltps xmm2,xmm3" "movmskps ecx,xmm2" \
  "shl ecx,4" "or eax,ecx" "and eax,77h" "jnz L1" \
- "xorps xmm3,xmm3" "ucomiss xmm1,xmm3" "jp L2" "jne L2" "movups [edi],xmm3" "movss xmm2,[edx+16]" "movss [edi+12],xmm2" "jmp L1" \
+ "L3:" "xorps xmm3,xmm3" "ucomiss xmm1,xmm3" "jp L2" "jne L2" "movups [edi],xmm3" "movss xmm2,[edx+16]" "movss [edi+12],xmm2" "jmp L1" \
  "L2:" "movss xmm2,[edx+16]" "divss xmm2,xmm1" "shufps xmm2,xmm2,0" "mulps xmm0,xmm2" "movups [edi],xmm0" "movss [edi+12],xmm2" \
  "L1:" parm [esi] [edi] [edx] value [eax] modify exact [eax ecx];
 /* .729 (review of .723, #9): w exactly 0 with no clip bit (only (0, 0, 0, 0): the compares are strict, as Mesa's) is written (0, 0, 0, 1),
  * as .728's vk_project does, instead of dividing by 0 */
-/* the same compares without the divide */
+/* the same compares without the divide; .849 (REVIEW_847A 5d): the second compare into xmm1 itself (W is not needed after it) */
 static unsigned clip1np(const GLfloat *c,const GLfloat *k);
 #pragma aux clip1np = ".686" ".xmm2" "movups xmm0,[esi]" "movaps xmm1,xmm0" "shufps xmm1,xmm1,0FFh" \
+ "movups xmm3,[edx]" "movaps xmm2,xmm3" "andnps xmm2,xmm0" "cmpnleps xmm2,xmm1" "movmskps eax,xmm2" "test eax,eax" "jz L3" \
  "movaps xmm2,xmm1" "cmpltps xmm2,xmm0" "movmskps eax,xmm2" \
- "movups xmm3,[edx]" "xorps xmm3,xmm0" "movaps xmm2,xmm1" "cmpltps xmm2,xmm3" "movmskps ecx,xmm2" \
- "shl ecx,4" "or eax,ecx" "and eax,77h" parm [esi] [edx] value [eax] modify exact [eax ecx];
+ "xorps xmm3,xmm0" "cmpltps xmm1,xmm3" "movmskps ecx,xmm1" \
+ "shl ecx,4" "or eax,ecx" "and eax,77h" "L3:" parm [esi] [edx] value [eax] modify exact [eax ecx];
 
 /* .506: ACCEL_OPENGL_CLIPINT (v10.485, the compares in integer registers; off since v10.486, 2-7% slower on the board) removed */
 static const unsigned long kconst[5]={0x80000000UL,0x80000000UL,0x80000000UL,0x80000000UL,0x3F800000UL};
@@ -145,8 +154,11 @@ GLvector4f *vxgl_sse_cliptest_np4(GLvector4f *clip_vec,GLvector4f *proj_vec,GLub
 }
 
 /* Into Mesa's tables, once per process, after Mesa's one-time set-up (_mesa_initialize_context has filled them). */
+static transform_func sse_o2,sse_o3,sse_o4,sse_o3d;static clip_func sse_oc,sse_ocn; /* .818 (F1): Mesa's own, for vxgl_sse_uninstall */
 void vxgl_sse_install(void) {
  if(vxgl_sse_active)return;
+ sse_o2=_mesa_transform_tab[2][MATRIX_GENERAL];sse_o3=_mesa_transform_tab[3][MATRIX_GENERAL];sse_o4=_mesa_transform_tab[4][MATRIX_GENERAL];
+ sse_o3d=_mesa_transform_tab[3][MATRIX_3D];sse_oc=_mesa_clip_tab[4];sse_ocn=_mesa_clip_np_tab[4];
  _mesa_transform_tab[2][MATRIX_GENERAL]=vxgl_sse_points2_general;
  _mesa_transform_tab[3][MATRIX_GENERAL]=vxgl_sse_points3_general;
  _mesa_transform_tab[4][MATRIX_GENERAL]=vxgl_sse_points4_general;
@@ -154,4 +166,11 @@ void vxgl_sse_install(void) {
  _mesa_clip_tab[4]=vxgl_sse_cliptest4;
  _mesa_clip_np_tab[4]=vxgl_sse_cliptest_np4;
  vxgl_sse_active=1;
+}
+/* .818 (findings after VXCRACK on .816, F1): Mesa's own functions back, when a thread's FPU is found emulated (vxgl_icd.c vxgl_fpu_guard) */
+void vxgl_sse_uninstall(void) {
+ if(!vxgl_sse_active)return;
+ _mesa_transform_tab[2][MATRIX_GENERAL]=sse_o2;_mesa_transform_tab[3][MATRIX_GENERAL]=sse_o3;_mesa_transform_tab[4][MATRIX_GENERAL]=sse_o4;
+ _mesa_transform_tab[3][MATRIX_3D]=sse_o3d;_mesa_clip_tab[4]=sse_oc;_mesa_clip_np_tab[4]=sse_ocn;
+ vxgl_sse_active=0;
 }

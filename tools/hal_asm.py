@@ -192,6 +192,7 @@ _vxs_conv:
  pop ebx
  ret
 """
+# (.886's S106, vxs_conv2: T887 a loss, gone .888)
 # .767: vxs_convg: vxs_conv with x and y the pair at the frame's xy (the OpenGL ICD's grid words), z's -0 as 0, rhw as it is; the
 # layout part is vxs_conv's text. Integer instructions only.
 CONVG=f"""
@@ -464,51 +465,7 @@ _vxs_check:
  pop ebx
  ret
 """
-# .767: vxs_conv8, vxs_conv for the layout Direct3D 8's pre-transformed vertices have (x y z rhw, diffuse, specular, u v: the colour at
-# 16, the specular word at 20, one coordinate pair at 24) into 8-word records: the vertex is 32 bytes copied with two fixes, x y z of
-# -0 as +0 (the first 16 bytes, as vxs_conv) and u, v not finite as 0 (the last 8: the exponent bits of lanes 2 and 3 compared with all
-# ones; lanes 0 and 1, the colours, compared with 1 after the mask left them 0: never equal). 15 instructions a vertex (vxs_conv: 45,
-# its offsets and modes read from the frame for every vertex). The caller takes it only for that layout and a 32-byte record.
-CONV8=f"""
-_vxs_conv8:
- push esi
- push edi
- mov eax,[esp+12]
- mov esi,[eax+{F['vb']}]
- mov edi,[eax+{F['w']}]
- mov ecx,[eax+{F['n']}]
- mov edx,[eax+{F['stride']}]
- test ecx,ecx
- jz 9f
- movdqu xmm7,[eax+{F['kneg0']}]
- pcmpeqd xmm6,xmm6
- psrld xmm6,24
- pslld xmm6,23
- pslldq xmm6,8
- movdqu xmm5,[eax+{F['kone']}]
- psrldq xmm5,8
- por xmm5,xmm6
-1:
- movdqu xmm0,[esi]
- movdqu xmm2,[esi+16]
- movdqa xmm1,xmm0
- pcmpeqd xmm1,xmm7
- pandn xmm1,xmm0
- movdqa xmm3,xmm2
- pand xmm3,xmm6
- pcmpeqd xmm3,xmm5
- pandn xmm3,xmm2
- movdqu [edi],xmm1
- movdqu [edi+16],xmm3
- add esi,edx
- add edi,32
- dec ecx
- jnz 1b
-9:
- pop edi
- pop esi
- ret
-"""
+# .848 (REVIEW_847A 8h): vxs_conv8 (8-word records) deleted with the form
 # .767: vxs_mm16, the smallest and the largest of count 16-bit indices (mm[0], mm[1]; 0xFFFF and 0 for none): vxs_cmm16 without the
 # copy. DrawPrimitives2's INDEXEDTRIANGLELIST2 needs both: the largest for the vertex range check (vxs_max16 before), the smallest for
 # the run the pass-through takes whole (a C loop in ix_pass before, ten instructions an index in the DLL).
@@ -660,9 +617,220 @@ _vxs_eqw:
  pop esi
  ret
 """
+
+# R5 (review): vxs_cull, ix_pass's culled filter (src/vx_d3d_span.inc's vxs_cframe; the C reference vxs_cull_c). x87 only: the area
+# P - Q with P = (f2y - f0y) * (f1x - f0x) and Q = (f1y - f0y) * (f2x - f0x), the operations Watcom's code does in the same order (a
+# product's operands swapped gives the same bits), so the same value under any precision control and rounding. Watcom then stored it
+# as a double and tested its words (vx_area_cull): kept when NaN, culled when zero, else by the sign and the mode. Stored, the value
+# keeps its zero, sign and NaN (differences and products of floats stay far inside a double's range), so the test is made on the
+# register: cull 3 culls area <= 0, cull 2 culls -area <= 0 (fchs); NaN is unordered (CF 1): kept. fcomip: every processor with SSE2
+# has it. Four loops: with or without the bad-vertex table, cull 3 or 2; the stride in ebp. Frame: q 0, ist 4, m 8, vb 12, st 16,
+# base 20, lo 24, bad 28, cull 32, kp 36, nk 40. Locals: [esp] triangles left, [esp+4] vb + base * st, [esp+8] base - lo, [esp+12]
+# bad + base - lo, [esp+16] ist, [esp+20] nk; the frame at [esp+44]. tests/test_cull_asm.c: against the board's code it replaces.
+def cull_loop(tag,bad,c2):
+ L=lambda n:tag+n
+ vb='' if not bad else """
+ add eax,[esp+4]
+ add ecx,[esp+4]
+ add edx,[esp+4]"""
+ base='' if bad else 'ebx+'
+ chk='' if not bad else """
+ cmp byte ptr [ebx+eax],0
+ jne {stop}
+ cmp byte ptr [ebx+ecx],0
+ jne {stop}
+ cmp byte ptr [ebx+edx],0
+ jne {stop}""".format(stop=tag+'s')
+ return f"""
+{L('l')}:
+ movzx eax,word ptr [esi]
+ movzx ecx,word ptr [esi+2]
+ movzx edx,word ptr [esi+4]{chk}
+ imul eax,ebp
+ imul ecx,ebp
+ imul edx,ebp{vb}
+ fld dword ptr [{base}edx+4]
+ fsub dword ptr [{base}eax+4]
+ fld dword ptr [{base}ecx]
+ fsub dword ptr [{base}eax]
+ fmulp st(1),st
+ fld dword ptr [{base}ecx+4]
+ fsub dword ptr [{base}eax+4]
+ fld dword ptr [{base}edx]
+ fsub dword ptr [{base}eax]
+ fmulp st(1),st
+ fsubp st(1),st{chr(10)+' fchs' if c2 else ''}
+ fldz
+ fcomip st,st(1)
+ fstp st(0)
+ jae {L('c')}
+ movzx eax,word ptr [esi]
+ movzx ecx,word ptr [esi+2]
+ movzx edx,word ptr [esi+4]
+ add eax,[esp+8]
+ add ecx,[esp+8]
+ add edx,[esp+8]
+ mov [edi],ax
+ mov [edi+2],cx
+ mov [edi+4],dx
+ add edi,6
+ inc dword ptr [esp+20]
+{L('c')}:
+ add esi,[esp+16]
+ dec dword ptr [esp]
+ jnz {L('l')}
+{L('s')}:
+ jmp 9f
+"""
+CULL="""
+_vxs_cull:
+ push ebp
+ push ebx
+ push esi
+ push edi
+ mov ebp,[esp+20]
+ sub esp,24
+ mov eax,[ebp+8]
+ mov [esp],eax
+ test eax,eax
+ jz 8f
+ mov eax,[ebp+4]
+ mov [esp+16],eax
+ mov eax,[ebp+40]
+ mov [esp+20],eax
+ mov eax,[ebp+20]
+ imul eax,[ebp+16]
+ add eax,[ebp+12]
+ mov [esp+4],eax
+ mov eax,[ebp+20]
+ sub eax,[ebp+24]
+ mov [esp+8],eax
+ add eax,[ebp+28]
+ mov [esp+12],eax
+ mov esi,[ebp+0]
+ mov edi,[ebp+36]
+ mov ecx,[ebp+32]
+ mov edx,[ebp+28]
+ mov ebp,[ebp+16]
+ test edx,edx
+ jne 3f
+ mov ebx,[esp+4]
+ cmp ecx,2
+ je 2f
+"""+cull_loop('.Lca',0,0)+"""
+2:
+"""+cull_loop('.Lcb',0,1)+"""
+3:
+ mov ebx,[esp+12]
+ cmp ecx,2
+ je 4f
+"""+cull_loop('.Lcc',1,0)+"""
+4:
+"""+cull_loop('.Lcd',1,1)+"""
+9:
+ mov ebp,[esp+44]
+ mov [ebp+36],edi
+ mov eax,[esp+20]
+ mov [ebp+40],eax
+8:
+ mov eax,[ebp+8]
+ sub eax,[esp]
+ add esp,24
+ pop edi
+ pop esi
+ pop ebx
+ pop ebp
+ ret
+"""
+# .889 (S138-S140; .893: S138 and S140 hard-coded on after T890 (VX855: noise, no loss), S139 lost and deleted): each kernel with its 16-byte loads and stores through esi / edi / edx made two 8-byte moves (movq for the
+# low half, movhps for the high): an unaligned 16-byte load costs the C7 9 cycles and the Nano 2000 21, a store 8.6 and 36, an 8-byte move
+# 1 to 2 (InstLatx64, as tnl_soa's note). The same bytes are read and written in the same order, so the results are the same; the frame's
+# constants ([ebp+...], loaded once a call) keep their 16-byte loads. The twin's name ends in h.
+import re as _re
+def halves(name,src):
+ out=[]
+ for l in src.split('\n'):
+  m=_re.match(r'^(\s*)movdqu\s+(xmm\d+),\s*\[((?:esi|edi|edx)[^\]]*)\]\s*$',l)
+  if m:
+   ind,r,a=m.groups();out+=[ind+'movq %s,qword ptr [%s]'%(r,a),ind+'movhps %s,qword ptr [%s+8]'%(r,a)];continue
+  m=_re.match(r'^(\s*)movdqu\s+\[((?:esi|edi|edx)[^\]]*)\],\s*(xmm\d+)\s*$',l)
+  if m:
+   ind,a,r=m.groups();out+=[ind+'movq qword ptr [%s],%s'%(a,r),ind+'movhps qword ptr [%s+8],%s'%(a,r)];continue
+  out.append(l)
+ s='\n'.join(out)
+ assert s.count(name+':')==1;return s # .893: under the kernel's own name (the 16-byte forms are gone)
+# .889 (S141, live A/B): the packet's state spans (pk_clear, pk_copy: six spans of 40-408 bytes a set-up and a queued packet) cleared or
+# copied 8 bytes a move, with no call to the C library's memset / memcpy (rep stosd / movsd behind a call and its set-up for each span). bytes
+# a multiple of 4: 16 a step, then 8, then 4. cdecl: (d, bytes) and (d, s, bytes).
+SPANZ="""
+_vxs_spanz:
+ push edi
+ mov edi,[esp+8]
+ mov ecx,[esp+12]
+ pxor xmm0,xmm0
+1:
+ cmp ecx,16
+ jb 2f
+ movq qword ptr [edi],xmm0
+ movq qword ptr [edi+8],xmm0
+ add edi,16
+ sub ecx,16
+ jmp 1b
+2:
+ cmp ecx,8
+ jb 3f
+ movq qword ptr [edi],xmm0
+ add edi,8
+ sub ecx,8
+3:
+ test ecx,ecx
+ jz 9f
+ mov dword ptr [edi],0
+9:
+ pop edi
+ ret
+"""
+SPANC="""
+_vxs_spanc:
+ push esi
+ push edi
+ mov edi,[esp+12]
+ mov esi,[esp+16]
+ mov ecx,[esp+20]
+1:
+ cmp ecx,16
+ jb 2f
+ movq xmm0,qword ptr [esi]
+ movq xmm1,qword ptr [esi+8]
+ movq qword ptr [edi],xmm0
+ movq qword ptr [edi+8],xmm1
+ add esi,16
+ add edi,16
+ sub ecx,16
+ jmp 1b
+2:
+ cmp ecx,8
+ jb 3f
+ movq xmm0,qword ptr [esi]
+ movq qword ptr [edi],xmm0
+ add esi,8
+ add edi,8
+ sub ecx,8
+3:
+ test ecx,ecx
+ jz 9f
+ mov eax,[esi]
+ mov [edi],eax
+9:
+ pop edi
+ pop esi
+ ret
+"""
 def main():
  # .767: _vxs_check is CHECK2 (CHECK, .545's, is kept above for reference and is no longer assembled)
- ks=[('_vxs_check',CHECK2),('_vxs_conv',CONV),('_vxs_max16',MAX16),('_vxs_cmm16',CMM16),('_vxs_conv8',CONV8),('_vxs_mm16',MM16),('_vxs_add16',ADD16),('_vxs_eqw',EQW),('_vxs_convg',CONVG)]
+ ks=[('_vxs_check',CHECK2),('_vxs_conv',CONV),('_vxs_max16',MAX16),('_vxs_cmm16',CMM16),('_vxs_mm16',MM16),('_vxs_add16',ADD16),('_vxs_eqw',EQW),('_vxs_convg',CONVG),('_vxs_cull',CULL)]
+ ks=[(n,halves(n,t) if n in ('_vxs_check','_vxs_conv','_vxs_max16','_vxs_cmm16','_vxs_mm16','_vxs_add16') else t) for n,t in ks] # .893: S138 / S140 hard-coded (the halves the only form); S139 lost (vxs_eqw keeps 16-byte moves)
+ ks+=[('_vxs_spanz',SPANZ),('_vxs_spanc',SPANC)] # .889 (S141; .893: hard-coded on)
  asm=[(n,assemble(n,t)) for n,t in ks]
  text='; vx_hal_sse.asm: the HAL\'s span kernels for the indexed pass-through (SSE2) as bytes for wasm. GENERATED by tools/hal_asm.py: edit that file, not this.\n'\
   '; cdecl, one argument (the vxs_frame of src/vx_d3d_span.inc); the C reference there (vxs_check_c, vxs_conv_c) gives the same results.\n'\

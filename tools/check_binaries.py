@@ -42,7 +42,7 @@ def pe(path):
   rows=[]
   for a in range(0,len(b)-12):
    if u32(a)==name_offset and u32(a+8)==dispatch_offset:rows.append(u32(a+4))
-  m=re.search(r'^([0-9a-fA-F]{8})[ *]+_gl_dispatch_stub_748@16\s*$',((root/'verification'/'VXGL.map') if (root/'verification'/'VXGL.map').exists() else (root/'build'/'VXGL.map')).read_text() # E771 (outside audit, item 9): the linker's own copy when none is staged,re.M)
+  m=re.search(r'^([0-9a-fA-F]{8})[ *]+_gl_dispatch_stub_748@16\s*$',((root/'verification'/'VXGL.map') if (root/'verification'/'VXGL.map').exists() else (root/'build'/'VXGL.map')).read_text(),re.M) # E771 (outside audit, item 9): the linker's own copy when none is staged
   assert m, 'typed stdcall depth-bounds stub missing from link map'
   target=int(m.group(1),16)
   assert rows==[target], ('depth-bounds lookup missing/null/wrong target',rows,hex(target))

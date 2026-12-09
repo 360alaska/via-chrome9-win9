@@ -1,4 +1,4 @@
-/* VXTEX v1.3 (driver v10.274): an OpenGL texture test with the answers worked out in advance, as VXSTEN for the stencil. Every case
+/* VXTEX v1.4b (driver .837B): M2 writes depth before the GL_NONE clear; M5 deletes while only the pushed state holds the buffer. VXTEX v1.4 (driver .837): case 21, the OpenGL audit's fixes (M2-M5). VXTEX v1.3 (driver v10.274): an OpenGL texture test with the answers worked out in advance, as VXSTEN for the stencil. Every case
  * draws in a 256x256 window (pixel coordinates: glOrtho(0,256,0,256,-1,1)) and reads colours back at pixels whose texture coordinate
  * is known exactly: texel centres, the middle of magnified texels, the inside of a bilinear cell, so no rasterization rule decides.
  * Cases: texel upload (nearest, 1:1 and magnified), internal formats (RGBA8 RGB8 RGB5 RGBA4 L8 L8A8 A8 I8), source formats and unpack
@@ -18,6 +18,16 @@
 #include <string.h>
 #include <stdarg.h>
 #include <GL/gl.h>
+#include <stddef.h>
+#ifndef GL_ARRAY_BUFFER_ARB
+#define GL_ARRAY_BUFFER_ARB 0x8892
+#endif
+#ifndef GL_STATIC_DRAW_ARB
+#define GL_STATIC_DRAW_ARB 0x88E4
+#endif
+#ifndef GL_CLIENT_VERTEX_ARRAY_BIT
+#define GL_CLIENT_VERTEX_ARRAY_BIT 0x00000002
+#endif
 
 #define W 256
 #define H 256
@@ -106,7 +116,7 @@ static void *(*getproc)(const char*);
 static FILE *logf;
 static int which,failures,case_fail,case_skip,scale=1,fbtol=1,cmp_tol=16;
 static HDC gdc;
-#define NC 24
+#define NC 26
 static unsigned char cimg[3][NC][W*H*4];static int shave[3][NC];
 static double tms[3][3];
 
@@ -386,6 +396,16 @@ static void c_subcopy(void) {
  t=newtex();glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,8,8,0,GL_RGBA,GL_UNSIGNED_BYTE,img);glTexSubImage2D(GL_TEXTURE_2D,0,2,2,4,4,GL_RGBA,GL_UNSIGNED_BYTE,g);
  tquad(8,8,16,16,0,0,1,1);want_rgb(8+1,8+1,255,0,0,0,"TexSubImage: outside");want_rgb(8+2,8+2,0,255,0,0,"TexSubImage: its first texel");
  want_rgb(8+5,8+5,0,255,0,0,"TexSubImage: its last texel");want_rgb(8+6,8+5,255,0,0,0,"TexSubImage: right of it");deltex(t);
+ /* .835 (design check B12): a mipmapped texture drawn first (the driver's copy made), then TexSubImage on level 1: the copy written at that
+  * level only; level 1 shows the rectangle, level 0 does not change */
+ {static GLubyte lv[8*8*4],gg[2*2*4];int k,sz;
+  for(i=0;i<64;i++){lv[i*4]=255;lv[i*4+1]=0;lv[i*4+2]=0;lv[i*4+3]=255;}for(i=0;i<4;i++){gg[i*4]=0;gg[i*4+1]=255;gg[i*4+2]=0;gg[i*4+3]=255;}
+  t=newtex();glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST_MIPMAP_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+  for(k=0,sz=8;sz>=1;k++,sz/=2)glTexImage2D(GL_TEXTURE_2D,k,GL_RGBA8,sz,sz,0,GL_RGBA,GL_UNSIGNED_BYTE,lv);
+  tquad(40,8,48,16,0,0,1,1);want_rgb(41,9,255,0,0,0,"mipmapped: level 0 before");tquad(52,8,56,12,0,0,1,1);want_rgb(53,9,255,0,0,0,"mipmapped: level 1 before");
+  glTexSubImage2D(GL_TEXTURE_2D,1,0,0,2,2,GL_RGBA,GL_UNSIGNED_BYTE,gg);
+  tquad(60,8,64,12,0,0,1,1);want_rgb(60,8,0,255,0,0,"TexSubImage on level 1 of a mipmapped texture: its texel");want_rgb(63,11,255,0,0,0,"TexSubImage on level 1: beside it");
+  tquad(70,8,78,16,0,0,1,1);want_rgb(70,8,255,0,0,0,"TexSubImage on level 1: level 0 unchanged");deltex(t);}
  /* the framebuffer: an 8x8 block, left half yellow, right half cyan, and a white 2x2 */
  glDisable(GL_TEXTURE_2D);glColor3ub(255,255,0);rectc(200,200,204,208);glColor3ub(0,255,255);rectc(204,200,208,208);glColor3ub(255,255,255);rectc(220,220,222,222);
  glEnable(GL_TEXTURE_2D);glColor3ub(255,255,255);
@@ -658,12 +678,62 @@ static void probe_coarse_z(void) {
 }
 #endif
 
+/* v1.4 (.837, the advisor's MASTER_836D, section D): the OpenGL fixes with a picture to check, each against its known answer (and, as every
+ * case, the engine's picture against the engine-off one).
+ * M2: glDrawBuffer(GL_NONE), a depth clear, GL_BACK, then a depth-tested quad: drawn (the clear's Coarse Z notice).
+ * M3: colour material and one light: a display list of one colour drawn, glColor of another, the same list again: both draws the same.
+ * M4: a float-colour vertex array draw, then a byte-colour one with other strides: both pictures right.
+ * M5: a buffer object bound under glPushClientAttrib / glPopClientAttrib, then deleted: the array still draws from it (it is referenced). */
+typedef void (APIENTRY *bb_fn)(GLenum,GLuint);typedef void (APIENTRY *gb_fn)(GLsizei,GLuint*);typedef void (APIENTRY *bd_fn)(GLenum,ptrdiff_t,const void*,GLenum);typedef void (APIENTRY *db_fn)(GLsizei,const GLuint*);
+static void c_audit(void) {
+ GLubyte a[4],b[4];
+ /* M2 (v1.4b, a review: nothing had written depth there, so a clear that did nothing passed too): a near quad writes depth 0.05 first */
+ glEnable(GL_DEPTH_TEST);glDepthFunc(GL_ALWAYS);glColor3ub(255,0,0);glBegin(GL_QUADS);glVertex3f(8,8,0.9f);glVertex3f(24,8,0.9f);glVertex3f(24,24,0.9f);glVertex3f(8,24,0.9f);glEnd();glDisable(GL_DEPTH_TEST);
+ glDrawBuffer(GL_NONE);glClearDepth(1.0);glClear(GL_DEPTH_BUFFER_BIT);glDrawBuffer(GL_BACK);
+ glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LESS);glColor3ub(0,255,0);glBegin(GL_QUADS);glVertex3f(8,8,0);glVertex3f(24,8,0);glVertex3f(24,24,0);glVertex3f(8,24,0);glEnd();
+ want_rgb(16,16,0,255,0,0,"M2: a depth-tested quad after a depth clear with GL_NONE drawn");glDisable(GL_DEPTH_TEST);
+ /* M3 */
+ {GLuint l=glGenLists(1);static const GLfloat pos[4]={0,0,1,0},wh[4]={1,1,1,1},am[4]={0,0,0,1};
+  glEnable(GL_LIGHTING);glEnable(GL_LIGHT0);glLightfv(GL_LIGHT0,GL_POSITION,pos);glLightfv(GL_LIGHT0,GL_DIFFUSE,wh);glLightModelfv(GL_LIGHT_MODEL_AMBIENT,am);
+  glColorMaterial(GL_FRONT_AND_BACK,GL_AMBIENT_AND_DIFFUSE);glEnable(GL_COLOR_MATERIAL);glNormal3f(0,0,1);
+  glNewList(l,GL_COMPILE);glBegin(GL_QUADS);glColor3ub(200,100,50);glVertex2f(0,0);glVertex2f(16,0);glVertex2f(16,16);glVertex2f(0,16);glEnd();glEndList();
+  glPushMatrix();glTranslatef(40,8,0);glCallList(l);glPopMatrix();
+  glColor3ub(10,220,30);
+  glPushMatrix();glTranslatef(64,8,0);glCallList(l);glPopMatrix();
+  glReadPixels(48,16,1,1,GL_RGBA,GL_UNSIGNED_BYTE,a);glReadPixels(72,16,1,1,GL_RGBA,GL_UNSIGNED_BYTE,b);
+  if(abs(a[0]-b[0])>fbtol||abs(a[1]-b[1])>fbtol||abs(a[2]-b[2])>fbtol)bad("M3: a colour-material list after glColor: %02X%02X%02X, first draw %02X%02X%02X",b[0],b[1],b[2],a[0],a[1],a[2]);
+  want_rgb(48,16,200,100,50,2,"M3: the list's colour lit");
+  glDisable(GL_COLOR_MATERIAL);glDisable(GL_LIGHTING);glDeleteLists(l,1);}
+ /* M4 */
+ {static const GLfloat vf[4*6]={100,8,1,0,0,1, 116,8,1,0,0,1, 116,24,1,0,0,1};static GLfloat vb2[3*4];static const GLubyte cb[3*8]={0,0,255,255,0,0,0,0, 0,0,255,255,0,0,0,0, 0,0,255,255,0,0,0,0};
+  static const GLfloat vtx2[3*2]={130,8,146,8,146,24};int k;
+  glEnableClientState(GL_VERTEX_ARRAY);glEnableClientState(GL_COLOR_ARRAY);
+  glVertexPointer(2,GL_FLOAT,6*sizeof(GLfloat),vf);glColorPointer(4,GL_FLOAT,6*sizeof(GLfloat),vf+2);glDrawArrays(GL_TRIANGLES,0,3);
+  for(k=0;k<3;k++){vb2[k*4]=vtx2[k*2];vb2[k*4+1]=vtx2[k*2+1];vb2[k*4+2]=0;vb2[k*4+3]=0;}
+  glVertexPointer(2,GL_FLOAT,4*sizeof(GLfloat),vb2);glColorPointer(4,GL_UNSIGNED_BYTE,8,cb);glDrawArrays(GL_TRIANGLES,0,3);
+  glDisableClientState(GL_COLOR_ARRAY);glDisableClientState(GL_VERTEX_ARRAY);
+  want_rgb(112,12,255,0,0,0,"M4: a float-colour array draw");want_rgb(142,12,0,0,255,0,"M4: then a byte-colour array draw with other strides");}
+ /* M5 */
+ {bb_fn bind=(bb_fn)getproc("glBindBufferARB");gb_fn gen=(gb_fn)getproc("glGenBuffersARB");bd_fn data=(bd_fn)getproc("glBufferDataARB");db_fn del=(db_fn)getproc("glDeleteBuffersARB");
+  if(!bind||!gen||!data||!del)skip("GL_ARB_vertex_buffer_object");
+  else{GLuint A=0,B=0;static const GLfloat va[3*2]={160,8,176,8,176,24},vbb[3*2]={0,0,0,0,0,0};
+   gen(1,&A);gen(1,&B);bind(GL_ARRAY_BUFFER_ARB,A);data(GL_ARRAY_BUFFER_ARB,sizeof(va),va,GL_STATIC_DRAW_ARB);glVertexPointer(2,GL_FLOAT,0,0);
+   glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
+   bind(GL_ARRAY_BUFFER_ARB,B);data(GL_ARRAY_BUFFER_ARB,sizeof(vbb),vbb,GL_STATIC_DRAW_ARB);glVertexPointer(2,GL_FLOAT,0,0);
+   bind(GL_ARRAY_BUFFER_ARB,0);del(1,&A); /* v1.4b: A deleted while only the saved client state holds it (the array is on B now: a deletion
+    * resets only the current bindings to A, ARB_vertex_buffer_object) */
+   glPopClientAttrib(); /* the array back on A: the saved state's reference kept its storage (M5; before, freed with the name) */
+   glEnableClientState(GL_VERTEX_ARRAY);glColor3ub(255,255,0);glDrawArrays(GL_TRIANGLES,0,3);glDisableClientState(GL_VERTEX_ARRAY);
+   want_rgb(172,12,255,255,0,0,"M5: a buffer deleted while only a pushed client state held it, drawn after the pop");
+   del(1,&B);bind(GL_ARRAY_BUFFER_ARB,0);glVertexPointer(2,GL_FLOAT,0,va);}} /* v1.4b: the binding given up first (the pointer would be an offset into A) */
+}
 static const struct {const char *name;void (*f)(void);int timed;} cases[]={
  {"texel upload, nearest, 1:1 and magnified",c_upload,0},{"internal formats",c_formats,0},{"source formats and unpack state",c_sources,0},
  {"texture environments",c_env,0},{"wrap modes",c_wrap,0},{"bilinear filtering",c_bilinear,0},{"mipmap selection",c_mipmap,0},
  {"incomplete textures",c_incomplete,0},{"generated mipmaps",c_genmip,0},{"TexSubImage and CopyTexImage",c_subcopy,0},{"texture objects",c_objects,0},
  {"multitexture",c_multi,0},{"env combine and dot3",c_combine,0},{"paletted textures",c_palette,0},{"texgen and the texture matrix",c_texgen,0},
  {"cube maps and 3D textures",c_cube3d,0},{"alpha-tested cut-outs and blending",c_alpha,0},{"perspective correction",c_perspective,0},
+ {"the OpenGL audit's fixes (.837: M2-M5)",c_audit,0},
  {"speed: a bind and a tiny triangle",c_speed_bind,1},{"speed: textured fill",c_speed_fill,1},{"speed: small textured quads",c_speed_quads,1}};
 #define NCASES ((int)(sizeof(cases)/sizeof(cases[0])))
 
@@ -763,6 +833,7 @@ static void run(int w_) {
  if(!pf){fprintf(logf,"   no double-buffered pixel format with depth\n");if(which!=1)failures++;DestroyWindow(w);return;}
  {PIXELFORMATDESCRIPTOR p;DescribePixelFormat(dc,pf,sizeof(p),&p);if(!SetPixelFormat(dc,pf,&p)){fprintf(logf,"   SetPixelFormat failed\n");if(which!=1)failures++;DestroyWindow(w);return;}}
  rc=wglCreateContext(dc);if(!rc||!wglMakeCurrent(dc,rc)){fprintf(logf,"   no context\n");if(which!=1)failures++;DestroyWindow(w);return;}
+ {PROC si_=wglGetProcAddress("wglSwapIntervalEXT");if(si_)((BOOL (WINAPI*)(int))si_)(0);} /* .883: interval 0 for our own timings (the ICD's default is adaptive now: CRITIQUE_882_RESULTS A5) */
  getproc=wgl_proc;features();
  if(which==0){const char *rn=(const char*)glGetString(GL_RENDERER);if(!rn||strstr(rn,"(software")){fprintf(logf,"   the engine is not drawing: FAIL\n");failures++;}}
  if(which==2){const char *rn=(const char*)glGetString(GL_RENDERER);if(!rn||!strstr(rn,"(software")){fprintf(logf,"   the engine-off run is not in software (VXGL_HW = 0 not taken): FAIL\n");failures++;}} /* v10.319 (audit T2): the reference is checked */
@@ -780,10 +851,7 @@ static void bmp(const char *name,const unsigned char *s) {
  * that 0 and put it back (board, v10.309: every OpenGL program drew in software) */
 static int hw_key(int set,DWORD *saved,int *existed) {(void)saved;(void)existed;if(set)return SetEnvironmentVariableA("VXGL_HW","0")!=0;SetEnvironmentVariableA("VXGL_HW",0);return 1;}
 /* v10.310: a 0 left in the registry by an earlier version is reported (the engine is off for every OpenGL program until it is deleted) */
-static void hw_key_note(FILE *l) {HKEY k;DWORD v=1,t=0,n=4;
- if(RegOpenKeyExA(HKEY_LOCAL_MACHINE,"Software\\VX85598",0,KEY_READ,&k)!=ERROR_SUCCESS)return;
- if(RegQueryValueExA(k,"ACCEL_OPENGL_HW",0,&t,(BYTE*)&v,&n)==ERROR_SUCCESS&&t==REG_DWORD&&!v)fprintf(l,"ACCEL_OPENGL_HW = 0 in HKLM\\Software\\VX85598: the engine is off for every OpenGL program until it is deleted\n");
- RegCloseKey(k);}
+
 /* v1.3: the desktop's 2D drawing before and after each run. A popup window, 32 screen-to-screen copies of 256x256 and 32 fills of
  * 512x256 through GDI, timed; with the VxD's 2D counters around them (VX_IOCTL_2D_STATS 0x85500016), the display driver's binding
  * (VX_IOCTL_2D_CTRL 0x85500012, query FFFFFE10: bound, enabled word, BUSY flag) and the native 3D fault (TEXDBG A5). An operation the
@@ -819,9 +887,9 @@ int main(int argc,char **argv) {
  int k;
  if(argc>1)scale=atoi(argv[1]);if(scale<1)scale=1;
  logf=fopen("VXTEX.TXT","w");if(!logf)return 1;setvbuf(logf,0,_IONBF,0);
- fprintf(logf,"VXTEX v1.8 (driver v10.366): OpenGL textures against worked-out answers, %dx%d\n",W,H);
+ fprintf(logf,"VXTEX v1.4b (driver .837B): OpenGL textures against worked-out answers, %dx%d\n",W,H);
  SetEnvironmentVariableA("VXGL_TEX16","0"); /* v1.8: the answers are 8 bits a channel; the ICD's R5G6B5 copies of RGB textures (ACCEL_OPENGL_TEX16, default 1) off for this run */
- hw_key_note(logf);
+ /* .816: the ACCEL_OPENGL_HW note gone (nothing reads that value: the engine-off run is VXGL_HW in the environment) */
  {HDC d=GetDC(0);fprintf(logf,"desktop %dx%dx%d\n",GetDeviceCaps(d,HORZRES),GetDeviceCaps(d,VERTRES),GetDeviceCaps(d,BITSPIXEL));ReleaseDC(0,d);}
  vxd=CreateFileA("\\\\.\\VX85598",0,0,0,OPEN_EXISTING,0,0);
  check_2d("at the start");

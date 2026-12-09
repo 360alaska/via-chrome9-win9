@@ -51,6 +51,22 @@ extern void __far SWHook( void );
  * Defined in sswhook.asm.
  */
 extern void __far * __based( __segname( "_TEXT" ) ) OldInt2Fh;
+/* .880 (CRITIQUE_R12_878 R10-106): set when UnhookInt2Fh finds another hook above ours: ours stays in the chain and passes every call on
+ * (sswhook.asm); a later HookInt2Fh takes it back in place (never hooked twice) */
+extern BYTE __based( __segname( "_TEXT" ) ) SwPass;
+extern UINT WINAPI AllocCStoDSAlias( UINT selCode );
+/* .885 (CRITIQUE_884 R10-223): TRUE when the flag was written (no writable alias: FALSE, the flag as it was) */
+static BOOL SetSwPass( BYTE v )
+{
+    WORD sel = AllocCStoDSAlias( (__segment)&SwPass );
+    if( sel ) {
+        BYTE __far *p = sel :> (WORD)&SwPass;
+        *p = v;
+        FreeSelector( sel );
+        return( TRUE );
+    }
+    return( FALSE );
+}
 
 
 /* Call DOS to get an interrupt vector. */
@@ -89,6 +105,7 @@ BOOL HookInt2Fh( void )
     void __far * __far  *OldInt2FhAlias;    /* This is fun! */
 
     if( SwitchFlags & INT_2F_HOOKED ) return( TRUE ); /* E775 (outside audit, DRV-16): hooked twice, the saved vector was this hook itself (the next INT 2Fh never ended) */
+    if( SwPass ) { if( !SetSwPass( 0 ) ) return( FALSE ); SwitchFlags |= INT_2F_HOOKED; return( TRUE ); } /* .880 (R10-106): ours is still in the chain: taken back in place; .885 (R10-223): not when its pass flag could not be cleared (every notification would pass through unhandled) */
     /* If not already set, get repaing callback from USER. */
     if( !RepaintFunc ) {
         HMODULE hMod;
@@ -120,8 +137,9 @@ void UnhookInt2Fh( void )
 {
     if( SwitchFlags & INT_2F_HOOKED ) {
         /* We have INT 2Fh hooked, undo that. */
-        SwitchFlags &= ~INT_2F_HOOKED;
-        DOSSetIntVec( 0x2F, OldInt2Fh );
+        /* .880 (R10-106): restored only while the vector is still ours; another hook above it would lose its place (and chain into freed code) */
+        if( DOSGetIntVec( 0x2F ) == (void __far *)SWHook ) { DOSSetIntVec( 0x2F, OldInt2Fh ); SwitchFlags &= ~INT_2F_HOOKED; }
+        else if( SetSwPass( 1 ) ) SwitchFlags &= ~INT_2F_HOOKED; /* .885 (R10-223): the flag left set when the pass flag could not be written (ours still handles every call) */
     }
 }
 
@@ -154,8 +172,8 @@ VOID WINAPI __loadds UserRepaintDisable( BOOL bDisable )
 {
     bNoRepaint = bDisable;
     if( !bDisable && bPaintPending ) {
+        bPaintPending = 0; /* .900H (CRITIQUE_R18A R10-445): cleared before USER's repaint, so one asked for during it is kept */
         RepaintScreen();
-        bPaintPending = 0;
     }
 }
 
@@ -167,10 +185,12 @@ void SwitchToBgnd( void )
 {
     dbg_printf( "SwitchToBgnd\n" );
 
-		VESA_HIRES_disable();
-
+    /* .880 (CRITIQUE_R12_878 R10-128): busy and disabled first, as Disable does (enable.c): the mouse interrupt's MoveCursor / SetCursor /
+     * CheckCursor test wEnabled only, and drew or programmed the cursor in the middle of the mode change */
     if( lpDriverPDevice ) lpDriverPDevice->deFlags |= BUSY;   /* .729 (review of .723, #5): no device yet (SwitchToFgnd checks it too) */
     wEnabled = 0;
+
+    VESA_HIRES_disable();
 }
 
 /* Called from INT 2Fh hook when the device is switching to the

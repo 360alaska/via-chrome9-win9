@@ -41,10 +41,12 @@ typedef struct {
 #define VX_IOCTL_DAC 0x8550001BUL /* in: vx_dac_req (DirectDraw palette at 8bpp); out: DWORD 1 = done. first=0xFFFFFFFF with count 0 puts the GDI palette back; first=0xFFFFFFFD with count 0 and an output buffer of sizeof(vx_dac_req) reads the DAC back (first = bits per component, rgb = raw components). */
 #define VX_DAC_ABI 1UL
 typedef struct {unsigned long cb,abi,first,count,rgb[256];} vx_dac_req; /* rgb: 00RRGGBB, no pointers */
-#define VX_FB_LIMIT (64UL*1024UL*1024UL) /* v10.73: was 16 MB (v10.54: 4 MB). Largest video memory the driver hands to DirectDraw, modes and the 2D engine; the engine reaches the whole window (VRAM REACH test), the real size comes from the host bridge, registry VIDMEM_MB lowers it */
+#define VX_FB_LIMIT (512UL*1024UL*1024UL) /* .817 (the owner: "use the full VRAM, whether it's set for 64, 256, 128, or 512"): 512 MB, the largest the host bridge reports (4 MB << 7); the 3D engine's address registers take offset >> 8 in 24 bits (4 GB); VXGLMEM v1.2 reports the highest copy offset drawn right. v10.73: 64 MB; was 16 MB (v10.54: 4 MB). Largest video memory the driver hands to DirectDraw, modes and the 2D engine; the engine reaches the whole window (VRAM REACH test), the real size comes from the host bridge, registry VIDMEM_MB lowers it */
+#define VX_FB_ROOM_MIN (64UL*1024UL*1024UL) /* .818B (VX900 board, .818: Code 24, 16 colours): the least room a frame buffer window must have
+ * below 4 GB. .817 raised VX_FB_LIMIT to 512 MB and the PCI check refused a window based above 0xDFFFFFFF with it (the VX900's): the
+ * check uses this (the old 64 MB), and the sizes are cut to the room above the base instead (vx855_vbe_init.inc) */
 #define VX_FB_MAP_LIMIT (512UL*1024UL*1024UL) /* v10.04: CPU mapping of the video memory window; modes and the FBHDA still use VX_FB_LIMIT */
 #define VX3DN_CMD_BYTES 0x40000UL /* v10.228: the 3D command block (256 KB) the command fetcher reads draw packets from (vx_native3d_vxd.c fetch_draw) */
-#define VX_SHADOW_MB 8
 #define VX_LOG_CAPACITY 32768UL
 
 enum vx_failure {
@@ -69,12 +71,12 @@ extern vx_status_t vx_status;
 extern volatile unsigned long vx_native_display_hold;
 extern unsigned long vx_vbe_total_bytes, vx_chip_fb_bytes, vx_map_bytes;
 unsigned long VX_pci_read(unsigned long address, unsigned long offset);
-extern volatile unsigned long vx_native_display_skips;
 int VESA_native_span(uint32_t *,uint32_t *);
 void VX_log_char(char c);
 unsigned long VX_log_copy(void *out, unsigned long bytes);
 void VX_snapshot(vx_status_t *out);
 int VX_check_hardware(void);
+#define VX_MODE_OWN 0x10000UL /* .900B (R10-418): VX_mode_allowed's id for the driver's own low-resolution entries (no BIOS mode number is this) */
 int VX_mode_allowed(unsigned long id, unsigned long w,
  unsigned long h, unsigned long bpp);
 int VX_mode_layout(unsigned long version, unsigned long id, const void *info,

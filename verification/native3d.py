@@ -5,25 +5,25 @@ Trace checks do not model rasterization or prove physical GPU behavior.
 import json,struct
 from engine import GPU,BIND,GDI_SEL,ARENA,FB,MM,pack,BATCH
 from validate import ROOT,u32
-C_RUNS=30936 # .559: 25816 + 5120 (pre.w of 512 vertices) # .528: the packet's texture runs (runs.n), after the prepacked block (.529: 18136 + 7680, pre.w of 384 vertices)
+C_RUNS=31420 # .877: +108 (four units); .875: +128 (96 shader words); .842: +248 (16-instruction programs, 10 constants)# .559: 25816 + 5120 (pre.w of 512 vertices) # .528: the packet's texture runs (runs.n), after the prepacked block (.529: 18136 + 7680, pre.w of 384 vertices)
 from flip import ctl
 
 def fb(f):return struct.unpack('<I',struct.pack('<f',f))[0]
 def packet(bpp=32,op=1):
  pitch=64*(bpp//8)
- h=[1072,0x10000,0x33445856,op,1,0,pitch,64,48,2 if bpp==16 else 1]+[0]*5+[0,0,64,48]+[0,1,4,0,15]+[1,0xff334455,0xffffffff]+[3 if op==1 else 0] # v10.235: the V1 packet with 192 vertices
+ h=[32864,0x10005,0x33445856,op,1,0,pitch,64,48,2 if bpp==16 else 1]+[0]*5+[0,0,64,48]+[0,1,4,0,15]+[1,0xff334455,0xffffffff]+[3 if op==1 else 0] # v10.235: the V1 packet with 192 vertices
  assert len(h)==28
  v=[]
  for x,y,c in [(8,8,0xffff0000),(56,8,0xff00ff00),(8,40,0xff0000ff)]:v.extend([fb(x),fb(y),fb(.5),fb(1.),c])
- return bytearray(pack(h+v+[0]*(48*5-len(v)))) # v10.237: the historical V1 packet, 48 vertices (1072 bytes)
+ p=bytearray(pack(h+v+[0]*(48*5-len(v))));p+=bytes(32864-len(p));return p # .849 (REVIEW_848C 14g): full size (the V1 size is refused now); the same header and vertices, the rest 0 (untextured, no runs)
 
 def full_packet(bpp,runs,n=None):
- """v10.236: the full packet (32380 bytes since .529: pre.w of 512 vertices since .559 (27260 with .529's 384); texture runs at its end since .528) with vertex runs [(topology, count)]: 0 list, 1 strip"""
- p=bytearray(packet(bpp));p+=bytes(32380-len(p));struct.pack_into("<I",p,0,32380)
+ """v10.236: the full packet (32864 bytes since .875, 32628 since .842, 32380 since .529: pre.w of 512 vertices since .559 (27260 with .529's 384); texture runs at its end since .528) with vertex runs [(topology, count)]: 0 list, 1 strip"""
+ p=bytearray(packet(bpp))
  n=sum(c for t,c in runs) if n is None else n;struct.pack_into('<I',p,108,n)
  for k in range(min(n,192)):struct.pack_into("<4fI",p,112+20*k,4.+((k//2)%9)*6.,8.+(k%2)*20.+(k%3),.5,1.,0xff000000|(k*0x030507+0x10))
- struct.pack_into('<I',p,10060,len(runs)) # v10.321: bursts after the larger stages
- for k,(t,c) in enumerate(runs[:64]):struct.pack_into('<I',p,10064+4*k,(t<<16)|c)
+ struct.pack_into('<I',p,10544,len(runs)) # v10.321: bursts after the larger stages
+ for k,(t,c) in enumerate(runs[:64]):struct.pack_into('<I',p,10548+4*k,(t<<16)|c)
  return p
 
 class NativeGPU(GPU):
@@ -31,7 +31,7 @@ class NativeGPU(GPU):
   self.port_trace=[]
   super().__init__(bpp)
   self.u.mem_write(self.addr('vx_status')+11*4,pack([0x1000000]))
-  self.u.mem_write(self.addr('vx3dn_shadow'),pack([0])) # .527: the texture set-up's shadow removed; .525: these checks compare the words with the register path's; the set-up's shadow has its own (shadow_ixchk_checks)
+  self.u.mem_write(self.addr('vx3dn_shadow'),pack([0])) # .849: the tests' hook (no board switch since 24c); .527: the texture set-up's shadow removed; .525: these checks compare the words with the register path's; the set-up's shadow has its own (shadow_ixchk_checks)
   self.u.mem_write(self.addr('vx3dn_clear_async'),pack([0])) # v10.282: these checks expect a clear to have finished when the submit returns (clear_async_checks has the default)
  def write(self,u,t,a,z,v,_):
   if a-MM in (0x43c,0x440):
@@ -42,6 +42,8 @@ class NativeGPU(GPU):
    self.port_trace.append((a-MM,v));return
   return super().write(u,t,a,z,v,_)
  def submit(self,p):
+  # .849 (24c): ACCEL_D3D_SHADOW's switch deleted; these checks compare words with the register path's, so the shadow is emptied before
+  # each single submit (what the switch at 0 did for them); shadow_ixchk_checks keeps it (noshadow False)
   self.u.mem_write(BATCH,bytes(p));return self.call('VX3DN_submit',(BATCH,))
 
 def dos_clock_checks():
@@ -90,9 +92,11 @@ def loss_checks():
   elif operation=='flip':r=ov(g,2,offset=0x110000)
   elif operation=='hide':r=ov(g,3)
   else:r=ov(g,6,offset=0x230,key=0x12345678)
+  hidew=[w for w in g.writes[writes:]] # .888 (CRITIQUE_R14D_886 R10-251): a hide (and the hide a refused update or flip makes) is a display register write and gets past the fence (hc_map_off); nothing else does
+  okregs=all((w[0] if isinstance(w,(tuple,list)) else w) in (0x258,0x228,0x22C,0x3D0,0x230,0x298) for w in hidew) if hidew and isinstance(hidew[0],(tuple,list)) else True
   record('native loss fences overlay/HQV '+operation,
-         [r[0],len(g.writes)-writes,bytes(g.u.mem_read(FB,0x1000000))!=image,g.critical],
-         [0 if operation=='hide' else 1,0,False,0])
+         [r[0] if operation!='hide' else (0 if r[0] in (0,3) else r[0]),(len(hidew)>0) if operation!='probe' else len(hidew),okregs,bytes(g.u.mem_read(FB,0x1000000))!=image,g.critical],
+         [0 if operation=='hide' else 1,True if operation!='probe' else 0,True,False,0]) # .861 (REVIEW_860A 62p); .888: the hide reaches the overlay's own registers only
  return rows
 
 def rebase_checks():
@@ -292,11 +296,12 @@ def fetch_checks():
   d=stream(g);assert d[1][1][0]==0 and len(d[1][1])==1+15,d[1]
   cs=[g.word(g.addr('vx3dn_cache_stat')+4*i) for i in range(4)];assert cs[0]==2,cs
   g.u.mem_write(g.addr('vx3dn_miss_stat'),bytes(72));g.u.mem_write(g.addr('vx3dn_miss_n'),pack([7])) # v10.429: the next miss is the sampled one
+  g.u.mem_write(g.addr('vx_prof'),pack([1])) # .816 (review): the miss classifier runs only while profiling
   q=packet(bpp);struct.pack_into('<I',q,4*21,8);g.port_trace=[];assert g.submit(q)==0;assert len(hdrs(stream(g)))>4,'a changed state is sent'
   ms=[g.word(g.addr('vx3dn_miss_stat')+4*i) for i in range(18)];assert ms[17]==1 and ms[4]==1 and sum(ms[:17])==1,ms
   g.u.mem_write(g.addr('vx3dn_miss_n'),pack([7]));q2=bytearray(q);struct.pack_into('<I',q2,4*13,1);g.port_trace=[];assert g.submit(bytes(q2))==0 # the clip's left edge: target group
   ms=[g.word(g.addr('vx3dn_miss_stat')+4*i) for i in range(18)];assert ms[17]==2 and ms[2]==1,ms
-  g.port_trace=[];assert g.submit(q)==0
+  g.port_trace=[];assert g.submit(q)==0;g.u.mem_write(g.addr('vx_prof'),pack([0]))
   cases.append(f'{bpp}bpp v10.429: a state-cache miss is sampled and put in the group that differed (write mask: raster; clip: target)')
   g.port_trace=[];assert g.submit(q)==0;assert len(hdrs(stream(g)))==3
   g.u.mem_write(ARENA+0x3800,pack([0x7A]));g.call('VX3DN_info',(ARENA+0xc000,))
@@ -305,6 +310,17 @@ def fetch_checks():
   g.port_trace=[];assert g.submit(q)==0;assert len(hdrs(stream(g)))==3
   g.u.mem_write(g.addr('vx3dn_state_cache'),pack([0]));g.port_trace=[];assert g.submit(q)==0;assert len(hdrs(stream(g)))>4
   cases.append(f'{bpp}bpp state cache: an identical packet fetches the primitive set-up and vertices only; a changed state, vx3dn_forget and ACCEL_D3D_STATE_CACHE 0 send it whole')
+  # .868 (SPD868; hard-coded .870): the state copy after a miss skips the ranges the compare found equal; over a sequence of misses in
+  # different ranges and hits: every repeat a hit (the primitive set-up and vertices only), every change a miss that sends the state, the
+  # skip used (the streams were the same on and off in .868-.869, checked there before the switch was dropped)
+  g=FetchGPU(bpp)
+  q=bytearray(packet(bpp));struct.pack_into('<I',q,4*21,8);q2=bytearray(q);struct.pack_into('<I',q2,4*13,1);q3=bytearray(packet(bpp));struct.pack_into('<I',q3,3976,1)
+  prev=None
+  for pk in (packet(bpp),bytes(q),bytes(q),bytes(q2),bytes(q2),bytes(q),packet(bpp),bytes(q3),packet(bpp),bytes(q3),bytes(q3),packet(bpp)):
+   g.port_trace=[];assert g.submit(pk)==0;h=len(hdrs(stream(g)))
+   assert (h==3) if pk==prev else (h>4),(h,pk==prev);prev=pk
+  n=[g.word(g.addr('vx3dn_spd868_n')+4*i) for i in range(2)];assert n[0]>=4 and n[1]>0,n
+  cases.append(f'{bpp}bpp .868 SPD868 (hard-coded .870): the state copy skips the ranges found equal; repeats hit, changes send the state')
   g=FetchGPU(bpp);g.u.mem_write(g.addr('vx3dn_fetch'),pack([0]));assert g.submit(packet(bpp))==0
   assert g.port_trace==g0.port_trace
   cases.append(f'{bpp}bpp ACCEL_D3D_FETCH 0 sends the register path\'s writes')
@@ -325,18 +341,16 @@ def fetch_checks():
   assert h[0]==0x00040000 and len(h)==5 and d[0][1][1]==0x20000000 and d[2][1][1]==0x20386300,(h,d[:3])
   g.port_trace=[];assert g.submit(full_packet(bpp,[(1,4)]))==0;d=stream(g);assert d[0][1][1]==0x2300CE02,d[0] # still a strip: no 04/20
   cs=[g.word(g.addr('vx3dn_cache_stat')+4*i) for i in range(4)];assert cs[0]==2,cs
-  g=FetchGPU(bpp);g.u.mem_write(g.addr('vx3dn_strip_hw'),pack([0]));g.port_trace=[];assert g.submit(full_packet(bpp,[(1,6)]))==0;d=stream(g)
-  ws=[x for t,b in d for x in b];assert 0x20386300 not in ws and [ws[i+1] for i in range(len(ws)-1) if ws[i]==0x2300CE02]==[0x2400000C],ws
-  st=[g.word(g.addr('vx3dn_strip_stat')+4*i) for i in range(3)];assert st==[1,6,0],st
+  # .849 (19a): ACCEL_D3D_STRIP_HW's software expansion deleted (strips always by the engine)
   for bad,n in (([(0,3),(1,6)],12),([(1,2),(0,6)],8),([(0,4),(1,5)],9),([(2,6),(0,3)],9),([(0,3)]*65,195)):
    g=NativeGPU(bpp);assert g.submit(full_packet(bpp,bad,n))==1 and not g.port_trace,bad
-  q=full_packet(bpp,[(0,3),(1,6)]);struct.pack_into('<I',q,6580,1);g=NativeGPU(bpp);assert g.submit(q)==1 and not g.port_trace
+  q=full_packet(bpp,[(0,3),(1,6)]);struct.pack_into('<I',q,6836,1);g=NativeGPU(bpp);assert g.submit(q)==1 and not g.port_trace
   cases.append(f'{bpp}bpp strips: 04/20 386300 for a strip burst and 0 for a list after one, also across fetched packets with the state kept; the fetched runs as the register path\'s; ACCEL_D3D_STRIP_HW 0 sends the triangles; bad runs refused before MMIO')
   # v10.481: ext.dither bit 1, XP's flat triangles (T48): the burst's mode word 04/23 = 9E02 (bit 0 still the dither); other values refused
   for dv,mw in ((2,0x23009E02),(3,0x23009E02),(1,0x2300CE02)):
-   q=full_packet(bpp,[(0,6)]);struct.pack_into('<I',q,6584,dv);g=NativeGPU(bpp);assert g.submit(q)==0;w=allw(g)
+   q=full_packet(bpp,[(0,6)]);struct.pack_into('<I',q,6840,dv);g=NativeGPU(bpp);assert g.submit(q)==0;w=allw(g)
    assert mw in w and (0x2300CE02 in w)==(mw==0x2300CE02),(dv,[hex(x) for x in w if x>>24==0x23])
-  q=full_packet(bpp,[(0,6)]);struct.pack_into('<I',q,6584,4);g=NativeGPU(bpp);assert g.submit(q)==1 and not g.port_trace
+  q=full_packet(bpp,[(0,6)]);struct.pack_into('<I',q,6840,4);g=NativeGPU(bpp);assert g.submit(q)==1 and not g.port_trace
   cases.append(f'{bpp}bpp v10.481: a packet\'s ext.dither bit 1 draws its triangles with XP\'s flat mode word 9E02; dither 4 refused')
  return cases
 
@@ -445,6 +459,11 @@ def batch_checks():
   g=FetchGPU(bpp);g.seq[0x1a]=8;g.seq[0x1e]=1;assert call(g,[one]*3)==(0,3);d=stream(g,starts(g)[0]);h=[b[0] for t,b in d]
   full=[b[0] for t,b in single[:-1]];assert h==full+[0x00040000,0x00000000]*2+[0x00300000],h
   cases.append(f'{bpp}bpp batch with the state cache: the packets after the first of the same state are their vertices only')
+  # .852 (40a, 40b: QLOOP and SAMEPASS hard-coded): four packets of one state in one batch: the same-state answer passed through, the
+  # packets after the first their vertices only, as the compare gave
+  g=FetchGPU(bpp);g.seq[0x1a]=8;g.seq[0x1e]=1;assert call(g,[one]*4)==(0,4);d=stream(g,starts(g)[0]);h=[b[0] for t,b in d]
+  assert h==full+[0x00040000,0x00000000]*3+[0x00300000],h
+  cases.append(f'{bpp}bpp .852 (SAMEPASS and .848\'s quick loops hard-coded): four packets of one state, the three after the first their vertices only')
   # a full group is started and the next one built: 32 packets of 96 vertices
   big=off(full_packet(bpp,[(0,96)]))
   g=FetchGPU(bpp);g.seq[0x1a]=8;g.seq[0x1e]=1;g.u.mem_write(g.addr('vx3dn_state_cache'),pack([0]))
@@ -511,8 +530,9 @@ def batch_checks():
   for stuck in (False,True):
    g=FetchGPU(bpp);g.seq[0x1a]=8;g.seq[0x1e]=1;assert call(g,[one])==(0,1);g.busy=True;g.stuck=stuck
    g.u.mem_write(g.addr('vx2d_fill_min'),pack([100000]));q=g.request(1,flags=16);g.u.mem_write(ARENA+0x1000,pack(q))
-   r=g.call('VX2D_submit',(ARENA+0x1000,),False);assert r==(3 if stuck else 0),(stuck,r);assert rec(g)==([0,1] if stuck else [1,0]),rec(g)
-  cases.append(f'{bpp}bpp a declined DirectDraw request whose retire loses the device answers LOST (a working reset: SKIP, the CPU finishes it)')
+   r=g.call('VX2D_submit',(ARENA+0x1000,),False);assert r==0,(stuck,r);assert rec(g)==([0,1] if stuck else [1,0]),rec(g)
+   if stuck:assert g.word(g.addr('vx3dn_gave_up'))==1 and g.call('VX3DN_busy')==0
+  cases.append(f'{bpp}bpp a declined DirectDraw request whose retire meets a hang answers SKIP, the CPU finishes it (.831: a reset that fails is a give-up, lifted later; before, LOST until a restart)')
   # v10.285 (review): the status query (VX2D_access 3, GetBltStatus) answers BUSY while a draw runs, without waiting or resetting
   g=FetchGPU(bpp);g.seq[0x1a]=8;g.seq[0x1e]=1;assert call(g,[one])==(0,1);g.busy=True;reads=[0]
   from unicorn import UC_HOOK_MEM_READ
@@ -639,6 +659,7 @@ class SlowXR(XRGPU):
    if self.after is not None and t-self.t_hold>=self.after:
     for a,b in self.held:XRGPU.fetch_2d(self,a,b)
     self.held=None;self.mark()
+    if getattr(self,'drawing',False):self.busy=False # .831: the units done with the fence
    elif self.moving:self.u.mem_write(MM+0x43C,pack([(self.word(MM+0x43C)+16)&0xFFFFFFFF]))
   return t
  def hold(self,a,b):
@@ -654,19 +675,29 @@ def xr_progress_checks():
   g=SlowXR(32);g.seq[0x1a]=8;g.seq[0x1e]=1;g.u.mem_write(g.addr('vx3dn_state_cache'),pack([0]));g.u.mem_write(g.addr('vx3dn_ringprog'),pack([prog]))
   for k in range(2):assert g.submit(pk)==0
   g.fetch_2d=g.hold;g.moving=moving;g.after=after
+  if getattr(run,'drawing',False):g.drawing=True;g.busy=True # .831: the units busy (400h 1FF7) while the fetcher stands still
   assert g.submit(pk)==0;g.call('VX3DN_busy')
+  run.ext=[g.word(g.addr('vx3dn_busy_ext')+4*i) for i in range(3)]
   rs=[g.word(g.addr('vx3dn_rf_stat')+4*i) for i in range(4)];rp=[g.word(g.addr('vx3dn_rp_stat')+4*i) for i in range(2)]
   run.hist=[g.word(g.addr('vx3dn_rp_hist')+4*i) for i in range(6)]
   return rs[2],rp,g.word(g.addr('vx3dn_rhang_ok'))
- h,rp,ok=run(1,True,250);assert h==0 and ok==0 and rp[0]==1 and 250<=rp[1]<400,(h,rp,ok)
+ h,rp,ok=run(1,True,250);assert h==0 and ok==0 and rp[0]==1 and 240<=rp[1]<400,(h,rp,ok) # .900L (S238): the wait's clock the time word, read once per 16 polls here: within a few ms of the model's 250
  assert run.hist[4]==1 and sum(run.hist[5:])==0,run.hist # v10.467: the wait counted as 101-500 ms
  cases.append(f'v10.465 RINGPROG: a fetcher still moving is waited for past 100 ms ({rp[1]} ms), no hang, the wait counted')
  h,rp,ok=run(1,False,250);assert h==1 and ok==1 and rp[0]==0 and 100<=rp[1]<200,(h,rp,ok)
  cases.append(f'v10.465 RINGPROG: a fetcher that does not move is a hang after {rp[1]} ms, as before')
  h,rp,ok=run(0,True,250);assert h==1 and ok==1 and 100<=rp[1]<120,(h,rp,ok)
  cases.append('v10.465 RINGPROG 0: the wait gives up at 100 ms (the old rule) though the fetcher moves')
- h,rp,ok=run(1,True,None);assert h==1 and ok==1 and 2000<=rp[1]<2200,(h,rp,ok)
- cases.append('v10.465 RINGPROG: a fetcher that moves but never finishes is a hang after 2 s')
+ h,rp,ok=run(1,True,None);assert h==1 and ok==1 and 4000<=rp[1]<4200,(h,rp,ok) # .831: VX3DN_BUSY_MS
+ cases.append('v10.465 RINGPROG: a fetcher that moves but never finishes is a hang after 4 s (.831: was 2 s)')
+ # .831 (board, N19MON on .830: 300 full-screen layers in one group, the fetcher still, the units drawing, a "hang" at 400-600 ms
+ # whose fence then came by itself): the drawing units' busy bits count as progress up to VX3DN_BUSY_MS
+ run.drawing=True
+ h,rp,ok=run(1,False,600);assert h==0 and ok==0 and 590<=rp[1]<800 and run.ext[0]>=1,(h,rp,ok,run.ext) # .900L (S238): as above
+ cases.append(f'.831: a fetcher standing still while the units draw is waited for ({rp[1]} ms), no hang, the wait counted')
+ h,rp,ok=run(1,False,None);assert h==1 and ok==1 and 4000<=rp[1]<4200,(h,rp,ok)
+ cases.append('.831: units busy for good (a real hang) are a hang after 4 s')
+ run.drawing=False
  # v10.466 ACCEL_D3D_RINGCAP: the first packet of a group in XP's ring writes no command-regulator block to 43C/440 directly (in the words)
  def first(cap):
   g=XRGPU(32);g.seq[0x1a]=8;g.seq[0x1e]=1;g.u.mem_write(g.addr('vx3dn_ringcap'),pack([cap]));g.port_trace=[]
@@ -774,7 +805,7 @@ def dp2_packets():
  sys.path.insert(0,str(ROOT/'tests'));import test_core as T
  class X(T.Contract):
   def runTest(self):pass
- t=X();t.setUp();T.U.in_dll(T.lib,'vx_d3d_feat').value=T.ALLF;rnd=R.Random(412);out={}
+ t=X();t.setUp();rnd=R.Random(412);out={}
  for name,n,bl,h in (('tx96',96,0,7),('txb96',96,1,7),('tx30',30,0,7),('tx48',48,1,5)):
   t._stages([(h,4,2,0,2,2,0,0)],spec=1);t.context.state.rs[27]=bl;t.context.state.rs[19]=5;t.context.state.rs[20]=6
   vb=b''.join(struct.pack('<4fII2f',rnd.uniform(1,60),rnd.uniform(1,60),.5,1.,0xA0C08040+k,0xFF204060+k,rnd.random(),rnd.random()) for k in range(n))
@@ -833,9 +864,8 @@ def frontz_checks():
   fz=bytearray(full_packet(bpp,[(0,3)]));struct.pack_into('<I',fz,20,0x100000);fc=bytearray(fz);struct.pack_into('<I',fz,92,0)
   g.u.mem_write(BATCH,bytes(fc));assert g.call('VX3DN_submit_batch',(BATCH,1,ARENA+0xc800))==0 and n()==1 # colour: waits (no count)
   g.u.mem_write(BATCH,bytes(fz)*2+bytes(fc));assert g.call('VX3DN_submit_batch',(BATCH,3,ARENA+0xc800))==0 and n()>=3;c=n() # (without the fetcher each packet is checked again in its single submit)
-  g.u.mem_write(g.addr('vx3dn_frontz'),pack([0]));assert g.submit(z)==0 and n()==c
-  g.u.mem_write(g.addr('vx_flip_old_front'),pack([0xFFFFFFFF]));g.u.mem_write(g.addr('vx3dn_frontz'),pack([1]));assert g.submit(z)==0 and n()==c
-  cases.append(f'{bpp}bpp ACCEL_D3D_FRONTZ: a draw writing no colour on the old front goes without the wait (single and batched); a colour draw and FRONTZ 0 wait')
+  g.u.mem_write(g.addr('vx_flip_old_front'),pack([0xFFFFFFFF]));assert g.submit(z)==0 and n()==c
+  cases.append(f'{bpp}bpp ACCEL_D3D_FRONTZ (always on, .883): a draw writing no colour on the old front goes without the wait (single and batched); a colour draw waits')
  return cases
 def ringflip_checks():
  """v10.417: ACCEL_FLIP_RING: a flip with XP's ring running goes into the ring as XP's (s3ginv 0xB6B50): 2D 6C = 1, then the command
@@ -878,44 +908,44 @@ def ringflip_checks():
   c=g.word(g.addr('vx_flip_ring_stat')+4);r=ctl(g,R);assert r[0]==OK and not g.crt.get(0x32,0)&1 and g.crt_start()==0 and g.word(g.addr('vx_flip_ring_stat')+4)==c+1
   cases.append(f'{bpp}bpp ACCEL_FLIP_RING: a draw on the old front after a ring flip goes without a wait; reset clears CR32 bit 0 and shows the desktop')
   r=ctl(g,F,0x100004);assert r[0]==OK and g.crt_start()==0x100004>>1 and not g.crt.get(0x32,0)&1,'an address not 8-aligned: a CPU flip'
-  ctl(g,R);g.u.mem_write(g.addr('vx3dn_flip_ring'),pack([0]));r=ctl(g,F,0x100000);assert r[0]==OK and g.crt_start()==0x100000>>1 and not g.crt.get(0x32,0)&1 and fr(0)==4 # .532: two more ring flips above
-  cases.append(f'{bpp}bpp ACCEL_FLIP_RING 0 and an unaligned address: CPU flips, CR32 bit 0 clear')
-  # .555 (ACCEL_FLIP_TEAR 0 since .696): a NOVSYNC flip (flags bit 3) is the one-frame flip: into the ring when it runs, the old front kept as after any ring flip
-  ctl(g,R);g.u.mem_write(g.addr('vx3dn_flip_ring'),pack([1]));g.u.mem_write(g.addr('vx_flip_tear'),pack([0]));assert g.submit(pk)==0;f0=fr(0);c0=g.crt_start();n0=len(g.got);r=ctl(g,F,0x100000,8)
+  cases.append(f'{bpp}bpp an unaligned address: a CPU flip, CR32 bit 0 clear (ACCEL_FLIP_RING always on, .883)')
+  # .555 (with IGA2 mirroring; .850: the tear switch gone): a NOVSYNC flip (flags bit 3) is the one-frame flip: into the ring when it runs, the old front kept as after any ring flip
+  ctl(g,R);g.iga2(1);assert g.submit(pk)==0;f0=fr(0);c0=g.crt_start();n0=len(g.got);r=ctl(g,F,0x100000,8)
   assert r[0]==OK and fr(0)==f0+1 and g.crt_start()==c0 and g.crt.get(0x32,0)&1,(r[:5],fr(0),f0,[fr(k) for k in range(8)])
-  w=g.got[n0:];i=w.index(0xFE000000);assert w[i:i+16]==FLIP and g.word(g.addr('vx_flip_old_front'))==c0<<1,[hex(x) for x in w[i:i+16]]
+  w=g.got[n0:];i=w.index(0xFE000000);assert w[i:i+15]==FLIP[:15] and g.word(g.addr('vx_flip_old_front'))==c0<<1,[hex(x) for x in w[i:i+16]] # .850: with IGA2 mirroring (how the one-frame flip is reached now) IGA2's start follows the block
+  g.iga2(0)
   cases.append(f'{bpp}bpp .555: a NOVSYNC flip goes into the ring as the one-frame flip (the old front guarded), not to the CRTC at once')
   # .696: ACCEL_FLIP_TEAR (default 1): a NOVSYNC flip is taken from the next scan line (CR32 bit 0, real-time flipping). In the ring: the
   # swap words without the 6C = 1 wait (the engine does not idle to the blank). By the CPU: the address at once, CR32 bit 0 set, nothing
   # pending (the old front free); the next vsync CPU flip clears CR32 bit 0 first. 0 = the .555 one-frame flip (checked just above).
-  g.u.mem_write(g.addr('vx_flip_tear'),pack([1]))
+  g.iga2(0) # .850: the tear flip (IGA1 alone)
   ctl(g,6,0);assert g.submit(q)==0;f0=fr(0);c0=g.crt_start();n0=len(g.got);t0=g.word(g.addr('vx3dn_fr_tear'));r=ctl(g,F,0x200000,8)
   w=g.got[n0:];i=w.index(0x00110000)-2
   assert r[0]==OK and fr(0)==f0+1 and g.crt_start()==c0 and g.crt.get(0x32,0)&1 and g.word(g.addr('vx3dn_fr_tear'))==t0+1,(r[:5],fr(0),f0)
   assert w[i:i+8]==FLIP[8:12]+[0x10200000]+FLIP[13:] and 0x6C not in w[max(0,i-8):i],[hex(x) for x in w[max(0,i-8):i+8]]
   cases.append(f'{bpp}bpp .696: a NOVSYNC ring flip leaves the 6C blank wait out (the swap from the next scan line, CR32 bit 0)')
-  ctl(g,6,0);ctl(g,R);g.u.mem_write(g.addr('vx3dn_flip_ring'),pack([0]));cs=g.word(g.addr('vx_flip_tear_stat')+4)
+  ctl(g,6,0);ctl(g,R);g.call('VX3DN_ring_stop',());cs=g.word(g.addr('vx_flip_tear_stat')+4) # (.883: the ring stopped, not the switch: a CPU flip)
   r=ctl(g,F,0x100000,8);assert r[0]==OK and g.crt_start()==0x100000>>1 and g.crt.get(0x32,0)&1 and g.word(g.addr('vx_flip_old_front'))==0xFFFFFFFF and g.word(g.addr('vx_flip_tear_stat')+4)==cs+1,(r[:5],hex(g.crt.get(0x32,0)))
   r=ctl(g,F,0x200000);assert r[0]==OK and g.crt_start()==0x200000>>1 and not g.crt.get(0x32,0)&1,'a vsync CPU flip after a tear flip: CR32 bit 0 cleared (by the frame again)'
   cases.append(f'{bpp}bpp .696: a NOVSYNC CPU flip writes the address at once with CR32 bit 0 set and nothing pending; the next vsync flip clears the bit')
-  ctl(g,R);g.u.mem_write(g.addr('vx3dn_flip_ring'),pack([1]));assert g.submit(pk)==0;r=ctl(g,F,0x100000);assert r[0]==OK and g.crt.get(0x32,0)&1 # the state the next check starts from
+  ctl(g,R);assert g.submit(pk)==0;r=ctl(g,F,0x100000);assert r[0]==OK and g.crt.get(0x32,0)&1 # the state the next check starts from
   # .686 (second opinion on T684): a ring flip to the address already shown is queued but not marked pending by the display layer; a CPU
   # flip or reset (ring_off) cleared CR32 bit 0 under it. Now ring_off asks the ring whether its last flip ran.
   ctl(g,6,0);f0=fr(0);r=ctl(g,F,0x100000);assert r[0]==OK and fr(0)==f0+1 and g.word(g.addr('vx_flip_ring_pend'))==0,(r[:5],fr(0),f0)
   g.u.mem_write(g.addr('fr_seq'),pack([(g.word(g.addr('fx_seq'))+0x100)&0xFFFF]));g.call('VX3DN_ring_stop',())
   assert g.word(g.addr('vx3dn_fr_pend'))==1;r=ctl(g,R);assert r[0]==OK and g.word(g.addr('vx3dn_fr_pend'))==0 and not g.crt.get(0x32,0)&1,'ring_off: the same-address flip asked for'
   cases.append(f'{bpp}bpp .686: a ring flip to the shown address is accounted for before CR32 bit 0 is cleared')
-  ctl(g,R);g.u.mem_write(g.addr('vx3dn_flip_ring'),pack([1]))
+  ctl(g,R)
   # .575 (peer review of .572, finding 10): the status query (VX2D_access 3: GetBltStatus, GetFlipStatus) with nothing in flight and no blit pending
   # keeps the 3D state cache (it started it over: the next draw sent all its state again); a CPU access (0) starts it over as before
   g=RecGPU(bpp);g.seq[0x1a]=8;g.seq[0x1e]=1;assert ctl(g,Q)[0]==OK
   assert g.submit(pk)==0 and g.call('VX3DN_busy',())==0
   gen=lambda:g.word(g.addr('vx3dn_state_gen'));nb=lambda:getattr(g,'busy3d_calls',0);g0=gen();b0=nb();r3=g.call('VX2D_access',(3,));g1=gen();b1=nb();r0=g.call('VX2D_access',(0,))
-  assert r3==1 and r0==1 and g1==g0 and b1==b0 and gen()>g1 and nb()==b1+1,(r3,r0,g0,g1,gen(),b0,b1,nb()) # (VX3D_busy is the harness's: its calls counted)
-  cases.append(f'{bpp}bpp .575: a status query keeps the 3D state cache; a CPU access starts it over')
+  assert r3==1 and r0==1 and g1==g0 and b1==b0 and gen()==g1 and nb()==b1,(r3,r0,g0,g1,gen(),b0,b1,nb()) # (VX3D_busy is the harness's: its calls counted)
+  cases.append(f'{bpp}bpp .575 / .856: a status query keeps the 3D state cache; a CPU access keeps it too (LOCKFAST 48a, hard-coded .858)')
   g=RecGPU(bpp);g.seq[0x1a]=8;g.seq[0x1e]=1;assert ctl(g,Q)[0]==OK
   assert g.submit(pk)==0
-  g.u.mem_write(g.addr('vx3dn_recover'),pack([0]));g.gone=True
+  g.gone=True
   c0=g.crt_start();r=ctl(g,F,0x100000,2<<24)
   assert g.call('VX2D_is_lost')==1,'the deferred retirement must discover the lost device'
   assert r[0]==4 and g.crt_start()==c0,(r[:5],hex(g.crt_start()),hex(c0))
@@ -952,8 +982,7 @@ def ringclear_checks():
   assert w[i+1]==13 and blk[0x14]==0x100000>>3 and blk[0x0C]==((48-1)<<16)|(64-1) and blk[0x58]==c and blk[0x00]==0xF0002001 and blk[0x04]==(0x300 if bpp==32 else 0x100),{hex(k):hex(v) for k,v in blk.items()}
   cases.append(f'{bpp}bpp ACCEL_3D_RINGCLEAR: a whole-surface clear is the 2D fill in the ring (base, size, colour, F0002001), no retire')
   q=bytearray(cl);struct.pack_into('<4i',q,60,8,8,64,48);assert g.submit(q)==0 and rc(0)==1 and rc(1)==1,'a clear not at 0,0: the usual way'
-  g.u.mem_write(g.addr('vx3dn_ringclear'),pack([0]));assert g.submit(pk)==0 and g.submit(cl)==0 and rc(0)==1
-  cases.append(f'{bpp}bpp ACCEL_3D_RINGCLEAR: a clear not at 0,0 and ACCEL_3D_RINGCLEAR 0 go the usual way')
+  cases.append(f'{bpp}bpp ACCEL_3D_RINGCLEAR (always on, .883): a clear not at 0,0 goes the usual way')
  return cases
 def ringblt_checks():
  """v10.453: ACCEL_D3D_RINGBLT: with XP's ring running, a render target's copy into a texture (VX2D_RT) is the 2D screen-to-screen copy
@@ -975,6 +1004,7 @@ def ringblt_checks():
    q=g.request(2,flags=16|256);q[5]=0x180000;q[9]=0x100000;q[13:19]=[0,0,0,0,64,48]
    for n,v in kw.items():q[{'dx':13,'dy':14,'sx':15,'sy':16,'w':17,'h':18,'l':19,'t':20,'r':21,'b':22,'flags':3}[n]]=v
    g.u.mem_write(ARENA+0x1000,pack(q));return g.call('VX2D_submit',(ARENA+0x1000,),False)
+  cp(flags=16) # .875 (R10-74): the ring copy only on an engine proved ready: an ordinary copy first (on the board GDI's own copies prove it)
   r0=rt(0);n0=len(g.got)
   assert cp()==1 and rb(0)==1 and rt(0)==r0,(rb(0),rb(1),rt(0),r0)
   w=g.got[n0:];i=w.index(0xFE000000);blk=dict(zip(w[i+4:i+30:2],w[i+5:i+30:2]))
@@ -987,12 +1017,10 @@ def ringblt_checks():
   cases.append(f'{bpp}bpp ACCEL_D3D_RINGBLT: a clip rectangle moves the copy (destination and source position, size); a clip outside it copies nothing')
   g.u.mem_write(MM+0x18,pack([0x12345]));assert g.call('VX3DN_busy',())==0 and g.word(MM+0x18)==0x00050007,hex(g.word(MM+0x18))
   cases.append(f'{bpp}bpp v10.453: the ring\'s 2D register put-back includes 18 (the copies\' source position)')
-  assert g.submit(pk)==0;g.u.mem_write(g.addr('vx3dn_ringblt'),pack([0]));r0=rt(0)
-  assert cp()==1 and rb(0)==2 and rb(1)==1 and rb(2)==1,(rb(0),rb(1),rb(2),rt(0),r0)
-  cases.append(f'{bpp}bpp ACCEL_D3D_RINGBLT 0: the copy by the 2D engine as before, after its wait for the 3D work (counted)')
+  # .849 (24c): ACCEL_D3D_RINGBLT's off path deleted
   # v10.479 (review): ACCEL_2D 0 stops the ring copies too (a 2D engine copy, in the ring or not): declined, the HAL copies on the CPU
-  g.u.mem_write(g.addr('vx3dn_ringblt'),pack([1]));assert g.submit(pk)==0;g.u.mem_write(g.addr('vx2d_enable'),pack([0]))
-  r=cp();assert r!=1 and rb(0)==2 and rb(1)==1 and rb(3)==1,(r,rb(0),rb(1),rb(3))
+  assert g.submit(pk)==0;g.u.mem_write(g.addr('vx2d_enable'),pack([0]))
+  r=cp();assert r!=1 and rb(0)==2 and rb(1)==0 and rb(3)==1,(r,rb(0),rb(1),rb(3)) # .849 (24c): the off run (that counted one not taken) deleted; with ACCEL_2D 0 the ring copy is not tried
   g.u.mem_write(g.addr('vx2d_enable'),pack([1]))
   cases.append(f'{bpp}bpp v10.479: ACCEL_2D 0: a render target\'s copy into a texture is not put in the ring either (declined; the HAL copies it)')
  return cases
@@ -1021,7 +1049,7 @@ def gap_checks():
 def checks():
  cases=[]
  g=NativeGPU();g.call('VX3DN_info',(ARENA+0xc000,))
- i=bytes(g.u.mem_read(ARENA+0xc000,64));assert u32(i,0)==64 and u32(i,8)==1 and u32(i,12)==1
+ i=bytes(g.u.mem_read(ARENA+0xc000,68));assert u32(i,0)==68 and u32(i,8)==1 and u32(i,12)==1 and u32(i,64)==0 # .872: the speed word 0 (SPD870, SPD871 hard-coded; SPD872 is the VxD's alone); .870 (R9-21): the speed word; .871: bit 1 SPD870, bit 2 SPD871 (SPD869 hard-coded)
  cases.append('linked VxD query reports mapped aperture, ready display and mode generation')
  assert g.submit(packet())==0 and g.port_trace
  assert all(a in (0x43c,0x440) for a,v in g.port_trace)
@@ -1032,7 +1060,8 @@ def checks():
  assert g.submit(packet())==0 and g.seq[0x1a]==0 and g.seq[0x1e]==0
  cases.append('successful native completion restores temporary MMIO and clock-enable bits')
  # .740 (AD): a give-up owned by a handle is lifted at the next readiness question once that handle has closed, not before, not by another
- g=NativeGPU();g.call('VX_hdev_set',(0x1234,));g.call('VX3DN_test_giveup');g.call('VX_hdev_clear'); # E776 (VXD-7): the request's handle by thread
+ g=NativeGPU();assert g.submit(packet())==0 # .820 (B2): the registers mapped first (a lift never runs the engine reset with them unmapped)
+ hf=g.call('VX_hdev_set',(0x1234,));g.call('VX3DN_test_giveup');g.call('VX_hdev_clear',(hf,)); # .869: the entry set returned # E776 (VXD-7): the request's handle by thread
  g.call('VX3DN_info',(ARENA+0xc000,))
  assert g.word(ARENA+0xc000+8)==0 and g.word(g.addr('vx3dn_gave_up'))==1,'given up'
  g.call('VX3DN_owner_close',(0x9999,));g.call('VX3DN_info',(ARENA+0xc000,))
@@ -1043,6 +1072,30 @@ def checks():
  g.port_trace.clear() if hasattr(g.port_trace,'clear') else None
  assert g.submit(packet())==0,'3D draws again after the lift'
  cases.append('.740 AD: a 3D give-up is given back (engine reset, idle) once its owner handle has closed; another handle closing leaves it off')
+ # .831B (GIVEUP_GUARD_831B): strikes within 30 s of the owner's last lift; benched at the second (its own draws refused, the give-up lifted
+ # for everyone after 2 s); the bench ends at its close; a strike count goes back to 0 after 30 s; the backstop past 4 give-ups in 60 s
+ g=NativeGPU();assert g.submit(packet())==0
+ def gu(h):hf=g.call('VX_hdev_set',(h,));g.call('VX3DN_test_giveup');g.call('VX_hdev_clear',(hf,))
+ def q(h):hf=g.call('VX_hdev_set',(h,));g.call('VX3DN_info',(ARENA+0xc000,));g.call('VX_hdev_clear',(hf,));return g.word(g.addr('vx3dn_gave_up'))
+ def sub(h):hf=g.call('VX_hdev_set',(h,));r=g.submit(packet());g.call('VX_hdev_clear',(hf,));return r
+ gu(0x4321);assert q(0x4321)==1,'given up';g.t+=2500;assert q(0x4321)==0,'lifted after 2 s'
+ assert g.word(g.addr('vx3dn_giveup_guard'))==0 and sub(0x4321)==0,'.832: the first give-up is strike 1, not a bench'
+ gu(0x4321);g.t+=2500;assert q(0x5555)==0,'the others lifted after 2 s'
+ assert g.word(g.addr('vx3dn_giveup_guard'))==1,'.832: benched at the second hang'
+ assert sub(0x4321)==4,'the benched program\'s draws refused';assert sub(0x5555)==0,'another program draws'
+ g.call('VX3DN_owner_close',(0x4321,));assert g.word(g.addr('vx3dn_giveup_guard'))==0 and sub(0x4321)==0,'the bench ends at its close'
+ g.t+=61000
+ gu(0x6666);g.t+=2500;q(0x6666);g.t+=31000;gu(0x6666);g.t+=2500;q(0x6666)
+ assert g.word(g.addr('vx3dn_giveup_guard'))==0 and sub(0x6666)==0,'a give-up 31 s after the last lift starts the count again at 1'
+ gu(0x6666);g.t+=2500;q(0x6666);assert g.word(g.addr('vx3dn_giveup_guard'))==1,'and the next quick one benches'
+ g.call('VX3DN_owner_close',(0x6666,))
+ g.t+=61000
+ for k in range(6):
+  h=0x7000+k;gu(h);g.call('VX3DN_owner_close',(h,));t0=g.t;n=0
+  while q(0x9999) and n<200:g.t+=250;n+=1
+  ms=g.t-t0
+  assert (ms<500 if k<4 else (3500<=ms<5000 if k==4 else 7500<=ms<9000)),(k,ms,'the backstop')
+ cases.append('.831B: the give-up guard: the first give-up strike 1, benched at the second (its draws refused, others lift after 2 s), the bench ends at close, the count restarts after 30 s, the backstop doubles the delay past 4 give-ups in 60 s')
  g=NativeGPU();g.call('VX2D_device_lost');g.call('VX3DN_info',(ARENA+0xc000,))
  assert g.word(ARENA+0xc000+8)==0 and g.submit(packet())==4 and not g.port_trace
  cases.append('a preexisting 2D device-loss latch also prevents native 3D submission')
@@ -1052,9 +1105,9 @@ def checks():
  cases.append('linked VxD rejects a misaligned/unowned primary descriptor before MMIO')
  g=NativeGPU();p=packet();struct.pack_into('<I',p,108,4);assert g.submit(p)==1 and not g.port_trace
  cases.append('linked VxD rejects a non-triangle vertex count before MMIO')
- g=NativeGPU();p=packet();assert len(p)==1072;struct.pack_into('<I',p,108,51);assert g.submit(p)==1 and not g.port_trace
+ g=NativeGPU();p=packet()[:1072];struct.pack_into('<I',p,0,1072);p+=bytes(32864-1072);assert g.submit(p)==1 and not g.port_trace
  g=NativeGPU();assert g.submit(full_packet(32,[(0,51)]))==0 and g.port_trace
- cases.append('v10.237: the V1 packet is the historical 1072 bytes with at most 48 vertices; the full packet takes 51')
+ cases.append('.849 (14g): a packet whose cb is the old V1 size (1072) is refused before MMIO; the full packet takes 51')
  g=NativeGPU();p=packet();struct.pack_into('<I',p,112,0x7fc00000);assert g.submit(p)==1 and not g.port_trace
  cases.append('linked VxD rejects NaN screen coordinates before MMIO')
  g=NativeGPU();g.seq[0x3c]=0;assert g.submit(packet())==3 and not g.port_trace and g.seq[0x10]==0xa0
@@ -1076,12 +1129,14 @@ def checks():
  g=NativeGPU();g.busy=True;g.stuck=True;assert g.submit(packet())==4 and not g.port_trace and g.critical==0
  cases.append('bounded native idle timeout returns lost without issuing a primitive when the engine reset does not bring it back')
  # v10.210: a reset that brings the engine back drops the draw (VX3DN_RECOVERED) and leaves 3D, 2D and the display usable
- g=NativeGPU();g.busy=True;assert g.submit(packet())==6 and not g.port_trace and g.critical==0 and g.busy==False
+ # .873 (CRITIQUE_R10_869_U2 R10-24): lost at stage 1 (the idle check, before any word): after the good reset the packet is sent once more
+ g=NativeGPU();g.busy=True;n0=len(g.port_trace);assert g.submit(packet())==0 and g.port_trace and g.critical==0 and g.busy==False,(len(g.port_trace),g.critical,g.busy)
  assert g.call('VX3DN_busy')==0 and not g.word(ARENA+0x800)&0x0010 and g.word(g.addr('vx_native_display_hold'))==0
  assert g.submit(packet())==0
- cases.append('v10.210: a hung engine that the reset brings back keeps the device: the draw is dropped, the next one runs')
- g=NativeGPU();g.u.mem_write(g.addr('vx3dn_recover'),pack([0]));g.busy=True;assert g.submit(packet())==4 and g.call('VX3DN_busy')==1
- cases.append('v10.210: ACCEL_D3D_RECOVER = 0 keeps the fence until reboot')
+ cases.append('v10.210: a hung engine that the reset brings back keeps the device; .873 (R10-24): a draw lost before any word (stage 1) is sent once more after the reset, and the next one runs')
+ # .831: a give-up after a reset that does not bring the engine back is lifted later (VX3DN_busy 0: not a fence until reboot)
+ g=NativeGPU();g.busy=True;g.stuck=True;assert g.submit(packet())==4 and g.call('VX3DN_busy')==0 and g.word(g.addr('vx3dn_gave_up'))==1
+ cases.append('.831: a hang the reset does not clear is a give-up (lifted later), not a device lost until reboot')
  # v10.88: descriptors can use the configured 64 MiB pool. These inspect
  # encoded addresses and bounds only; synthetic MMIO does not rasterize.
  for configured,expected in [(0x1000000,1),(0x4000000,0)]:
@@ -1094,26 +1149,25 @@ def checks():
   else:
    assert (0x440,0x50018000) in g.port_trace and (0x440,0x10030000) in g.port_trace
   cases.append(f'configured {configured//1048576} MiB native pool bounds a 24 MiB target and 48 MiB depth buffer')
- g=NativeGPU();g.u.mem_write(g.hda+52,pack([0x8000000]));g.u.mem_write(g.hda+60,pack([0x8000000]))
- g.u.mem_write(g.addr('vx_status')+44,pack([0x8000000]));g.call('VX3DN_info',(ARENA+0xc000,))
- assert g.word(ARENA+0xc000+16)==0x4000000
- p=packet();struct.pack_into('<I',p,20,0x4000000)
+ g=NativeGPU();g.u.mem_write(g.hda+52,pack([0x40000000]));g.u.mem_write(g.hda+60,pack([0x40000000]))
+ g.u.mem_write(g.addr('vx_status')+44,pack([0x40000000]));g.call('VX3DN_info',(ARENA+0xc000,))
+ assert g.word(ARENA+0xc000+16)==0x20000000
+ p=packet();struct.pack_into('<I',p,20,0x20000000)
  assert g.submit(p)==1 and not g.port_trace
- cases.append('native query and validation enforce the v10.88 64 MiB ceiling even with a larger aperture')
+ cases.append('native query and validation enforce the .817 512 MiB ceiling (v10.88: 64 MiB) even with a larger aperture')
  # Warm up the 2D mapper first: without this, its recovery path cannot run
  # and a test could miss an unintended reset after a native 3D timeout.
  g=NativeGPU();assert GPU.submit(g,g.request())==1
  g.busy=True;g.stuck=True;assert g.submit(packet())==4;g.busy=False;g.stuck=False
  before=(len(g.writes),len(g.port_trace),dict(g.seq),dict(g.crt),list(g.bios_log))
  g.u.mem_write(g.addr('vx_status')+24*4,pack([2]))
- assert g.call('VX2D_access',(0,))==3
+ # .831: a hang the reset does not clear is a give-up, not a lost device: the 2D side goes on (by the CPU: accel off) without a reset or
+ # any engine write, GDI is not fenced, the display is not held, and 3D waits for its lift (gave_up)
+ assert g.call('VX2D_access',(0,))==1
  assert g.call('VX2D_bind',BIND)==1
- assert g.call('VESA_setmode',(800,600,32,0,0))==0
  assert (len(g.writes),len(g.port_trace),dict(g.seq),dict(g.crt),list(g.bios_log))==before
- g.call('VX2D_control',(0xfffffe11,ARENA+0xc000))
- assert g.word(ARENA+0xc000)==0 and g.word(ARENA+0xc000+8)==3 and g.word(ARENA+0xc000+12)==1
- assert g.word(ARENA+0x800)&0x10 and g.word(g.addr('vx_native_display_hold'))==1
- cases.append('v10.88 automatic/forced 2D recovery cannot reset or unfence a lost native 3D owner')
+ assert not g.word(ARENA+0x800)&0x10 and g.word(g.addr('vx_native_display_hold'))==0 and g.word(g.addr('vx3dn_gave_up'))==1 and g.call('VX3DN_busy')==0
+ cases.append('.831: after a 3D hang the reset does not clear, 2D goes on without a reset or an engine write, nothing is fenced, and 3D is given up for a later lift')
  g=NativeGPU();attempts=[]
  g.hook('VX2D_lost',lambda:1)
  g.hook('FBHDA_lock',lambda:attempts.append('lock') or 0)
@@ -1121,6 +1175,10 @@ def checks():
  def mode_attempt():
   attempts.append(tuple(g.arg(i) for i in range(5)));return 0
  g.hook('VESA_setmode_phy',mode_attempt)
+ # .894 (CRITIQUE_R16C_890 R10-363): a size no mode matches is refused before the lock, the ring stop and the cursor hide
+ assert g.call('VESA_setmode',(800,600,32,0,0))==0 and attempts==[]
+ cases.append('.894: a mode no entry of the list matches is refused before anything is stopped or locked (R10-363)')
+ g.u.mem_write(g.addr('vesa_modes_cnt'),pack([1]));g.hook('VESA_modechoice',lambda:0)
  assert g.call('VESA_setmode',(800,600,32,0,0))==0
  assert attempts==['lock',(800,600,32,0,0),'unlock']
  cases.append('ordinary 2D loss does not bypass the original v10.88 mode-set attempt')
@@ -1197,7 +1255,7 @@ def prepack_packets():
  for name,n,two in (('tx96',96,0),('tx30',30,0),('two',66,1)):
   pair=[]
   for on in (0,1):
-   t=X();t.setUp();T.U.in_dll(T.lib,'vx_d3d_feat').value=T.ALLF;rnd=R.Random(441)
+   t=X();t.setUp();rnd=R.Random(441)
    st=[(7,4,2,0,2,2,0,0)]+([(5,4,2,1,2,2,0,1)] if two else []);t._stages(st,spec=1);t.context.state.rs[19]=5;t.context.state.rs[20]=6
    vb=b''.join(struct.pack('<4fII2f',rnd.uniform(1,60),rnd.uniform(1,60),.5,1.,0xA0C08040+k,0xFF204060+k,rnd.random(),rnd.random())+(struct.pack('<2f',rnd.random(),rnd.random()) if two else b'') for k in range(n))
    if two:
@@ -1208,7 +1266,7 @@ def prepack_packets():
    else:cm=t.tri(op=18,n=n//3);fvf,stride=0x1C4,32
    T.U.in_dll(T.lib,'vx_d3d_prepack').value=on;t.calls.clear();rc=t.run_dp2(cm,vb,stride=stride,fvf=fvf);T.U.in_dll(T.lib,'vx_d3d_prepack').value=0
    assert rc==(0,0) and len(t.calls)==1,(name,rc,len(t.calls))
-   b=bytearray(bytes(t.calls[0]));struct.pack_into('<I',b,16,1);struct.pack_into('<I',b,20,0x100000);assert u32(b,10452)==on,(name,on);pair.append(b)
+   b=bytearray(bytes(t.calls[0]));struct.pack_into('<I',b,16,1);struct.pack_into('<I',b,20,0x100000);assert u32(b,10936)==on,(name,on);pair.append(b)
   out[name]=pair
  return out
 
@@ -1220,19 +1278,19 @@ def indexed_packets(n=800,ntri=1340,seed=470): # .559: 800 and 1340 (600 and 100
  sys.path.insert(0,str(ROOT/'tests'));import test_core as T
  class X(T.Contract):
   def runTest(self):pass
- t=X();t.setUp();T.U.in_dll(T.lib,'vx_d3d_feat').value=T.ALLF&~512;rnd=R.Random(seed)
+ t=X();t.setUp();rnd=R.Random(seed)
  t._stages([(7,4,2,0,2,2,0,0)],spec=1);t.context.state.rs[19]=5;t.context.state.rs[20]=6
  vb=b''.join(struct.pack('<4fII2f',rnd.uniform(1,60),rnd.uniform(1,44),.5,1.,0xA0C08040+k,0xFF204060+k,rnd.random(),rnd.random()) for k in range(n))
  cm=t._itl([tuple(rnd.sample(range(n),3)) for _ in range(ntri)])
  T.U.in_dll(T.lib,'vx_d3d_prepack').value=1;T.U.in_dll(T.lib,'vx_d3d_indexed').value=1;t.calls.clear()
  try:rc=t.run_dp2(cm,vb,stride=32,fvf=0x1C4)
- finally:T.U.in_dll(T.lib,'vx_d3d_prepack').value=0;T.U.in_dll(T.lib,'vx_d3d_indexed').value=0;T.U.in_dll(T.lib,'vx_d3d_feat').value=T.ALLF&~128
+ finally:T.U.in_dll(T.lib,'vx_d3d_prepack').value=0;T.U.in_dll(T.lib,'vx_d3d_indexed').value=0;
  assert rc==(0,0)
  out=[]
  for c in t.calls:
-  b=bytearray(bytes(c));struct.pack_into('<I',b,16,1);struct.pack_into('<I',b,20,0x100000);assert u32(b,10452)==2
-  ni=u32(b,10064)&0xFFFF;nv=u32(b,108);vs=8 if u32(b,10064)&0x04000000 else 10 # .523: the 8-word form (one unit: ACCEL_D3D_V8)
-  out.append((b,list(struct.unpack_from('<%dH'%ni,b,112)),list(struct.unpack_from('<%dI'%(nv*vs),b,10456))))
+  b=bytearray(bytes(c));struct.pack_into('<I',b,16,1);struct.pack_into('<I',b,20,0x100000);assert u32(b,10936)==2
+  ni=u32(b,10548)&0xFFFF;nv=u32(b,108);vs=10 # .848: the 8-word form deleted
+  out.append((b,list(struct.unpack_from('<%dH'%ni,b,112)),list(struct.unpack_from('<%dI'%(nv*vs),b,10940))))
  return out
 
 def indexed_checks():
@@ -1241,7 +1299,7 @@ def indexed_checks():
  flight (its fence not come) is not given again: the packet is drawn expanded instead"""
  cases=[];VA=0xA00000;SLOT=7680
  P=indexed_packets()
- assert all(u32(b,10064)&0x04000000 for b,i,w in P),'.523: one unit: every packet in the 8-word form (their words in the slots, 8 a vertex)'
+ assert not any(u32(b,10548)&0x04000000 for b,i,w in P),'.848: no packet marks the deleted 8-word form (10 words a vertex in the slots)'
  class RecGPU(XRGPU):
   def __init__(s,*a,**k):super().__init__(*a,**k);s.got=[]
   def fetch_2d(s,a,b):
@@ -1251,7 +1309,7 @@ def indexed_checks():
     for o,c in s.fences[n:]:s.u.mem_write(FB+o,pack([0]))
    return r
  def run(va,batches,stuck=False,slots=0,chip900=0,fuse=1):
-  g=RecGPU(32);g.seq[0x1a]=8;g.seq[0x1e]=1;g.u.mem_write(g.addr('vx3dn_va_off'),pack([va]));g.nofence=stuck;g.u.mem_write(g.addr('vx3dn_ixfuse'),pack([fuse]))
+  g=RecGPU(32);g.seq[0x1a]=8;g.seq[0x1e]=1;g.u.mem_write(g.addr('vx3dn_va_off'),pack([va]));g.nofence=stuck # .849 (24c): IXFUSE always on (its word deleted)
   if chip900:g.u.mem_write(g.addr('vx3dn_chip900'),pack([1]))
   if slots:g.u.mem_write(g.addr('vx3dn_va_nslots'),pack([slots]))
   for q in batches:
@@ -1260,6 +1318,17 @@ def indexed_checks():
   st=[g.word(g.addr('vx3dn_ix_stat')+4*k) for k in range(6)];va_st=[g.word(g.addr('vx3dn_va_stat')+4*k) for k in range(4)]
   return g,st,va_st
  batches=[P[:3],P[3:]] if len(P)>3 else [P]
+ # .873 (SPD873, S43): the same batches with the direct fill off (pre.w, then va_write) and on (validate_x into the slot): the same engine
+ # words, the same slot contents, every packet filled in validation when on and none when off
+ def run873(on):
+  g=RecGPU(32);g.seq[0x1a]=8;g.seq[0x1e]=1;g.u.mem_write(g.addr('vx3dn_va_off'),pack([VA]));(None if on else g.u.mem_write(g.addr('vx3dn_vptr'),pack([0])))
+  for q in batches:
+   g.u.mem_write(BATCH,b''.join(bytes(x[0]) for x in q));g.u.mem_write(ARENA+0xc800,pack([0xEEEE]))
+   r=g.call('VX3DN_submit_batch',(BATCH,len(q),ARENA+0xc800));assert (r,g.word(ARENA+0xc800))==(0,len(q)),(r,g.word(ARENA+0xc800))
+  return g,[g.word(g.addr('vx3dn_vptr'))],[g.word(FB+VA+4*j) for j in range(4*7680//4)]
+ g1,n1,s1=run873(1);g0,n0,s0=run873(0)
+ assert n1[0]!=0 and g1.got==g0.got and s1==s0,(n1,n0,len(g1.got),len(g0.got),s1==s0) # .875 hard-coded: both runs take the direct fill (the VxD sets its slot pointer itself)
+ cases.append(f'.873 SPD873 (S43): {len(P)} indexed packets checked straight into their slots by validate_x (.875: hard-coded): the engine words ({len(g1.got)}) and the vertex area the same run to run')
  g,st,va=run(VA,batches)
  assert len(P)>=2 and st[0]==len(P) and st[1]==0 and st[2]==sum(u32(b,108) for b,i,w in P) and st[3]==sum(len(i) for b,i,w in P),(len(P),st)
  sl=0;nsl=g.word(g.addr('vx3dn_va_nslots')) # .533: the fixture's packets pass 192 vertices: two slots side by side each (from slot 0 again at the end)
@@ -1268,7 +1337,6 @@ def indexed_checks():
   if sl+need>nsl:sl=0
   assert [g.word(FB+VA+sl*SLOT+4*j) for j in range(len(w))]==w,('slot',k,sl);sl+=need
  assert g.word(g.addr('vx3dn_ixfuse_n'))==len(P),g.word(g.addr('vx3dn_ixfuse_n')) # .732: every packet copied and tested in one pass
- g0,st0,va0=run(VA,batches,fuse=0);assert g0.word(g0.addr('vx3dn_ixfuse_n'))==0 and (st0,va0)==(st,va) and g0.got==g.got,'.732: IXFUSE 0 sends the same words'
  b0=bytearray(bytes(P[0][0]));w0=P[0][2];vo=bytes(b0).find(pack(w0[:10]));assert vo>0,vo # .732: a NaN x in the caller's words is refused (tested on the copy)
  b0[vo:vo+4]=pack([0x7FC00000]);gb=RecGPU(32);gb.seq[0x1a]=8;gb.seq[0x1e]=1;gb.u.mem_write(gb.addr('vx3dn_va_off'),pack([VA]))
  gb.u.mem_write(BATCH,bytes(b0));gb.u.mem_write(ARENA+0xc800,pack([0xEEEE]));r=gb.call('VX3DN_submit_batch',(BATCH,1,ARENA+0xc800))
@@ -1293,7 +1361,10 @@ def indexed_checks():
  gen=lambda:g.word(g.addr('vx3dn_state_gen'))
  for code,sub in ((0xBC,0xC6),(0xBA,0),(0x6E,0),(0xBC,0xCC),(0x76,0),(0xB8,0),(0xA8,0),(0xBE,0),(0x64,0),(0xA3,0),(0x34,0),(0x74,0),(0x7C,0),(0xA5,0),(0xB7,0),(0xCE,0),(0xE0,0)): # v10.477: the A/B's 76 and B8 too; v10.479: the last reads (64 latencies, A3 fetch ...)
   g0=gen();assert texdbg(code,sub)==0 and gen()==g0,(hex(code),hex(sub),g0,gen())
- g0=gen();assert texdbg(0x50)==0 and gen()==g0+1,(g0,gen())
+ g0=gen();assert texdbg(0x50)==0 and gen()==g0,(g0,gen()) # .849 (16g): 50 is a read (the set-up words); only C7 (the command block probe) starts the state over
+ co=g.word(g.addr('vx3dn_cmd_off'));g.u.mem_write(g.addr('vx3dn_cmd_off'),pack([0])) # the probe itself left out (it returns at once)
+ g0=gen();assert texdbg(0xC7)==0 and gen()==g0,(g0,gen()) # .852 (REVIEW_850C 39m): with no command block the probe writes nothing and nothing is forgotten (the dispatch's second forget deleted; the probe's own runs when it writes)
+ g.u.mem_write(g.addr('vx3dn_cmd_off'),pack([co]))
  cases.append(f'v10.470 INDEXED: {len(P)} indexed packets through XP\'s ring: their vertices written once into slots of the vertex area, their indices fetched after 04/20 = 3 in {nb} bursts; v10.473: their copy-in and validation counted apart, a retire for a CPU access counted under the cause its caller set; v10.476: TEXDBG reads leave the state cache, a switch starts it over')
  # .627: the VX900 by index (board, VX93D INDEX v1.9 on .625): the vertices at the next KB in their slot, the five descriptors with their
  # offsets, five table words (base | 8 words a vertex) under 30030000, 04/20 = 1, no 04/21 or 04/22, the descriptors without offsets after
@@ -1306,11 +1377,11 @@ def indexed_checks():
   if sl+need>nsl:sl=0
   off=(VA+sl*SLOT+1023)&~1023;sl+=need
   assert [g9.word(FB+off+4*j) for j in range(len(w))]==w,('VX900 slot',k,hex(off))
-  e=off|8;j=next((i for i in range(len(got9)-5) if got9[i:i+5]==[e]*5),None);assert j is not None,('table',k,hex(e))
-  D=[0x010000C2,0x020041D1,0x030052D1,0x04006342,0x05006442];W=got9[j-16:j];assert any(W[i:i+5]==D for i in range(len(W)-4)) and W[-4:-1]==[0xFE03043C,5,0x30030000],[hex(x) for x in W]
+  e=off|10;j=next((i for i in range(len(got9)-5) if got9[i:i+5]==[e]*5),None);assert j is not None,('table',k,hex(e))
+  D=[0x010000C2,0x020041D1,0x030052D1,0x04006342,0x05008442];W=got9[j-16:j];assert any(W[i:i+5]==D for i in range(len(W)-4)) and W[-4:-1]==[0xFE03043C,5,0x30030000],[hex(x) for x in W]
  n1=sum(1 for x in got9 if x==0x20000001);assert n1==nb and 0x20000003 not in got9,(n1,nb)
  assert sum(1 for i in range(len(got9)-4) if got9[i:i+5]==[0x010000C2,0x020001D1,0x030002D1,0x04000342,0x05000442])>=len(P)
- assert not any(x==(0x22000000|(32<<8)) or x==(0x21000000|(VA&0xFFFFFF)) for x in got9),'04/21, 04/22 written on the VX900'
+ assert not any(x==(0x22000000|(40<<8)) or x==(0x21000000|(VA&0xFFFFFF)) for x in got9),'04/21, 04/22 written on the VX900'
  cases.append(f'.627 INDEXED on the VX900: {len(P)} packets drawn by index: vertices at a KB boundary in their slots, descriptors with offsets, five table words under 30030000, 04/20 = 1 in {nb} bursts, no 04/21-22, the descriptors without offsets again after')
  # .739: the seam cover (.628-.631, ACCEL_D3D_SEAM) deleted: an opaque depth-writing packet's index bursts are sent once, with no moved copy
  def zed(b): # the fixture's packets with a depth buffer after the target, depth test and write on, no blending
@@ -1362,7 +1433,7 @@ def indexed_checks():
   gt.u.mem_write(ib,pack([0xBC,sub]));gt.u.mem_write(ob,bytes(32));gt.u.mem_write(dp,pack([0,0,0,0x85500022,ib,8,ob,32,cb,0,0,0]))
   assert gt.call('_Device_IO_Control_proc@8',(0,dp),stdcall=True)==0;return [gt.word(ob+4*k) for k in range(8)]
  gt.u.mem_write(gt.addr('vx3dn_ix_wait'),pack([7,2]));gt.u.mem_write(gt.addr('vx3dn_reg_draws'),pack([5]));n0=gt.word(gt.addr('vx3dn_va_nslots'))
- r=tdbg(0xF0);assert r[1]==0xF0 and r[2:6]==[7,2,n0,5],r
+ r=tdbg(0xF0);assert r[1]==0xF0 and r[2:6]==[7,2,n0 if gt.word(gt.addr('vx3dn_va_off')) else 0,5],r # .849 (24e): 0 slots while the area is not reserved
  for sub in (0xF1,0xF2,0xE7):tdbg(sub);assert gt.word(gt.addr('vx3dn_va_nslots'))==n0,hex(sub)
  cases.append(f'.564: with three slots, {len(big)} packets of {len(big[0][1])} indices: each after the first drawn by index after a wait for the work in flight ({w2[0]} waits), none expanded, none through the registers')
  # .559: packets of few triangles for these two (4,000 vertices: 512 are full after some 170 triangles): a packet drawn expanded must fit a
@@ -1385,7 +1456,7 @@ def texrun_checks():
  class X(T.Contract):
   def runTest(self):pass
  def make(on):
-  t=X();t.setUp();T.U.in_dll(T.lib,'vx_d3d_feat').value=T.ALLF&~512;rnd=R.Random(528);got=[]
+  t=X();t.setUp();rnd=R.Random(528);got=[]
   def submit_n(_,p,n,done):
    arr=T.C.cast(p,T.C.POINTER(T.Packet));got.extend(bytes(arr[i]) for i in range(n));done[0]=n;return 0
   fn=T.SUBMITN(submit_n);t.services.submit_n=fn
@@ -1397,7 +1468,7 @@ def texrun_checks():
   try:rc=t.run_dp2(t._itl(A)+tss(5)+t._itl(B)+tss(7)+t._itl(Cc),vb,stride=32,fvf=0x1C4)
   finally:
    for n_ in ('vx_d3d_prepack','vx_d3d_indexed','vx_d3d_texruns'):T.U.in_dll(T.lib,n_).value=0
-   T.U.in_dll(T.lib,'vx_d3d_feat').value=T.ALLF&~128;t.services.submit_n=T.SUBMITN(0)
+   t.services.submit_n=T.SUBMITN(0)
   assert rc==(0,0),rc
   out=[]
   for b in got:q=bytearray(b);struct.pack_into('<I',q,16,1);struct.pack_into('<I',q,20,0x100000);out.append(q)
@@ -1444,7 +1515,7 @@ def texrun_checks():
  # vertex-area slots); .533: against the same grid in two calls of 8 rows (two packets of 153 vertices, one slot each): every index drawn
  # with the same registers and vertex words
  def make_big(split):
-  t=X();t.setUp();T.U.in_dll(T.lib,'vx_d3d_feat').value=T.ALLF&~512;rnd=R.Random(529);got=[]
+  t=X();t.setUp();rnd=R.Random(529);got=[]
   def submit_n(_,p,n,done):
    arr=T.C.cast(p,T.C.POINTER(T.Packet));got.extend(bytes(arr[i]) for i in range(n));done[0]=n;return 0
   fn=T.SUBMITN(submit_n);t.services.submit_n=fn
@@ -1459,7 +1530,7 @@ def texrun_checks():
    else:rc=t.run_dp2(t._itl(tris),vb,stride=32,fvf=0x1C4)
   finally:
    for n_,val in (('vx_d3d_prepack',0),('vx_d3d_indexed',0)):T.U.in_dll(T.lib,n_).value=val
-   T.U.in_dll(T.lib,'vx_d3d_feat').value=T.ALLF&~128;t.services.submit_n=T.SUBMITN(0);t.context.state.rs[22]=3
+   t.services.submit_n=T.SUBMITN(0);t.context.state.rs[22]=3
   assert rc==(0,0),rc
   out=[]
   for b in got:q=bytearray(b);struct.pack_into('<I',q,16,1);struct.pack_into('<I',q,20,0x100000);out.append(q)
@@ -1532,7 +1603,7 @@ def shadow_checks():
  assert texdbg(0x50)==0 # a switch: the engine's state forgotten
  s0=st(g,'vx3dn_sh_stat',2);assert batch(g,[Q[1]])==(0,1);s1=st(g,'vx3dn_sh_stat',2);assert s1[1]==s0[1],(s0,s1) # its first set-up whole
  assert batch(g,[Q[2],Q[3]])==(0,2);s2=st(g,'vx3dn_sh_stat',2);assert s2[1]>s1[1],(s1,s2) # then the shadow again
- bad=bytearray(Q[0]);struct.pack_into('<I',bad,10456+4*3,0) # rhw 0: refused, the engine's state forgotten
+ bad=bytearray(Q[0]);struct.pack_into('<I',bad,10940+4*3,0) # rhw 0: refused, the engine's state forgotten
  assert batch(g,[Q[1],bad])==(1,1);s3=st(g,'vx3dn_sh_stat',2);assert batch(g,[Q[2]])==(0,1);s4=st(g,'vx3dn_sh_stat',2)
  # .527: the VxD's record of the refused packet (TEXDBG BC EC/ED): the batch path, a line of vx_native3d_hw.c that refuses, packet 2 of 2
  rd=lambda sub:(texdbg(0xBC,sub),struct.unpack('<8I',bytes(g.u.mem_read(ob,32))))[1]
@@ -1543,7 +1614,7 @@ def shadow_checks():
  cases.append(f'.525 ACCEL_D3D_SHADOW: {len(Q)} packets of alternating raster state: the type-01 registers the same at every one of the {len(d0)} draws, the same results with {out[0][1]-out[1][1]} fewer words fetched ({out[1][2][1]} type-01 words left out in {out[1][2][0]} set-ups), none with it off; after the state is forgotten the next set-up whole, then the shadow again')
  return cases
 
-DL_R=[(0,108),(3952,3992),(5528,5680),(6448,6680),(8216,8348),(9116,9292),(10320,10452)] # .524: VX3DN_STATE_RANGES
+DL_R=[(0,108),(3952,3992),(5528,5936),(6704,6936),(8472,8724),(9492,9668),(10696,10936)] # .875: the 96 shader words; .524: VX3DN_STATE_RANGES
 
 def delta_mark(pks):
  """.524: the HAL's marks on a batch: each packet after the first carries VX3DN_SAME_TAG | the ranges 1-6 the same as the one before"""
@@ -1582,18 +1653,18 @@ def delta_checks():
   assert g.call('VX3DN_busy',())==0
   return res,g.got,stat(g),g
  for which in (1,0):
-  a=run(0,which=which);b=run(1,which=which);c=run(1,{'vx3dn_delta':0},which=which)
+  a=run(0,which=which);b=run(1,which=which);c=a # .849 (24c): the delta switch deleted
   assert all(r==(0,len(seqs[i%len(seqs)])) for i,r in enumerate(a[0])) and b[0]==a[0]==c[0],(a[0],b[0],c[0])
   assert len(a[1])>5000 and b[1]==a[1] and c[1]==a[1],(which,len(a[1]),len(b[1]),len(c[1]))
   nt=sum(len(seqs[r%len(seqs)])-1 for r in range(9))
-  assert a[2]==[0]*5 and b[2][0]==nt and b[2][1]>=4*nt and b[2][2]>0 and b[2][3]>0 and b[2][4]==0 and c[2][0]==0 and c[2][4]==nt,(which,a[2],b[2],c[2])
+  assert a[2]==[0]*5 and b[2][0]==nt and b[2][1]>=4*nt and b[2][2]>0 and b[2][3]>0 and b[2][4]==0,(which,a[2],b[2]) # .849 (24c): no delta-off run (c is a)
  cases.append(f'.524 ACCEL_D3D_DELTA: batches with the HAL\'s marks: {len(b[1])} words fetched the same as unmarked and with the VxD\'s switch off (prepacked and the six arrays); {b[2][1]} ranges kept, {b[2][3]} packets validated by their geometry alone; off: every marked packet copied whole')
  def batch(g,pks):
   g.u.mem_write(BATCH,b''.join(bytes(x) for x in pks));g.u.mem_write(ARENA+0xc800,pack([0xEEEE]))
   return g.call('VX3DN_submit_batch',(BATCH,len(pks),ARENA+0xc800)),g.word(ARENA+0xc800)
- for oc in (1,0):
-  g=RecGPU(32);g.seq[0x1a]=8;g.seq[0x1e]=1;g.u.mem_write(g.addr('vx3dn_onecopy'),pack([oc]))
-  good=D['tx96'][1];bad=bytearray(good);struct.pack_into('<I',bad,10456+40*5,0x7F800000)
+ for oc in (1,): # .849 (24c): ONECOPY always on
+  g=RecGPU(32);g.seq[0x1a]=8;g.seq[0x1e]=1
+  good=D['tx96'][1];bad=bytearray(good);struct.pack_into('<I',bad,10940+40*5,0x7F800000)
   q=delta_mark([good,bad,good]);assert u32(q[1],104)==0x5D00003F
   s0=stat(g);rc,done=batch(g,q);s1=stat(g)
   assert (rc,done)==(1,1) and s1[3]-s0[3]==1,(oc,rc,done,s0,s1) # the bad one validated by its geometry alone, and refused
@@ -1638,9 +1709,7 @@ def prepack_checks():
  assert all(r==(0,len(seqs[i%len(seqs)])) for i,(r) in enumerate(a[0])) and b[0]==a[0],(a[0],b[0])
  assert len(a[1])>20000 and b[1]==a[1],(len(a[1]),len(b[1]))
  assert a[2][:3]==[0,0,0] and b[2][0]==N and b[2][1]==0 and b[2][2]==N and a[2][3]>0 and b[2][3]<a[2][3],(a[2],b[2]) # v10.449: ACCEL_D3D_ONECOPY (default 1): every block left to the emitter, fewer bytes copied in
- c=run(1,{'vx3dn_onecopy':0});assert c[0]==a[0] and c[1]==a[1] and c[2][2]==0 and c[2][0]==N and c[2][3]>b[2][3],c[2]
- e=run(1,{'vx3dn_fastclock':0});assert e[0]==b[0] and e[1]==b[1],'v10.448: ACCEL_D3D_FASTCLOCK 0 (Get_System_Time at each kick): the same words and results'
- cases.append('v10.448 ACCEL_D3D_FASTCLOCK (default 1): the kick time stamp from the VMM\'s time word; off (Get_System_Time) the same words fetched, the same results')
+ # .849 (24c): ONECOPY and FASTCLOCK always on (their switches deleted)
  cases.append('v10.449 ACCEL_D3D_ONECOPY (default 1): a batch\'s prepacked vertices copied once, from the caller\'s packet into the command block, and checked there: the same words fetched as with it off and as the arrays, every block left to the emitter, fewer bytes copied in')
  cases.append(f'v10.441 prepacked vertices: {len(b[1])} words fetched from XP\'s ring the same as the six arrays give (one unit with specular, two units in strips; batches, wraps)')
  def batch(g,pks):
@@ -1649,17 +1718,17 @@ def prepack_checks():
  for which in (0,1):
   bads=[]
   b1=bytearray(D['tx96'][which])
-  if which:struct.pack_into('<I',b1,10456+40*5,0x7F800000)
+  if which:struct.pack_into('<I',b1,10940+40*5,0x7F800000)
   else:struct.pack_into('<I',b1,112+20*5,0x7F800000)
   bads.append(b1)
   b2=bytearray(D['tx96'][which])
-  if which:struct.pack_into('<I',b2,10456+40*7+24,0x7FC00000)
+  if which:struct.pack_into('<I',b2,10940+40*7+24,0x7FC00000)
   else:struct.pack_into('<I',b2,112+20*192+40+8*7,0x7FC00000)
   bads.append(b2)
-  if which:b3=bytearray(D['two'][1]);struct.pack_into('<I',b3,10456+40*3+32,0x7F800000);bads.append(b3) # two units: u1 v1 checked
-  for oc in (1,0): # v10.449: refused when the emitter checks the copy and when the validation does
+  if which:b3=bytearray(D['two'][1]);struct.pack_into('<I',b3,10940+40*3+32,0x7F800000);bads.append(b3) # two units: u1 v1 checked
+  for oc in (1,): # v10.449: refused when the emitter checks the copy (.849: the switch deleted)
    for bad in bads:
-    g=RecGPU(32);g.seq[0x1a]=8;g.seq[0x1e]=1;g.u.mem_write(g.addr('vx3dn_onecopy'),pack([oc]))
+    g=RecGPU(32);g.seq[0x1a]=8;g.seq[0x1e]=1
     assert g.submit(bad)==1,which # the single submit: the validation
     good=D['tx96'][which];n0=len(g.got)
     rc,done=batch(g,[good,bad,good]);assert (rc,done)==(1,1),(which,oc,rc,done) # the batch: the good one before it drawn, the bad one refused, none after
@@ -1695,18 +1764,19 @@ def texonly_checks():
    else:
     for w in body:st[(h,w>>24)]=w&0xFFFFFF
  def run(on):
-  g=RecGPU(32);g.seq[0x1a]=8;g.seq[0x1e]=1;g.u.mem_write(g.addr('vx3dn_texonly'),pack([on]))
+  g=RecGPU(32);g.seq[0x1a]=8;g.seq[0x1e]=1 # .849 (24c): TEXONLY always on
   st={};snaps=[];nw=[]
   for p in seq:
+   if not on:g.call('vx3dn_forget') # .849 (24c): the reference sends the whole set-up for every packet (the state forgotten), not a switch
    g.got=[];g.u.mem_write(BATCH,p);g.u.mem_write(ARENA+0xc800,pack([0xEEEE]))
    assert (g.call('VX3DN_submit_batch',(BATCH,1,ARENA+0xc800)),g.word(ARENA+0xc800))==(0,1)
    apply(st,g.got);snaps.append(dict(st));nw.append(len(g.got))
   assert g.call('VX3DN_busy',())==0
   return snaps,nw,[g.word(g.addr('vx3dn_texonly_stat')+4*k) for k in range(2)]
  a=run(0);b=run(1)
- for k in range(len(seq)):assert a[0][k]==b[0][k],(k,{x:(a[0][k].get(x),b[0][k].get(x)) for x in set(a[0][k])|set(b[0][k]) if a[0][k].get(x)!=b[0][k].get(x)})
- assert a[2][0]==0 and b[2][0]==4,(a[2],b[2])
- assert [b[1][k]<a[1][k] for k in range(len(seq))]==[False,True,True,True,False,False,True],(a[1],b[1])
+ tagless=lambda sn:[{k:v for k,v in d.items() if k!=(0x10000,0x9B)} for d in sn] # 9B is XP's stage tag (it counts stage changes; the forget starts it over), not state
+ dd=[(i,[(k,x.get(k),y.get(k)) for k in set(x)|set(y) if x.get(k)!=y.get(k)][:4]) for i,(x,y) in enumerate(zip(tagless(a[0]),tagless(b[0]))) if x!=y][:3]
+ assert not dd and sum(b[1])<sum(a[1]) and b[2][0]==4,(b[2],sum(a[1]),sum(b[1]),dd)
  cases.append('v10.450 ACCEL_D3D_TEXONLY (default 1): a packet whose state differs from the last only in its textures (surface, filter, addressing) fetches the strobe and the texture units only: the engine\'s registers and blocks after every packet the same as with the whole set-up; a depth-test change and the first packet send it whole; %d of %d words fetched'%(sum(b[1]),sum(a[1])))
  return cases
 
@@ -1743,7 +1813,7 @@ def tptier_checks():
    else:
     for w in body:st[(h,w>>24)]=w&0xFFFFFF
  def run(lvl):
-  g=RecGPU(32);g.seq[0x1a]=8;g.seq[0x1e]=1;g.u.mem_write(g.addr('vx3dn_setup_lvl'),pack([lvl]))
+  g=RecGPU(32);g.seq[0x1a]=8;g.seq[0x1e]=1;g.u.mem_write(g.addr('vx3dn_setup_lvl'),pack([lvl])) # .875 (S49): the merged classifier (1) against the two (0)
   st={};snaps=[];nw=[]
   for p in seq:
    g.got=[];g.u.mem_write(BATCH,p);g.u.mem_write(ARENA+0xc800,pack([0xEEEE]))
@@ -1751,7 +1821,7 @@ def tptier_checks():
    apply(st,g.got);snaps.append(dict(st));nw.append(len(g.got))
   assert g.call('VX3DN_busy',())==0
   return snaps,nw,[g.word(g.addr('vx3dn_tp_stat')+4*k) for k in range(3)]
- L=(0,1,2,3,9,11);r=[run(l) for l in L]
+ L=(0,1,2,3,9,11);r=[run(l) for l in L] # .877: SPD875V's merged classifier gone
  for l in range(1,len(L)):
   for k in range(len(seq)):assert r[0][0][k]==r[l][0][k],(L[l],k,{x:(r[0][0][k].get(x),r[l][0][k].get(x)) for x in set(r[0][0][k])|set(r[l][0][k]) if r[0][0][k].get(x)!=r[l][0][k].get(x)})
  st=[x[2] for x in r];nw=[sum(x[1]) for x in r]
@@ -1820,7 +1890,7 @@ def smp_checks():
  def ioctl(op,a=0,n=0,out=0x10):g.u.mem_write(inb,pack([op,a,n]));return g.call('VX_smp_ioctl',(inb,12,smp,out,0x77))
  def rd():
   w=[g.word(smp+4*i) for i in range(16+48+12)];return w
- client(0x401000);assert ioctl(1,0xA0000000,0xF3000)==8 and g.word(smp)==0x549 and g.word(smp+4)==1 # .524: in[3] not given: the RTC all the same
+ client(0x401000);assert ioctl(1,0xA0000000,0xF3000)==8 and g.word(smp)==0x900 and g.word(smp+4)==1 # .900L: VX_SMP_VERSION 0x900 (drop[]); .524: in[3] not given: the RTC all the same
  assert g.vpicd[0]==0x00030001 and g.cmos[0x0A]==0x26 and g.cmos[0x0B]==0x42,(g.vpicd,g.cmos) # IRQ 8 virtualized; rate 6, PIE set
  def tick(late=0):g.call('_rtc_irq@4',(0x9000,),stdcall=True) # .524: the RTC's interrupt (no lateness: a hardware interrupt)
  render=g.addr('vx_smp_render');sub_=g.addr('vx_smp_pkbias');SL=ARENA+0x3e00 # v10.439: VX_smp_enter's slot and TSC
@@ -1845,7 +1915,7 @@ def smp_checks():
  assert all((tw0[k]>0)==(k!=6) for k in range(8)),tw0 # the frame's time-weighted samples: every category it had a tick in (none in other threads' 16-bit code)
  assert [sum(x) for x in gap]==[4,2,1,1],gap # ticks by where they landed: render ring 3 (code x2, HAL, 16-bit), inside the VxD (2), another thread, none
  assert W(5069+5)==2 and sum(W(5069+k) for k in range(16))==2 and W(5085+5)>0,'.520: the in-VxD ticks by phase'
- assert W(5101)>0 and W(5102)==sum(W(5112+k) for k in range(8)) and W(5103)==0x0B0101,'.520: the TSC rate; tw_total the sum of tw_all; .524: the clock the RTC; .713: bit 8 NMI masked while sampling, bits 23:16 port 70h as found'
+ assert W(5101)>0 and W(5102)==sum(W(5112+k) for k in range(8)) and W(5103)==0x060B0101,'.520: the TSC rate; tw_total the sum of tw_all; .524: the clock the RTC; .713: bit 8 NMI masked while sampling, bits 23:16 port 70h as found; .845: bits 27:24 the rate select, 6 (1024 Hz) for a 12-byte request'
  g.u.mem_write(render,pack([0x999]));o=ioctl(3,10,0,out=0x10);assert o==4 and g.word(smp)>0 and g.word(render)==0x111 and g.word(ph)==5,'.520: the spin marks the render thread, keeps the phase'
  assert ioctl(2,out=0x20000)>8 and g.word(smp+4*5006)==1234,'the frame\'s triangles (vx_smp tri[0])'
  st['thr']=0x222;client(0x1234,cs=0x50,efl=0x20202)
@@ -1867,7 +1937,7 @@ def smp_checks():
  opages=[S(ob+4*i) for i in range(256)];assert 0xBFF71 in opages
  g.call('VX_smp_close',(0x55,));assert g.call('vx_smp_active')==1;g.call('VX_smp_close',(0x77,));assert g.call('vx_smp_active')==0
  assert g.cmos[0x0A]==0x26 and g.cmos[0x0B]==0x02,g.cmos # .524: A and B as they were
- assert g.idx_log[-1]==0x0B and all(v&0x80 for v in g.idx_log[:-1]),[hex(v) for v in g.idx_log] # .713: every index the sampler wrote kept NMI masked; port 70h put back as found (0B, NMI enabled)
+ assert g.idx_log[-1]==0x0B and all(v&0x80 or v==0x0B for v in g.idx_log[:-1]),[hex(v) for v in g.idx_log] # .900L (R18_900K N03 B8): each access puts the found index back (0B) as well # .713: every index the sampler wrote kept NMI masked; port 70h put back as found (0B, NMI enabled)
  g.cmi=0x8D;tick();assert g.cmi==0x8D,'the handler leaves the CMOS index (and NMI state) it found'
  n=g.word(smp+8);ioctl(2,out=0x20000);n=g.word(smp+8);tick();ioctl(2,out=0x20000);assert g.word(smp+8)==n # stopped: an interrupt after it takes no sample
  hb=288+4096+8192+8+1024+2048+8+1001*4 # v10.438: cs16 after hist
@@ -1875,17 +1945,17 @@ def smp_checks():
  B=hb+204;bh=[S(B+4*i) for i in range(8)];assert bh==[0,0,0,0,1,0,0,0] and S(B+32)==18 and S(B+132)==17,(bh,S(B+32),S(B+132)) # v10.439: one 18 ms stretch (1 ms in a shared DLL, then 17 in V86), by length, V86 in it
  assert S(B+36)==0x85500021 and S(B+68)==1 and S(B+100)==18,(hex(S(B+36)),S(B+68),S(B+100)) # by the render thread's last call
  assert S(B+136)>0 # its time inside the VxD measured (the first gameplay frame)
- st['thr']=0x333;g.call('VX_smp_set_render');assert g.word(render)==0x333
+ st['thr']=0x333;r0=g.word(render);assert g.call('vx_smp_active')==0;g.call('VX_smp_set_render');assert g.word(render)==r0,'.820 (S1): the render mark not set while the sampler is off'
  cases.append('v10.434: the sampler classes each tick (render thread in the VxD waiting or not, in VXDDRAW, its code by page, 16-bit; other threads), adds a frame\'s ticks at its flip by packets and time with the flipping thread\'s run time, and stops at its starter\'s close; .520: every tick also by category in all and time-weighted (the time since the tick before), the gaps by where it landed, the in-VxD ticks by the VxD\'s phase, the TSC rate; the calibration spin marks the render thread; .534: the render thread\'s ring-3 code by 64-byte line, gameplay frames only')
  g2=RtcGPU(32,busy_pie=True);g2.hook('Get_Cur_Thread_Handle',lambda:0x111);g2.hook('Get_Cur_VM_Handle',lambda:VM);g2.u.mem_map(VM,0x2000);g2.u.mem_write(VM+8,pack([CL]))
- g2.u.mem_write(inb,pack([1,0xA0000000,0xF3000,1]));assert g2.call('VX_smp_ioctl',(inb,16,smp,0x10,0x77))==8 and g2.word(smp)==0x549 and g2.word(smp+4)==0 and g2.call('vx_smp_active')==0
+ g2.u.mem_write(inb,pack([1,0xA0000000,0xF3000,1]));assert g2.call('VX_smp_ioctl',(inb,16,smp,0x10,0x77))==8 and g2.word(smp)==0x900 and g2.word(smp+4)==0 and g2.call('vx_smp_active')==0
  assert g2.cmos[0x0A]==0x26 and g2.cmos[0x0B]==0x42 and not any(r in (0x0A,0x0B) for r,v in g2.cmos_log),(g2.cmos,g2.cmos_log)
  for p70,end in ((None,0x0D),(0x8B,0x8B)): # .713: port 70h not readable (FF): put back as index D, NMI enabled; readable with NMI masked: masked again
   g3=RtcGPU(32,p70=p70);g3.hook('Get_Cur_Thread_Handle',lambda:0x111);g3.hook('Get_Cur_VM_Handle',lambda:VM);g3.u.mem_map(VM,0x2000);g3.u.mem_write(VM+8,pack([CL]))
   g3.u.mem_write(inb,pack([1,0xA0000000,0xF3000]));assert g3.call('VX_smp_ioctl',(inb,12,smp,0x10,0x77))==8 and g3.word(smp+4)==1
   g3.call('_rtc_irq@4',(0x9000,),stdcall=True)
   assert p70 is not None or g3.cmi==0x8C,'not readable: the handler cannot put the index back (it leaves 8C, NMI masked)'
-  g3.call('VX_smp_close',(0x77,));assert g3.call('vx_smp_active')==0 and g3.cmi==end and all(v&0x80 for v in g3.idx_log[:-1]),(hex(g3.cmi),[hex(v) for v in g3.idx_log])
+  g3.call('VX_smp_close',(0x77,));assert g3.call('vx_smp_active')==0 and g3.cmi==end and all(v&0x80 or v==end for v in g3.idx_log[:-1]),(hex(g3.cmi),[hex(v) for v in g3.idx_log]) # .900L (N03 B8): the index put back after each access too
  cases.append('.713 (VX800 freeze): the sampler keeps NMI masked (port 70h bit 7) at every RTC access while it runs, the handler puts back the CMOS index it interrupted where port 70h reads back, and the stop puts port 70h back as found (not readable: index D, NMI enabled)')
  cases.append('.524: the sampler on the RTC\'s interrupt only (asked for the old time-out clock or not): IRQ 8 virtualized, A rate 6 and B\'s PIE set at the start and put back at the stop, an interrupt after the stop takes nothing; with B\'s PIE already set (another user) it does not start and writes nothing')
  return cases
@@ -1900,7 +1970,7 @@ def lock_checks():
  g.hook('_Create_Semaphore',lambda:(ev.append(('C',g.arg(0))),0x5E5)[1]);g.hook('_Wait_Semaphore',lambda:(ev.append(('W',g.arg(0))),0)[1])
  g.hook('_Signal_Semaphore',lambda:(ev.append(('S',g.arg(0))),0)[1])
  g.hook('__LinPageLock',lambda:(ev.append(('L',g.word(lk0))),1)[1]);g.hook('__LinPageUnLock',lambda:(ev.append(('U',g.word(lk0))),1)[1])
- g.call('VX_lock_table_init');g.call('VX_lock_table_init');assert ev==[('C',1)],ev
+ g.call('VX_lock_table_init');g.call('VX_lock_table_init');assert ev==[('C',1)]*3,ev # .900L (R18_900K O02 B4, O01ge B1): the cache's and the gamma copy's semaphores made there too, each once
  e0=g.word(lk0);ev.clear();g.call('VX_lock_request',(1,0xA0000000,0x3000,0x11,ARENA+0x3100))
  assert ev==[('W',0x5E5)]+[('L',e0)]*3+[('S',0x5E5)] and g.word(lk0)==e0,ev
  ev.clear();g.call('VX_lock_close',(0x11,));assert ev==[('W',0x5E5)]+[('U',e0)]*3+[('S',0x5E5)] and g.word(lk0)==e0,ev
@@ -1934,8 +2004,7 @@ def lock_checks():
  assert req(1,0xA2000000,0x1000,0x22)[:3]==[3,0xA1000000,2] and len(locks)==n and st()[3]==f0+1 # v10.466: another range while another handle holds it: refused, the lock kept
  g.call('VX_lock_close',(0x22,))
  del unlocks[:];assert req(0,0,0,0x11)[0]==0 and unlocks==pg(0xA1000,3) # an explicit release
- g.u.mem_write(g.addr('vx_lock_hal'),pack([0]));n=len(locks);assert req(1,0xA0000000,0x1000,0x11)[0]==0 and len(locks)==n # ACCEL_LOCK_HAL 0
- g.u.mem_write(g.addr('vx_lock_hal'),pack([1]));del locks[:],unlocks[:]
+ del locks[:],unlocks[:] # .849: vx_lock_hal deleted
  g.hook('__LinPageLock',lambda:(locks.append((g.arg(0),g.arg(1),g.arg(2))),0 if len(locks)==5 else 1)[1]) # the fifth page refused
  f0=st()[3];assert req(1,0xA0000000,0x8000,0x11)[:3]==[0,0,0] and unlocks==pg(0xA0000,4)[::-1] and st()[3]==f0+1,(unlocks,st()) # the four done unlocked again: nothing held
  cases.append('v10.432: VX_IOCTL_LOCKMEM locks a shared-arena range once, held per handle, released at the last close; bad ranges, ACCEL_LOCK_HAL 0 and a refused lock hold nothing; v10.435: a page at a time, the pages done unlocked again when one is refused')
@@ -1975,10 +2044,13 @@ def query_checks():
    rc=s.submit(packet(s.bpp));
    if rc==0:s.count+=n
    return rc
-  def query(s,op,owner):
-   s.u.mem_write(ARENA+0xc800,pack([0xEEEE]));rc=s.call('VX3DN_query',(op,owner,ARENA+0xc800));return rc,s.word(ARENA+0xc800)
+  def query(s,op,owner,hd=0x5150):
+   s.u.mem_write(ARENA+0xc800,pack([0xEEEE]));hf=s.call('VX_hdev_set',(hd,)) if hd else None;rc=s.call('VX3DN_query',(op,owner,ARENA+0xc800)) # .869 (U2-13): as an IOCTL, with its handle
+   if hd:s.call('VX_hdev_clear',(hf,))
+   return rc,s.word(ARENA+0xc800)
  for bpp in (32,16):
   g=QGPU(bpp)
+  assert g.query(0,7,0)[0]!=0 # .869 (CRITIQUE_R8_866_U2 13): no handle-table entry: refused (nobody could end it)
   assert g.query(0,7)==(0,0) and g.draw(100)==0
   g.thread=0x2222;assert g.draw(1000)==0 and g.query(0,9)[0]==3,'another owner begins while 7 counts: BUSY (it counts in software)'
   g.thread=0x1111;assert g.draw(100)==0

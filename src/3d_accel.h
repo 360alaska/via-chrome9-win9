@@ -37,59 +37,27 @@ THE SOFTWARE.
 
 #define ESCAPE_DRV_NT         0x1103 /* (4355) */
 
-/* function codes */
-#define OP_FBHDA_SETUP        0x110B /* VXD, DRV, ExtEscape, VxDCall */
-#define OP_FBHDA_ACCESS_BEGIN 0x110C /* VXD, DRV, ESCAPE_DRV_NT */
-#define OP_FBHDA_ACCESS_END   0x110D /* VXD, DRV, ESCAPE_DRV_NT */
-#define OP_FBHDA_SWAP         0x110E /* VXD, DRV, ESCAPE_DRV_NT */
-#define OP_FBHDA_CLEAN        0x110F /* VXD, DRV, ESCAPE_DRV_NT */
-#define OP_FBHDA_PALETTE_SET  0x1110 /* VXD, DRV, ESCAPE_DRV_NT */
-#define OP_FBHDA_PALETTE_GET  0x1111 /* VXD, DRV, ESCAPE_DRV_NT */
-#define OP_FBHDA_ACCESS_RECT  0x1112 /* VXD, DRV, ESCAPE_DRV_NT */
-#define OP_FBHDA_OVERLAY_SETUP  0x1113 /* VXD, VxDCall, ESCAPE_DRV_NT */
-#define OP_FBHDA_OVERLAY_LOCK   0x1114 /* VXD, VxDCall, ESCAPE_DRV_NT */
-#define OP_FBHDA_OVERLAY_UNLOCK 0x1115 /* VXD, VxDCall, ESCAPE_DRV_NT */
+/* function codes. .850 (REVIEW_849A 26c): the transport each still has. "PM16" = VXD_API_Proc (vxd_main.c), the VxD's protected-mode API
+ * the 16-bit driver calls with the code in EDX (pm16_calls.c); "ESC" = the display driver's ExtEscape (control.c: SETUP answered as
+ * supported). No FBHDA operation goes through DeviceIoControl since .578 (vxd_main.c's list refuses them). The overlay calls are the
+ * VxD's service table entries 9-11 (VxDCall), indexed by these codes less FBHDA_SERVICE_TABLE_OFFSET. Codes with no transport left
+ * (SWAP, PALETTE_GET, PAGE_MOD, MODE_QUERY, PERIOD, SURFACE_GET .. SURFACE_WATCH) deleted. */
+#define OP_FBHDA_SETUP        0x110B /* PM16, ESC */
+#define OP_FBHDA_ACCESS_BEGIN 0x110C /* PM16 */
+#define OP_FBHDA_ACCESS_END   0x110D /* PM16 */
+#define OP_FBHDA_CLEAN        0x110F /* PM16 */
+#define OP_FBHDA_PALETTE_SET  0x1110 /* PM16 */
+#define OP_FBHDA_ACCESS_RECT  0x1112 /* PM16 */
+#define OP_FBHDA_GAMMA_SET    0x1116 /* PM16 */
+#define OP_FBHDA_GAMMA_GET    0x1117 /* PM16 */
+#define OP_FBHDA_PALETTE_RANGE 0x1118 /* PM16; .888 (CRITIQUE_R15A_887 S128): ECX start | count << 16, ESI the RGBQUADs' linear address; ECX 1 done, 0 not taken (a bad range): the DRV sets them one a call (.896: S128 fixed on) */
+#define OP_FBHDA_OVERLAY_SETUP  0x1113 /* the VxD's service table, entry OP - FBHDA_SERVICE_TABLE_OFFSET (9; VxDCall) */
+#define OP_FBHDA_OVERLAY_LOCK   0x1114 /* the service table, entry 10 */
+#define OP_FBHDA_OVERLAY_UNLOCK 0x1115 /* the service table, entry 11 */
+/* .850 (26c): OP_VX_FILL / OP_VX_COPY and the OP_SVGA_ / OP_VBE_ codes (the VMware SVGA and VBE drivers' operations this driver came
+ * from) deleted: nothing sends or takes them */
 
-#define OP_FBHDA_GAMMA_SET    0x1116 /* VXD, DRV, ESCAPE_DRV_NT */
-#define OP_FBHDA_GAMMA_GET    0x1117 /* VXD, DRV, ESCAPE_DRV_NT */
 
-#define OP_FBHDA_PAGE_MOD     0x1118 /* VXD */
-#define OP_FBHDA_MODE_QUERY   0x1119 /* VXD */
-#define OP_FBHDA_REFRESH      0x1120 /* VXD, DRV, ESCAPE_DRV_NT */
-#define OP_FBHDA_PERIOD       0x1121 /* VXD, ESCAPE_DRV_NT */
-
-#define OP_FBHDA_SURFACE_GET  0x1122 /* VXD, ESCAPE_DRV_NT */
-#define OP_FBHDA_SURFACE_SET  0x1123 /* VXD, ESCAPE_DRV_NT */
-#define OP_FBHDA_SURFACE_DELETE 0x1124 /* VXD, ESCAPE_DRV_NT */
-#define OP_FBHDA_SURFACE_MODIFY 0x1125 /* VXD, ESCAPE_DRV_NT */
-#define OP_FBHDA_SURFACE_NOTIFY 0x1126 /* VXD, ESCAPE_DRV_NT */
-#define OP_FBHDA_SURFACE_WATCH  0x1127 /* VXD, ESCAPE_DRV_NT */
-#define OP_VX_FILL            0x1130 /* VXD, DRV: EBX=(y<<16)|x ECX=(h<<16)|w ESI=colour EDI=ROP3 byte -> ECX=1 done */
-#define OP_VX_COPY            0x1131 /* VXD, DRV: EBX=(dy<<16)|dx ECX=(h<<16)|w ESI=(sy<<16)|sx -> ECX=1 done */
-
-#define OP_SVGA_VALID         0x2000  /* VXD, DRV, ESCAPE_DRV_NT */
-#define OP_SVGA_SETMODE       0x2001  /* DRV */
-#define OP_SVGA_VALIDMODE     0x2002  /* DRV */
-#define OP_SVGA_HW_ENABLE     0x2003  /* DRV */
-#define OP_SVGA_HW_DISABLE    0x2004  /* DRV */
-#define OP_SVGA_CMB_ALLOC     0x2005  /* VXD, DRV, ESCAPE_DRV_NT */
-#define OP_SVGA_CMB_FREE      0x2006  /* VXD, DRV, ESCAPE_DRV_NT */
-#define OP_SVGA_CMB_SUBMIT    0x2007  /* VXD, DRV, ESCAPE_DRV_NT */
-#define OP_SVGA_FENCE_GET     0x2008  /* VXD */
-#define OP_SVGA_FENCE_QUERY   0x2009  /* VXD */
-#define OP_SVGA_FENCE_WAIT    0x200A  /* VXD */
-#define OP_SVGA_REGION_CREATE 0x200B  /* VXD */
-#define OP_SVGA_REGION_FREE   0x200C  /* VXD */
-#define OP_SVGA_QUERY         0x200D  /* VXD */
-#define OP_SVGA_QUERY_VECTOR  0x200E  /* VXD */
-#define OP_SVGA_DB_SETUP      0x200F  /* VXD */
-#define OP_SVGA_OT_SETUP      0x2010  /* VXD */
-#define OP_SVGA_FLUSHCACHE    0x2011  /* VXD */
-#define OP_SVGA_VXDCMD        0x2012  /* VXD */
-
-#define OP_VBE_VALID          0x3000 /* VXD, DRV, ESCAPE_DRV_NT */
-#define OP_VBE_SETMODE        0x3001 /* DRV */
-#define OP_VBE_VALIDMODE      0x3002 /* DRV */
 
 #define OP_VESA_VALID         0x4000 /* VXD, DRV, ESCAPE_DRV_NT */
 #define OP_VESA_SETMODE       0x4001 /* DRV */
@@ -232,6 +200,7 @@ typedef struct FBHDA_mode
 #define FB_SUPPORT_CLOCK    32768
 #define FB_SUPPORT_TRIPLE   65536
 #define FB_ACCEL_VIRGL     131072
+#define FB_VX_MODE_KEPT    0x00200000UL /* .885 (review of R10-201): the last mode set was refused and the mode before set again whole (the DRV keeps the desktop's state) */
 #define FB_VX_DCI_OFF      0x00100000UL /* v10.250: ACCEL_DCI = 0: the DIB engine's DCI primary surface is passed on unchanged */
 
 /* for internal use in RING-0 by VXD only */
@@ -264,6 +233,9 @@ void FBHDA_access_end(DWORD flags);
 void FBHDA_access_rect(DWORD left, DWORD top, DWORD right, DWORD bottom);
 void FBHDA_clean();
 void  FBHDA_palette_set(unsigned char index, DWORD rgb);
+BOOL  FBHDA_palette_range(unsigned start, unsigned count, VOID FBPTR rgbq); /* .888 (S128) */
+#ifdef FBHDA_SIXTEEN
+#endif
 
 /* return pitch or 0 when failed */
 DWORD FBHDA_overlay_setup(DWORD overlay, DWORD width, DWORD height, DWORD bpp);
@@ -276,13 +248,12 @@ BOOL FBHDA_gamma_set(VOID FBPTR ramp, DWORD buffer_size);
 
 /* set refresh rate (Hz), this not affected monitor refresh rate (only for VESA)
  but internal timer, maximum frequency is about 250 Hz, default is 60 Hz */
-void FBHDA_refresh(DWORD refresh_rate);
 /* get period (in ms) between 2 frames */
 DWORD FBHDA_period();
 
 /* mouse */
 #ifdef FBHDA_SIXTEEN
-void mouse_buffer(void __far* __far* pBuf, DWORD __far* pLinear);
+void mouse_buffer(void __far* __far* pBuf);
 #else
 void *mouse_buffer();
 #endif
@@ -317,10 +288,9 @@ void VESA_HIRES_enable();
 void VESA_HIRES_disable();
 BOOL VESA_valid();
 BOOL VESA_validmode(DWORD w, DWORD h, DWORD bpp);
-void VESA_configure_direct(DWORD direct, DWORD wc);
+void VESA_configure_wc(DWORD wc); /* .883 (R10-184): was VESA_configure_direct */
 void VESA_configure_modes(DWORD extra);
 void VESA_configure_timing(DWORD on);
-void VESA_configure_1152(DWORD cvt);
 void VESA_configure_noedid(DWORD high_res_on);
 BOOL VESA_setmode(DWORD w, DWORD h, DWORD bpp, DWORD rr_min, DWORD rr_max);
 

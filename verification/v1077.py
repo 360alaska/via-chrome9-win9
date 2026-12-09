@@ -27,17 +27,17 @@ def v1077_checks():
   g.u.mem_write(g.addr('vx2d_brush_off'),pack([0]));n=len(g.writes);assert g.submit(g.request(4))==0 and len(g.writes)==n
   g.u.mem_write(g.addr('vx2d_brush_off'),pack([BRUSH]));assert g.submit(g.request(4))==1
   cases.append(f'{bpp}bpp without a reserved block the colour fill is declined, with it accepted')
-  g.u.mem_write(g.addr('vx2d_fcol'),pack([0]));n=len(g.writes);assert g.submit(g.request(4))==0 and len(g.writes)==n
+  assert 'vx2d_fcol' not in g.image.symbols # .880 (R10-130): ACCEL_COLORBRUSH gone: the colour fill always on
   if bpp!=8:assert g.submit(g.request(3))==1
-  g.u.mem_write(g.addr('vx2d_fcol'),pack([1]));assert g.submit(g.request(4))==1
-  cases.append(f'{bpp}bpp ACCEL_COLORBRUSH=0 turns the colour fill off and leaves the mono fill alone (16 and 32bpp)')
+  assert g.submit(g.request(4))==1
+  cases.append(f'{bpp}bpp the colour fill and the mono fill both go to the engine (ACCEL_COLORBRUSH removed in .880)')
  import os
  root=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
  m=open(os.path.join(root,'src','vxd_main.c'),encoding='latin-1').read()
  assert 'fbhda->overlays_size += 4096UL;' in m and 'vx2d_brush_off = fbhda->vram_size_virt - fbhda->overlays_size;' in m
  j=m.find('fbhda->overlays_size += 4096UL;');assert 0<j;cases.append('the 4 KB block is reserved at the end of video memory, outside what DirectDraw is given (.530: no OVERLAY_n_SIZE blocks)')
  d=open(os.path.join(root,'src','dibcall.c'),encoding='latin-1').read()
- assert 'q.pattern[k]=b8->dp8BrushBits[k]' in d and 'b8->dp8BrushStyle==BS_HATCHED' in d and 'PATTERNMONO' in d and 'q.op=VX2D_COLOR;' in d and 'colour pattern fills keep hidden state' not in d
+ assert 'vq.pattern[k] = b8->dp8BrushBits[k]' in d and 'st == BS_HATCHED && !(fl & MASKVALID)' in d and 'PATTERNMONO' in d and 'vq.op = VX2D_COLOR;' in d and 'colour pattern fills keep hidden state' not in d # .804: the rewritten dibcall.c's text (vx_fill_build)
  cases.append('DRV: at 8bpp a non-solid, non-mono, non-hatch brush goes to the engine as a colour pattern fill; at 16 and 32bpp brushes of three or more colours do')
  a=open(os.path.join(root,'src','vx2auto.c'),encoding='latin-1').read()
  assert 'brush_tests(dc,w,h,b);' in a and 'PATINVERT' in a and 'GetBitmapBits' in a;cases.append('VX2AUTO runs the brush comparison in every desktop mode')

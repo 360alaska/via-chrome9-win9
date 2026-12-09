@@ -223,7 +223,8 @@ _mesa_save_buffer_object( GLcontext *ctx, struct gl_buffer_object *obj )
 void
 _mesa_remove_buffer_object( GLcontext *ctx, struct gl_buffer_object *bufObj )
 {
-   if (bufObj->Name > 0) {
+   /* VXGL .837B (a review of .837): only while the name is still this object's (after a glDeleteBuffers the name can be another's) */
+   if (bufObj->Name > 0 && _mesa_HashLookup(ctx->Shared->BufferObjects, bufObj->Name) == bufObj) {
       /* remove from hash table */
       _mesa_HashRemove(ctx->Shared->BufferObjects, bufObj->Name);
    }
@@ -518,8 +519,9 @@ _mesa_BindBufferARB(GLenum target, GLuint buffer)
 
    /* Get pointer to old buffer object (to be unbound) */
    oldBufObj = get_buffer(ctx, target);
-   if (oldBufObj && oldBufObj->Name == buffer)
-      return;   /* rebinding the same buffer object- no change */
+   if (oldBufObj && oldBufObj->Name == buffer &&
+       (buffer == 0 || _mesa_lookup_bufferobj(ctx, buffer) == oldBufObj))
+      return;   /* rebinding the same buffer object- no change (VXGL .837B: the object the name names now, not a deleted one bound again by a client-attribute pop) */
 
    /*
     * Get pointer to new buffer object (newBufObj)

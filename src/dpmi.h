@@ -20,7 +20,7 @@ extern DWORD DPMI_GetSegBase( WORD Selector );
     "ok6:"                      \
     "mov    ax, cx"             \
     "xchg   ax, dx"             \
-    parm [bx] modify [cx]; /* .728 (Gemini review #14): an invalid selector (carry set) answers base 0, not whatever CX:DX held */
+    parm [bx] modify [cx]; /* .728 (outside review #14): an invalid selector (carry set) answers base 0, not whatever CX:DX held */
 
 extern void DPMI_SetSegBase( WORD Selector, DWORD Base );
 #pragma aux DPMI_SetSegBase =   \

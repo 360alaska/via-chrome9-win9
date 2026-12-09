@@ -35,11 +35,14 @@ PREVENT_SWITCH		equ	80h
 FLAG_CF			equ	0001h
 
 public	_OldInt2Fh
+public	_SwPass
 public	SWHook_
 
 ; Callbacks written in C
-extrn	SwitchToBgnd_ : far
-extrn	SwitchToFgnd_ : far
+; .900 (CRITIQUE_R17A_897): near, as they are: the DRV is built in the small model (no -m), and both end in a near RET; the dw table
+; and the near call below always took them so (the far labels were wrong only on paper)
+extrn	SwitchToBgnd_ : near
+extrn	SwitchToFgnd_ : near
 
 _DATA   segment public 'DATA'
 
@@ -60,6 +63,7 @@ _TEXT   segment public 'CODE'
 ; Defined in code segment so that we can chain to the old interrupt
 ; handler without needing to mess with DS.
 _OldInt2Fh	dd	0
+_SwPass		db	0		; .880 (R10-106): 1 = left in the chain after an unhook (another hook came after ours): everything passed on
 
 	.386
 
@@ -71,12 +75,16 @@ SWHook_	proc	far
 	; Cannot assume anything
 	assume	ds:nothing, es:nothing
 
+	; .880 (R10-106): a hook left in place by UnhookInt2Fh passes every call on
+	cmp	byte ptr cs:_SwPass, 0
+	jne	pass_on
 	; Check if the subfunction is one of those we're
 	; interested in and chain to previous handler if not.
 	cmp	ax, SCREEN_SWITCH_OUT
 	jz	handle_fn
 	cmp	ax, SCREEN_SWITCH_IN
 	jz	handle_fn
+pass_on:
 	jmp	_OldInt2Fh		; Registers undisturbed (except flags)
 
 	; We are going to handle this interrupt and not chain.

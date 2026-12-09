@@ -66,7 +66,7 @@ static void play(int kind,const tray_t *before) {
  SetForegroundWindow(w);SetFocus(w);pump(300);dc=GetDC(w);
  if(kind){PIXELFORMATDESCRIPTOR p;int f;memset(&p,0,sizeof(p));p.nSize=sizeof(p);p.nVersion=1;p.dwFlags=PFD_DRAW_TO_WINDOW|PFD_SUPPORT_OPENGL|PFD_DOUBLEBUFFER;p.iPixelType=PFD_TYPE_RGBA;p.cColorBits=(BYTE)GetDeviceCaps(dc,BITSPIXEL);p.cDepthBits=16;
   f=ChoosePixelFormat(dc,&p);if(!f||!SetPixelFormat(dc,f,&p)||!(rc=wglCreateContext(dc))||!wglMakeCurrent(dc,rc)){say("   WRONG: no OpenGL context (pixel format %d, Windows error %lu)\n",f,GetLastError());fails++;}
-  else say("   GL_RENDERER %s\n",(const char*)glGetString(GL_RENDERER));}
+  else {say("   GL_RENDERER %s\n",(const char*)glGetString(GL_RENDERER)); {PROC si_=wglGetProcAddress("wglSwapIntervalEXT");if(si_)((BOOL (WINAPI*)(int))si_)(0);} /* .883: interval 0 for our own timings (the ICD's default is adaptive now: CRITIQUE_882_RESULTS A5) */}}
  for(i=0;i<40;i++){
   if(rc){glViewport(0,0,sw,sh);glClearColor((i&1)?0.2f:0.1f,0.3f,0.6f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);SwapBuffers(dc);}
   else{RECT r;HBRUSH b=CreateSolidBrush(RGB(30,80,(i&1)?160:150));r.left=r.top=0;r.right=sw;r.bottom=sh;FillRect(dc,&r,b);DeleteObject(b);}

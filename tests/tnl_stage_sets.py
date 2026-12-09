@@ -18,7 +18,7 @@ def run(stages):
  pre=T.cmd(28,1,struct.pack('<4I',0,0,64,64))+T.cmd(36,3,struct.pack('<I',1)+I4+struct.pack('<I',2)+I4+struct.pack('<I',3)+I4)+T.rs((137,0),(22,1),(28,0))
  draw=T.cmd(26,1,struct.pack('<H',0)+struct.pack('<3H',0,1,2))
  t=B();t.setUp()
- for n,v in [('vx_d3d_feat',T.ALLF),('vx_d3d_tnl',1),('vx_d3d_prepack',1),('vx_d3d_ixpass',1),('vx_d3d_indexed',1)]:U.in_dll(lib,n).value=v
+ for n,v in [('vx_d3d_tnl',1),('vx_d3d_prepack',1),('vx_d3d_ixpass',1),('vx_d3d_indexed',1)]:U.in_dll(lib,n).value=v
  t._stages(stages);n11=TN[11]
  t.calls.clear();rc=t.run_dp2(pre+draw,vs,stride=28,fvf=0x202)
  after=[t.context.state.tss[k][11] for k in range(3)]
@@ -32,9 +32,9 @@ def run(stages):
   break
  return rc,TN[11]-n11,after,uv
 bad=0
-S=lambda tci:(7,4,2,0,2,2,0,tci)
+S=lambda tci:(7,4,2,1,2,2,0,tci) # .837: MODULATE TEXTURE by CURRENT (each stage reads the one before: with DIFFUSE, as before, a later stage overwrote stage 0's colour and .837 (E T1) drops the unread unit)
 for name,st,want_extra,want_sets in [("stages 0 and 1 both read set 0",[S(0),S(0)],0,2),
- ("base, light map, detail (sets 0, 1, 0)",[S(0),S(1),S(0)],0,2),("sets 0, 1, 1",[S(0),S(1),S(1)],0,2),("three different sets: the third its own (.734: the T&L's third output set, slot C)",[S(0),S(1),(7,4,2,0,2,2,0,0x10000)],0,3)]:
+ ("base, light map, detail (sets 0, 1, 0)",[S(0),S(1),S(0)],0,2),("sets 0, 1, 1",[S(0),S(1),S(1)],0,2),("three different sets: the third its own (.734: the T&L's third output set, slot C)",[S(0),S(1),(7,4,2,1,2,2,0,0x10000)],0,3)]:
  rc,extra,after,uv=run(st)
  units,sets,words=uv
  want=list(range(len(st)))if len(st)<3 else[0,1,0 if st[2][7]==st[0][7] else 1 if st[2][7]==st[1][7] else 2] # stages 0 and 1 their own sets; stage 2 the one that matches it (.734: else its own, the third)

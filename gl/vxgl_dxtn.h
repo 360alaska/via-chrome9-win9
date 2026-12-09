@@ -12,9 +12,9 @@
 #include <stdlib.h>
 
 static void dxtn_565(unsigned v,int *c) {int r=(v>>11)&31,g=(v>>5)&63,b=v&31;c[0]=(r<<3)|(r>>2);c[1]=(g<<2)|(g>>4);c[2]=(b<<3)|(b>>2);}
-static unsigned dxtn_pack(const double *c) {
- int r=(int)(c[0]*31.0/255.0+0.5),g=(int)(c[1]*63.0/255.0+0.5),b=(int)(c[2]*31.0/255.0+0.5);
- if(r<0)r=0;if(r>31)r=31;if(g<0)g=0;if(g>63)g=63;if(b<0)b=0;if(b>31)b=31;
+static double dxtn_clampd(double v,double hi) {return v>0.0?(v<hi?v:hi):0.0;} /* (a NaN: 0) */
+static unsigned dxtn_pack(const double *c) { /* .817 (first audit L11): clamped before the conversion (an endpoint far outside 0..255 overflowed the int) */
+ const int r=(int)dxtn_clampd(c[0]*31.0/255.0+0.5,31.0),g=(int)dxtn_clampd(c[1]*63.0/255.0+0.5,63.0),b=(int)dxtn_clampd(c[2]*31.0/255.0+0.5,31.0);
  return (unsigned)((r<<11)|(g<<5)|b);
 }
 /* the four colours of a colour block (four = 1: always the four-colour form). v10.309 (review): the divisions by 3, 7 and 5 are
@@ -64,6 +64,9 @@ static void dxtn_encode_colour(const int px[16][4],const int *use,int three,GLub
  for(it=0;it<8;it++){double x=cov[0]*ax[0]+cov[1]*ax[1]+cov[2]*ax[2],y=cov[1]*ax[0]+cov[3]*ax[1]+cov[4]*ax[2],z=cov[2]*ax[0]+cov[4]*ax[1]+cov[5]*ax[2],m=fabs(x);
   if(fabs(y)>m)m=fabs(y);if(fabs(z)>m)m=fabs(z);if(m<1e-9)break;ax[0]=x/m;ax[1]=y/m;ax[2]=z/m;}
  for(k=0;k<16;k++)if(use[k]){double t=(px[k][0]-mean[0])*ax[0]+(px[k][1]-mean[1])*ax[1]+(px[k][2]-mean[2])*ax[2];if(t<lo)lo=t;if(t>hi)hi=t;}
+ /* .817 (first audit M14): the axis is scaled by its largest component, not its length: the projections divided by ax.ax put the endpoints
+  * on the block's extremes (they overshot by |ax|^2, up to 3 times for grey gradients, and the refit started from the worse indices) */
+ {const double aa=ax[0]*ax[0]+ax[1]*ax[1]+ax[2]*ax[2];if(aa>1e-12){lo/=aa;hi/=aa;}}
  for(k=0;k<3;k++){e0[k]=mean[k]+ax[k]*hi;e1[k]=mean[k]+ax[k]*lo;}
  for(it=0;it<2;it++) {
   c0=dxtn_pack(e0);c1=dxtn_pack(e1);
@@ -105,7 +108,7 @@ static void vxgl_tx_compress_dxtn(GLint comps,GLint width,GLint height,const GLc
    s=src+((size_t)y*width+x)*comps;px[k][0]=s[0];px[k][1]=s[1];px[k][2]=s[2];px[k][3]=comps>3?s[3]:255;use[k]=1;}
   if(fmt==GL_COMPRESSED_RGBA_S3TC_DXT1_EXT)for(k=0;k<16;k++)if(px[k][3]<128){use[k]=0;three=1;}
   if(bs==8){dxtn_encode_colour(px,use,three,o);continue;}
-  if(fmt==GL_COMPRESSED_RGBA_S3TC_DXT3_EXT){for(k=0;k<8;k++){int a0=(px[k*2][3]*15+127)/255,a1=(px[k*2+1][3]*15+127)/255;o[k]=(GLubyte)(a0|(a1<<4));}}
+  if(fmt==GL_COMPRESSED_RGBA_S3TC_DXT3_EXT){for(k=0;k<8;k++){int a0=((px[k*2][3]*15+128)*257)>>16,a1=((px[k*2+1][3]*15+128)*257)>>16;o[k]=(GLubyte)(a0|(a1<<4));}} /* .888 (CRITIQUE_R15C_888 S137, hard-coded: an upload-time change no frame A/B sees, the same nibble as (x * 15 + 127) / 255 for every x 0-255, tests/test_888.py checks all 256): no divide a texel */
   else dxtn_encode_alpha5(px,o);
   dxtn_encode_colour(px,use,0,o+8);
  }

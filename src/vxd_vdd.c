@@ -92,18 +92,7 @@ DWORD map_pm16(DWORD vm, DWORD linear, DWORD size)
 	return selector << 16;
 }
 
-void update_pm16(DWORD vm, DWORD oldmap, DWORD linear, DWORD size)
-{
-	WORD selector = oldmap >> 16;
-	DWORD hi  = 0;
-	DWORD low = 0;
-	
-	dbg_printf("update_pm16: %ld\n", linear);
-	
-	if(!selector || !linear || !size || size>0xFFFFF000UL || linear>0xFFFFFFFFUL-size) return;
-	_BuildDescriptorDWORDs(linear, RoundToPages(size)-1, 0x92, 0x80, 0, &hi, &low);
-	_SetDescriptor(selector, vm, hi, low, 0);
-}
+/* .900L (R18_900K P03 B12): update_pm16 deleted: nothing called it (and it dropped _SetDescriptor's result) */
 
 /*
 You can implement all the VESA support entirely in your mini-VDD. Doing so will
@@ -304,6 +293,7 @@ For performance reasons, you should implement this function.
 **/
 VDDPROC(GET_TOTAL_VRAM_SIZE, get_total_vram_size)
 {
+	if(!hda || !hda->vram_size_virt) { VDD_NC; return; } /* .888 (CRITIQUE_R14D_886 R10-243): an init that failed before FBHDA_init_hw left hda 0 (a ring-0 fault) */
 	state->Client_ECX = hda->vram_size_virt;
 	VDD_CY;
 }

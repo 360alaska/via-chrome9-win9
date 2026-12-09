@@ -31,6 +31,7 @@ THE SOFTWARE.
 #include <minivdd.h>
 #include "minidrv.h"
 #include <configmg.h>
+#include <string.h> /* .880 (R10-105): _fmemset */
 
 #include "pm16_calls.h"
 #include "3d_accel.h"
@@ -73,7 +74,7 @@ extern DWORD CallVDDGetDispConf( WORD Function, WORD wDInfSize, LPVOID pDInf );
     "call   dword ptr VDDEntryPoint"\
     "mov    edx, eax"               \
     "shr    edx, 16"                \
-    parm [ax] [cx] [es di] modify [bx];
+    parm [ax] [cx] [es di] modify [bx cx si di es]; /* .885 (CRITIQUE_884 R10-222): what the Main VDD's entry may change, as CallVDDRegister (.836) */
 /* phkelley:               ^^^^^^^^^^^
  * This was a bug in the upstream driver where bx was being trashed.
  * v10.330 (review #81): EDX = 0 before the call, as the entry's contract above says (it held whatever the caller left; DX:AX is the
@@ -92,6 +93,8 @@ void ReadDisplayConfig( void )
 
     /* Get the DPI, default to 96. */
     wDpi = GetPrivateProfileInt( "display", "dpi", 96, "system.ini" );
+    if( wDpi < 48 || wDpi > 480 ) wDpi = 96; /* .888 (CRITIQUE_R15A_887 R10-283c): dpi=0 in SYSTEM.INI with none in the registry gave GDI 0 pixels an
+                                             * inch; .900 (CRITIQUE_R17A_897 R10-382): above 32767 GDIINFO's signed dpLogPixels went negative: 48 - 480 kept */
 
     /* Get X and Y resolution. */
     wX = GetPrivateProfileInt( "display", "x_resolution", wScrX, "system.ini" );
@@ -122,8 +125,10 @@ void ReadDisplayConfig( void )
         DISPLAYINFO DispInfo;
         DWORD       dwRc;
 
+        _fmemset( &DispInfo, 0, sizeof( DispInfo ) ); /* .880 (CRITIQUE_R12_878 R10-105): nothing left over from the stack */
         dwRc = CallVDDGetDispConf( VDD_GET_DISPLAY_CONFIG, sizeof( DispInfo ), &DispInfo );
-        if( (dwRc != VDD_GET_DISPLAY_CONFIG) && !dwRc ) {
+        /* .880 (R10-105): stale data (RETURNED_DATA_IS_STALE) is not used: SYSTEM.INI's values stay */
+        if( (dwRc != VDD_GET_DISPLAY_CONFIG) && !dwRc && !(DispInfo.diInfoFlags & RETURNED_DATA_IS_STALE) ) {
             /* Call succeeded, use the data. */
             if(!(DispInfo.diInfoFlags & REGISTRY_RESOLUTION_NOT_VALID)) {
                 wScrX = DispInfo.diXRes;
@@ -134,7 +139,7 @@ void ReadDisplayConfig( void )
 
             dbg_printf( "Registry: %ux%u %ubpp %udpi\n", DispInfo.diXRes, DispInfo.diYRes, DispInfo.diBpp, DispInfo.diDPI );
             
-            if((DispInfo.diInfoFlags & (MONITOR_INFO_NOT_VALID | MONITOR_INFO_DISABLED_BY_USER)) == 0)
+            if((DispInfo.diInfoFlags & (MONITOR_INFO_NOT_VALID | MONITOR_INFO_DISABLED_BY_USER | MONITOR_DEVNODE_NOT_ACTIVE)) == 0) /* .880 (R10-105): and the monitor's devnode active */
             {
             	if((DispInfo.diInfoFlags & REFRESH_RATE_MAX_ONLY) != 0)
             	{
@@ -148,9 +153,10 @@ void ReadDisplayConfig( void )
             	}
             }
 
-            /* DPI might not be set, careful. */
-            if( DispInfo.diDPI )
+            /* DPI might not be set, careful. .880 (R10-105): nor valid (REGISTRY_DPI_NOT_VALID) */
+            if( DispInfo.diDPI && !(DispInfo.diInfoFlags & REGISTRY_DPI_NOT_VALID) )
                 wDpi = DispInfo.diDPI;
+                if( wDpi < 48 || wDpi > 480 ) wDpi = 96; /* .900 (R10-382): the VDD's as SYSTEM.INI's */
         } else {
             dbg_printf( "VDD_GET_DISPLAY_CONFIG failed, dwRc=%lX\n",dwRc );
         }
@@ -171,21 +177,22 @@ void ReadDisplayConfig( void )
     
     dbg_printf( "After fix: %ux%u %u bpp\n", wScrX, wScrY, wBpp);
 
-    /* For 8bpp, read the 'palettized' setting. Default to enabled. */
-    if( wBpp == 8 )
-        wPalettized = GetPrivateProfileInt( "display", "palettized", 1, "system.ini" );
-    else
-        wPalettized = 0;
+    /* .880 (CRITIQUE_R12_878 R10-104): 8 bpp is always palettized (as every Windows 98 driver); SYSTEM.INI's palettized=0 is gone (it left
+     * entries 10-245 black: no fixed 256-colour table behind it) */
+    wPalettized = ( wBpp == 8 );
 }
 
 #define VDD_ID      10  /* Virtual Display Driver ID. */
 #define CONFIGMG_ID 51  /* Configuration Manager Driver ID. */
 
-/* Get Device API Entry Point. */
+/* Get Device API Entry Point. .888 (CRITIQUE_R15B_888 R10-288): ES:DI cleared first: with no VxD answering, INT 2Fh 1684h leaves them
+ * as they were, read as an entry point (0 is "none"). */
 void __far *int_2F_GetEP( unsigned ax, unsigned bx );
 #pragma aux int_2F_GetEP =  \
+    "xor    di,di"          \
+    "mov    es,di"          \
     "int    2Fh"            \
-    parm [ax] [bx] value [es di];
+    parm [ax] [bx] value [es di] modify [es di];
 
 /* Get "magic number" (current Virtual Machine ID) for VDD calls. */
 WORD int_2F_GetVMID( unsigned ax );
@@ -240,7 +247,7 @@ UINT FAR DriverInit( UINT cbHeap, UINT hModule, LPSTR lpCmdLine )
 			return 0;
 		}
 
-		mouse_buffer(&mouse_buf, &mouse_buf_lin);
+		mouse_buffer(&mouse_buf);
 		if(mouse_buf != NULL)
 		{
 			dbg_printf("VXD mouse ON\n");

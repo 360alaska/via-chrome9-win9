@@ -93,8 +93,19 @@ do {									\
    float f = (dp * (SHINE_TABLE_SIZE-1));				\
    int k = vx_itrunc(f); /* VX855 v10.483 */				\
    if (k < 0 /* gcc may cast an overflow float value to negative int value*/ \
-	|| k > SHINE_TABLE_SIZE-2)					\
+	|| k > SHINE_TABLE_SIZE-2) {					\
       result = (GLfloat) _mesa_pow( dp, _tab->shininess );		\
+      /* VX855 .802: kept finite. A normal that is not of unit length	\
+       * (a scaled model without GL_NORMALIZE) gives a dot product	\
+       * above 1, whose power goes past a float's range from about 2	\
+       * at shininess 128; infinity times a specular colour of 0 is	\
+       * not a number, and the vertex came out black. */		\
+      /* VXGL .817 (second audit E-L1): 1e18, not FLT_MAX: the	\
+       * separate-specular path multiplies by an attenuation above 1	\
+       * after this, which overflowed again */				\
+      if (result > 1e18F)						\
+	 result = 1e18F;						\
+   }									\
    else									\
       result = _tab->tab[k] + (f-k)*(_tab->tab[k+1]-_tab->tab[k]);	\
 } while (0)

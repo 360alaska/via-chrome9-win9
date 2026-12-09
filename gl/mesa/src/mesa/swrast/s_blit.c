@@ -122,6 +122,7 @@ blit_nearest(GLcontext *ctx,
    const GLboolean invertY = (srcY1 < srcY0) ^ (dstY1 < dstY0);
 
    GLint dstRow;
+   GLvoid *convBuffer = NULL; /* VXGL .837 (E3) */
 
    GLint comps, pixelSize;
    GLvoid *srcBuffer, *dstBuffer;
@@ -207,6 +208,17 @@ blit_nearest(GLcontext *ctx,
       _mesa_error(ctx, GL_OUT_OF_MEMORY, "glBlitFrameBufferEXT");
       return;
    }
+   if (buffer == GL_DEPTH_BUFFER_BIT && readRb->DataType != drawRb->DataType &&
+       (readRb->DataType == GL_UNSIGNED_SHORT || readRb->DataType == GL_UNSIGNED_INT) &&
+       (drawRb->DataType == GL_UNSIGNED_SHORT || drawRb->DataType == GL_UNSIGNED_INT)) { /* VXGL .837 (E3) */
+      convBuffer = _mesa_malloc(4 * dstWidth);
+      if (!convBuffer) {
+         _mesa_free(srcBuffer);
+         _mesa_free(dstBuffer);
+         _mesa_error(ctx, GL_OUT_OF_MEMORY, "glBlitFrameBufferEXT");
+         return;
+      }
+   }
 
    for (dstRow = 0; dstRow < dstHeight; dstRow++) {
       const GLint dstY = dstYpos + dstRow;
@@ -230,11 +242,30 @@ blit_nearest(GLcontext *ctx,
       }
 
       /* store pixel row in destination */
-      drawRb->PutRow(ctx, drawRb, dstWidth, dstXpos, dstY, dstBuffer, NULL);
+      if (convBuffer) {
+         /* VXGL .837 (the advisor's MASTER_836D E3): depth renderbuffers of two element types (the window's 16-bit depth is
+          * GL_UNSIGNED_INT, as depthtmp.h needs; a framebuffer object's GL_UNSIGNED_SHORT): each value moved to the drawing
+          * buffer's type and depth bits (rows were sized by the reading buffer's type: an over-read one way, garbled depth the other) */
+         GLint i;
+         const GLint rb = readRb->DepthBits ? readRb->DepthBits : (readRb->DataType == GL_UNSIGNED_SHORT ? 16 : 32);
+         const GLint db = drawRb->DepthBits ? drawRb->DepthBits : (drawRb->DataType == GL_UNSIGNED_SHORT ? 16 : 32);
+         for (i = 0; i < dstWidth; i++) {
+            GLuint v = readRb->DataType == GL_UNSIGNED_SHORT ? ((const GLushort *) dstBuffer)[i] : ((const GLuint *) dstBuffer)[i];
+            if (rb > db) v >>= (rb - db);
+            else if (db > rb) v = (v << (db - rb)) | (v >> (2 * rb - db > 0 ? 2 * rb - db : 0));
+            if (drawRb->DataType == GL_UNSIGNED_SHORT) ((GLushort *) convBuffer)[i] = (GLushort) v;
+            else ((GLuint *) convBuffer)[i] = v;
+         }
+         drawRb->PutRow(ctx, drawRb, dstWidth, dstXpos, dstY, convBuffer, NULL);
+      }
+      else
+         drawRb->PutRow(ctx, drawRb, dstWidth, dstXpos, dstY, dstBuffer, NULL);
    }
 
    _mesa_free(srcBuffer);
    _mesa_free(dstBuffer);
+   if (convBuffer)
+      _mesa_free(convBuffer);
 }
 
 
@@ -763,6 +794,11 @@ _swrast_BlitFramebuffer(GLcontext *ctx,
        */
       for (i = 0; i < 3; i++) {
          if (mask & buffers[i]) {
+            if (buffers[i] == GL_DEPTH_BUFFER_BIT && ctx->ReadBuffer->_DepthBuffer && ctx->DrawBuffer->_DepthBuffer &&
+                ctx->ReadBuffer->_DepthBuffer->DataType != ctx->DrawBuffer->_DepthBuffer->DataType)
+               blit_nearest(ctx, srcX0, srcY0, srcX1, srcY1, /* VXGL .837 (E3): depth of two element types converted there */
+                            dstX0, dstY0, dstX1, dstY1, buffers[i]);
+            else
             simple_blit(ctx, srcX0, srcY0, srcX1, srcY1,
                         dstX0, dstY0, dstX1, dstY1, buffers[i]);
          }

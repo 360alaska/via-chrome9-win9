@@ -56,7 +56,7 @@ def format_checks():
         check(name,can_create(h,caps,pf),want)
 
 def clear_packet(t,fmt):
-    p=core.Packet(); p.cb=C.sizeof(p); p.abi=0x10000; p.arm=0x33445856
+    p=core.Packet(); p.cb=C.sizeof(p); p.abi=0x10005; p.arm=0x33445856
     p.op=2;p.generation=7;p.target=t.target;p.depth=core.Surface(0x10000,256,64,64,fmt)
     p.clip=core.Rect(1,1,4,3);p.z_func=1;p.write_mask=15
     p.clear_flags=2;p.clear_depth=0x12345678
@@ -141,32 +141,7 @@ def surface_checks():
               [h.word(q+24),len(h.native)], [0,1] if want else [core.LOST,0])
         if want:check('valid flip follows new memory',struct.unpack_from('<I',h.native[0],20)[0],0x20000)
 
-def legacy_checks():
-    # Offset wraps onto readable mapped RAM. IsBadReadPtr is stubbed to
-    # readable by the existing harness; the missing arithmetic guard is real.
-    h,ctx=linked();buf=ARENA+0x16000;g=buf+0x100;q=buf+0x200
-    base=0xfff00000;payload=ARENA+0x16400
-    h.surface(buf,g,0,64,8,8);h.u.mem_write(g+20,pack([base]))
-    h.u.mem_write(payload,pack([22,2]))
-    h.u.mem_write(q,pack([ctx,(payload-base)&0xffffffff,1,buf,0]))
-    h.call('_VX_D3D_RenderState@4',(q,))
-    check('legacy RenderState rejects wrapped base+offset',h.word(q+16),core.INVALID)
-    get=q+0x80;h.u.mem_write(get,pack([ctx,4,22,0,0]));h.call('_VX_D3D_GetState@4',(get,))
-    check('wrapped legacy state never mutates cull mode',h.word(get+12),3)
-    for kind in ('triangle indices','TL vertices'):
-        h,ctx=linked();eb=ARENA+0x18000;eg=eb+0x100;tb=eb+0x200;tg=eb+0x300
-        q=eb+0x400;indices=eb+0x500;vertices=eb+0x600
-        h.surface(eb,eg,0,64,8,8);h.surface(tb,tg,0,64,8,8)
-        h.u.mem_write(indices,struct.pack('<4H',0,1,2,0))
-        h.u.mem_write(vertices,b''.join(struct.pack('<4fII2f',x,y,.5,1.,0xffabcdef,0,0.,0.)
-                                       for x,y in [(8,8),(56,8),(8,40)]))
-        h.u.mem_write(eg+20,pack([base if kind=='triangle indices' else indices]))
-        h.u.mem_write(tg+20,pack([base if kind=='TL vertices' else vertices]))
-        offset=(indices-base)&0xffffffff if kind=='triangle indices' else 0
-        tl_offset=(vertices-base)&0xffffffff if kind=='TL vertices' else 0
-        h.u.mem_write(q,pack([ctx,offset,0,eb,tl_offset,tb])+struct.pack('<BBH',3,8,1)+pack([0]))
-        h.call('_VX_D3D_RenderPrimitive@4',(q,))
-        check('legacy rejects wrapped '+kind,[h.word(q+28),len(h.native)],[core.INVALID,0])
+# .813: legacy_checks (wrapped offsets into RenderState and RenderPrimitive) gone with those callbacks: NULL in the table
 
 def null_texture_checks():
     for kind in ('factor argument','unused alpha state','unused next stage'):
@@ -209,7 +184,7 @@ def main():
     a=argparse.ArgumentParser();a.add_argument('--output',type=Path,required=True)
     a.add_argument('--fixes-only',action='store_true',help='omit the separately reported open combiner defects')
     args=a.parse_args()
-    for fn in (format_checks,clear_checks,filter_checks,target_format_checks,surface_checks,legacy_checks,null_texture_checks):fn()
+    for fn in (format_checks,clear_checks,filter_checks,target_format_checks,surface_checks,null_texture_checks):fn()
     if not args.fixes_only:unresolved_checks()
     names=['src/vx_d3d_core.c','src/vx_d3d_hal.c','src/vx_d3d_hal.h',
            'src/vx_d3d_legacy.inc','src/vx_native3d.h','src/vx_native3d_hw.c','src/vx_native3d_vxd.c']

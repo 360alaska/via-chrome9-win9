@@ -8,453 +8,508 @@
   "files": {
     "VXDOS.EXE": {
       "bytes": 47104,
-      "sha256": "27795c305b44400775004de9d443b6205aed6431d4540a04729c2b6f8fc791fb"
+      "sha256": "db59efad1861d85165f5925679db542aa8b26562586f39cf2bfb64c7b9d7cf14"
     },
     "VX3SUITE.EXE": {
       "bytes": 52224,
-      "sha256": "dd72cb2afb8cc03797fa3a088f733c44b791dde5f9ac7df4bc6a3279266df7cd"
+      "sha256": "7a7212a186e690cf1217bac06f02273ab9beb46d66658d3f98035681f981aa0f"
+    },
+    "VXTNLOFF.EXE": {
+      "bytes": 34816,
+      "sha256": "834dab74a3d3cf50f0574f208662d39d7065506262c3b08136d6b07be6c20b74"
+    },
+    "VXFPST.EXE": {
+      "bytes": 41984,
+      "sha256": "030d82663fe5f01e654f5694d6c307cf3869c6fcf2bb0cbb809cb0dddd74daab"
     },
     "VX2TIP.EXE": {
       "bytes": 36864,
-      "sha256": "125cfd58898098d9cd1d19ff9fec0094d425bfa6642144265e3ba71bb9cba02c"
+      "sha256": "8c2e6400ab219ac1c73d00f08f15b98f4e137f359c97e5756180d6b494ae2686"
     },
     "VXTIME.EXE": {
       "bytes": 47616,
-      "sha256": "d6ff7917b891a6c749fe8c2052305f930528e332dda1b01e6323313352fe4f92"
+      "sha256": "9e92152469f0210c7911f6cd7fdf25c33036c37cbde90be8c3fe140d31ff8936"
     },
     "CLXPOVL.EXE": {
       "bytes": 42496,
-      "sha256": "82e2ffbd8fc6b629cde08909172eb591d58b3047ae1074daca4768d539fa04f7"
+      "sha256": "b352cc967ab01280c0d32c71164010273b6fd0872af41d01adba8452e8d4ea0a"
     },
     "VXRING.EXE": {
-      "bytes": 72192,
-      "sha256": "2575f065c686f5f15a494568c44a6362bbf7aca8ec88f8b4ba569166ecb3f5f6"
+      "bytes": 58880,
+      "sha256": "7268b473204ae0da6942bac8dee1f5751716ca188ce7610d590e35455cc5597b"
     },
     "VXGTUNE.EXE": {
       "bytes": 56832,
-      "sha256": "31f3a74f01b2b0d3df851a6519456b2ed17fb1a28c9ea03c08403c037e722362"
+      "sha256": "361d79d194ef811de5ec268229e8365dcf46cd7e6bbb92eca9dd2cfecc765181"
     },
     "VX98TEST.EXE": {
       "bytes": 29696,
-      "sha256": "c2843e355b2a1b3fe2f091472b97b60b9ed3fb18b5f227bdf52acd0bbdca4642"
+      "sha256": "b0109ff0d80ea4a4dacfab6f4b3d95066a6e972baad9dfa18400df64116a9463"
     },
     "VXDISCO.EXE": {
       "bytes": 205324,
-      "sha256": "02c9d24ec783bb97e3d5467a4f4fc8babccfeb7daaa907fc4457631fc4ccf68d"
+      "sha256": "5a1b22c0e50f5ca6cdae2b6fdc7ccea40307b25fdd88030436ae1e04285d0324"
     },
     "VX2SWAP.EXE": {
       "bytes": 52736,
-      "sha256": "851e5ab7ac53b1c2cd8f8561d6116755513ce5fa71919928f8309717bd1e1e2d"
+      "sha256": "54ebd492b5c60b0ebe39d3e9f40883f43ece2e5536e622fdb6d4be4a6cb84776"
     },
     "VXFLAT.EXE": {
-      "bytes": 99840,
-      "sha256": "3f7e68b98be16dd74f10d72126d67ebddc814772ef81810a3fce207eb556abf3"
+      "bytes": 100352,
+      "sha256": "673ded2e59f5711c5448a2681fb50b22fc67edcd703dcce3c339e303dde4725c"
     },
     "VXD3DMON.EXE": {
-      "bytes": 158720,
-      "sha256": "f80eaebb5ab22ffda3c6b4c52c8366c2d3b1d397df917dfa2481821d54b78e28"
+      "bytes": 174080,
+      "sha256": "a8f973a276be7c7bbbc82573f529e1d49ab1f7a309694181bb3dc2f8c771daa9"
     },
     "VXLEG.EXE": {
       "bytes": 51712,
-      "sha256": "a271cea13d3b8f988c586ca88f055e25c50ff28261dbc67e0d0ba83bd61317a9"
+      "sha256": "feb5560661eacb2c327b6c0ef9c2143d8ab3ce0ab2a205c971c94be5f8f4e780"
     },
     "VXSMPCAL.EXE": {
       "bytes": 45056,
-      "sha256": "2bb653c5e254f806d0c23818815a9bb15a15d24769785ae25124d47f2b0f3d8b"
+      "sha256": "e9eb00ae5e80bf14c0cd045138f9935814c8365b9e8d2d5a3f204417bdeece78"
     },
     "VXFLIPF.EXE": {
-      "bytes": 45568,
-      "sha256": "f8d00527b8d1c9cf2325f06630858a498ab9acb8ba0af0ab56f35f38ed66bf03"
+      "bytes": 47104,
+      "sha256": "e2f0b8b0f7ec2bfa51b72027002e41ab141b889e70e429730ea2de32ff4d5e89"
     },
     "VXKBENCH.EXE": {
-      "bytes": 82432,
-      "sha256": "1286f7952d45353bf940cdc3dc5c5843f0b8ceeebaba4d5bf9e2996206dad8b9"
+      "bytes": 95232,
+      "sha256": "f1a720cdec1dbeeb34cb09598707408dee8f6a8efd432f5bdb3fb71f460ed903"
     },
     "VXDDRAW.DLL": {
-      "bytes": 376320,
-      "sha256": "5f6106899b6ad9916bc376721167b47a3d56c7b2d5ab109ca83073c4a6099fb5"
+      "bytes": 527360,
+      "sha256": "7bb0de2b4a015580aae2fe125f4cd9d591a0dc003098cd17dc9b4acb45a6d500"
     },
     "VXCRASH.EXE": {
-      "bytes": 58368,
-      "sha256": "d1ec35d7c02f486fdb23709961f538a66744853865290cb9a736ac0eb0bae165"
+      "bytes": 66560,
+      "sha256": "9bfcac29c80a2694128d85fb70277b0f708d4a6cc08c7f8be83ef0f3d523a153"
     },
     "CHROME9.DRV": {
-      "bytes": 43228,
-      "sha256": "479138a6bef8aaa65d963f3e7d76f1c845382ccffc698fe620d2a5ef4b2c06e2"
+      "bytes": 44694,
+      "sha256": "6cf1105078733f3be2bb432cbb08e19e17ca99783a435b7c356efb42fa4d8ed5"
     },
     "VXREUSE.EXE": {
       "bytes": 36864,
-      "sha256": "de942359d4af1984d62acbc2c98b0f364e998a2804165ba6fe39113b6a4dec94"
+      "sha256": "0053f754a9f20c4f8b8a444a5dd52a72351f00d74b97aedc0dce5b8e821ea160"
     },
     "VX2GDI.EXE": {
       "bytes": 53760,
-      "sha256": "53d2cc27e09abddc82372a6b4bf419f780518f26785beb9cb624e1ffea60e909"
+      "sha256": "fe509af35fea3d4aa5f808d1735f62aa12addfe368902a2ed9e3d27885c472e1"
     },
     "VXVBL.EXE": {
       "bytes": 34304,
-      "sha256": "7789d5d33bd0dd8a5a8c653f221bb6bfd5277f92e4a2124df3183d8783152dcf"
+      "sha256": "fa95e86438665b4c4537067d07e5096274c529175eac314e166fae07cef7772d"
     },
     "VX2OVL.EXE": {
-      "bytes": 58368,
-      "sha256": "309f5e404ff2a2f4492485e1be659d1f961e8dd5b6042910de967c99bf3e18d7"
+      "bytes": 55296,
+      "sha256": "7b63d2932e36a7df1b96ec9d703d36557659a9f2cdcdf60015e14a762d8d3779"
     },
     "VX2SYNC.EXE": {
       "bytes": 38400,
-      "sha256": "96edae83ccfdb5cd1822a4ba51371d13564546ef4d6817dc68a907255a3013fb"
+      "sha256": "b3f1dfed1b6e08a77a611aa283700f1c1c164271b5815352a51dc2be5fc67921"
     },
     "VX2ROP.EXE": {
       "bytes": 38912,
-      "sha256": "905f1149728813a06ed580123b817cb73b4a85c5873862926e65ad7db6f5176e"
+      "sha256": "134e4aa6d0cb43dfc0c3d1e5eb2bf099f7a84316cd7b89978071b286097d08cc"
     },
     "VXALT.EXE": {
       "bytes": 45568,
-      "sha256": "a98f121d83b4021ec5a8f6086ea21abc4a8652943194d44a70959f1b5ed7a91d"
+      "sha256": "e15c139b236d4ed0ae9f84767d51563768505278a6af49e1fd886af4af5b0af7"
     },
     "VX2FLIP.EXE": {
       "bytes": 53248,
-      "sha256": "dc034032a282051822cf61762e61aa1877839b6389c338f05a59915f3a7df81f"
+      "sha256": "df843b0ffe35efccbff59d864188a3088b4a48aa3c78e5f027938e8a857edafc"
     },
     "VX2MODE.EXE": {
       "bytes": 62464,
-      "sha256": "2c0ac2007c7d3213c446031f4ebf3e65c7081881672a6fc70a1788916f55765e"
+      "sha256": "d1c80f82585591a6df833384cdcf62d983894f5fb920ed8f9afdab22b559e1c4"
+    },
+    "VXDDFIX.EXE": {
+      "bytes": 45568,
+      "sha256": "78ca9ea2c5868d896d2d0d0742bb589228dcee22b7d29749cf498ff5436b48dd"
+    },
+    "VXVSYNC.EXE": {
+      "bytes": 47104,
+      "sha256": "bca63e9cf867ae8ae45867d3074dd0a746b3fa54752988a72092a9240ee59125"
     },
     "VX85598.INF": {
       "bytes": 2819,
-      "sha256": "4ff7caf9e4b3ce96c550694a5c19aa876ea6f26b16e07684ee0ea8ade6e12ef9"
+      "sha256": "5f21d955c74feef519f13cab826d7bc9a77c91d900dbf31481e466c6ef391fe5"
     },
     "VXPANEL.EXE": {
       "bytes": 46592,
-      "sha256": "c0017c4bfc6ee7b6407b57ab8f47e993f64ddf1dbe58d3a3c9338496f0c82ec1"
+      "sha256": "f9dd348cdccbda9c9570480b5f7dc878271751dbf10ee6b1adfd912de33dc781"
     },
     "VXEP.EXE": {
       "bytes": 45568,
-      "sha256": "4cbbe272e3fbed09c4f1e8ef04c5585d2a929a3df1ad73fb45c776439ac6c224"
+      "sha256": "4aa605b9b430a066c231903e7419aebc6a5a950fa96fd65e22b3a60cafac2f60"
     },
     "CHROME9.VXD": {
-      "bytes": 428603,
-      "sha256": "092b0bf2cb7f1a75408824b9f1bcfafde8b852c073ebe8af2c35305d60b25c7c"
+      "bytes": 468987,
+      "sha256": "794c5ae0f331806e752ea001cee0fe9eab54e447c94253b138e4b3d20ad504a7"
     },
     "VXSTATE.EXE": {
       "bytes": 38912,
-      "sha256": "ded2ca990aeff29c73e8c5cfa6177433df01fa2d3a8ed18476f8e8c3c25a3342"
+      "sha256": "3fd26ea1ac7e70170e521ed07d520abcea0edc5bb4cc5170bd62bb3833537a82"
     },
     "VXTLP.EXE": {
-      "bytes": 135680,
-      "sha256": "f3ab74dc5d51fecc8a69f2ec3f6f030a8803bc75c26369eb5a57fe68878ee9fc"
-    },
-    "VX2DTD.EXE": {
-      "bytes": 51712,
-      "sha256": "183e10ad60c0b277f0631a8a23cc7e2fb9a2a8d7e0b2ebdf95ed68fe6addca67"
+      "bytes": 146944,
+      "sha256": "22b712f890f528e89e068c25cf58b7dcadc43480d7867c10801c0c26d0f78d00"
     },
     "VX2TIME.EXE": {
       "bytes": 40960,
-      "sha256": "157afc48cf627be9897115eadeff3aecc8202470a031d2ea004d89a77593fb17"
+      "sha256": "a35a3b7962a530f780464d5be8de7fb7b2c7ab73cb7510e54884cd58fcf64efc"
     },
     "VXAB.EXE": {
       "bytes": 48128,
-      "sha256": "8012943e5189d8b82670d9448a65fde176ccab86f777227fbee6b32d3463e4b1"
+      "sha256": "aa118c6b8e65bf9a24cb77bac292b66ba239aed428b8b32deb3a5a10dbc4adb2"
     },
     "VXRTT.EXE": {
       "bytes": 49152,
-      "sha256": "b7645823c11060180b69e84b5c4901218281e34b66cd2262413089b9a177fe98"
+      "sha256": "f0ee5f9039ae13ce71a957dd712018128fa2c2bd33ae0e9f2b3d1122c8f95de6"
     },
     "VX85598.DRV": {
-      "bytes": 43228,
-      "sha256": "479138a6bef8aaa65d963f3e7d76f1c845382ccffc698fe620d2a5ef4b2c06e2"
+      "bytes": 44694,
+      "sha256": "6cf1105078733f3be2bb432cbb08e19e17ca99783a435b7c356efb42fa4d8ed5"
+    },
+    "VX2DIBE.EXE": {
+      "bytes": 55808,
+      "sha256": "2cac437944df0171e10f938b4885a36e238bf30ea3925bfe2be04a10abeb5f7d"
     },
     "VXHOLD.EXE": {
       "bytes": 46592,
-      "sha256": "0073168c1ccccca260caf35a292a306a83cb770ed641b632af91fedb4b272336"
+      "sha256": "a11eeff43f6c1ab8d808f1fd4b5fc25e9d158ef194e3a79765133668896e10c5"
     },
     "BIOSRD.EXE": {
       "bytes": 35328,
-      "sha256": "3660e908232b4eea7b474d1dce2f3ef42585ea2607f9ee5f5b2f2ecc6f7d3dc9"
+      "sha256": "2d0c976a67bc8e429c29cecd7b752be88cc3cca2e3ee740c75aa1f8256a2f31a"
+    },
+    "VXDDPAL.EXE": {
+      "bytes": 36352,
+      "sha256": "96e576280f7286ca700ec6de4a0bbb4d6455993f84f4ae0d0d32a3cfc402b0c7"
+    },
+    "VXDEPTH.EXE": {
+      "bytes": 39424,
+      "sha256": "18801a09dcb44a138238f189f50897d1ef0d138a500e99a595ce50dc32be3f52"
     },
     "VXREG.EXE": {
-      "bytes": 56320,
-      "sha256": "df2eaafa44c1c5165879786c2137aec04a8c7ad675ebb0aafe2b23e289a7bfeb"
+      "bytes": 91136,
+      "sha256": "b55143c4815988412ef0213ca8c4dec398ea572457110e2d795df963ad2cad13"
     },
     "VX2OPT2.EXE": {
       "bytes": 46592,
-      "sha256": "0f8950674db9e8836e40f79cddee16853bfbd04a0e667904b4510fa535a9a309"
+      "sha256": "4897bb69b5fcf3be3231087b36af0b06b29012fb53556733b1334e074ff24513"
     },
     "VXGL.DLL": {
-      "bytes": 2310656,
-      "sha256": "9719f8ca34f4d29260b86244f7a2827f9f3f8fa9c025f5f4f7dca804ea5a3179"
+      "bytes": 2465792,
+      "sha256": "61ad3acd807da8b233c62b70148a8a2ab8f28f22bf9ab555bc48d696bf158230"
     },
     "VXRHW.EXE": {
       "bytes": 55296,
-      "sha256": "bac425be771d59404bbfb5bfea494955a0a821dec6d92a120b4af3e33e6f75f4"
+      "sha256": "7532e7001ef84b97326774af95bba7035df7d65b32ebad859537938f0ee87428"
     },
-    "VX2PRIM.EXE": {
-      "bytes": 53760,
-      "sha256": "c4eec531dc87343fbcda8a54bdbfc2ee69a54ed8043a787ea17fba7454ee1955"
+    "VXREV.EXE": {
+      "bytes": 55296,
+      "sha256": "cfd088a2e5b0601739d31bb985dfb71877dece3e74ca780bc850b1a8c7881031"
     },
     "VX2STR2.EXE": {
       "bytes": 55296,
-      "sha256": "da2bfcf33b87a169135f34175fd5ca0ece2205268521c52ed05387b6ebb1f79c"
+      "sha256": "0a95739aab6e7d5cfca2d8a2f9e3a940462a8cc88a69a233e980bb7d908498a7"
     },
     "VXGAME.EXE": {
       "bytes": 63488,
-      "sha256": "e95b48ec68134a11af2ed75b207a1abdf4bc50abb943e691b350d8ad167dc8c2"
+      "sha256": "50e848d698c660755c1a923a7a0d687bc080de6d301484dfa8ced7aeab229bf0"
     },
     "VX2SDIB.EXE": {
       "bytes": 50176,
-      "sha256": "1fb3baf454ced45da5406564623b7c6a05a417453526696aa9d7e630cdf9ade2"
+      "sha256": "feedfc9ac4e88d34d08fae7a8a95d04b85e4e16c692f3f415f9233a796b85f2a"
+    },
+    "VXCKLM.EXE": {
+      "bytes": 41984,
+      "sha256": "7f6163fd65d1004492bd1579c6ee40daed2a4f90ac1f618b7f82b0bb78975b6d"
     },
     "VX2BARS.EXE": {
       "bytes": 27648,
-      "sha256": "3e8a1e131f9c74bf7c65ada7bdf8121d8dc3b8b1336654a97f368bb5702b6dff"
+      "sha256": "b6626d8079ca042ea164c03a6cf54b58cbaf573b525e897b9d53dea2baeee30f"
     },
     "VX2BLT.EXE": {
       "bytes": 41472,
-      "sha256": "10d00dc8cd76834274abae7137c04befcacef9c0316bbc44636235ea2934fd58"
+      "sha256": "241f37addbcdc2dde7cbbaa7c5798c01e2a6d248d584c9880acfc8f519df35c1"
+    },
+    "VXRTFMT.EXE": {
+      "bytes": 44032,
+      "sha256": "1257fb8a92aa0cae4f8630fa4271ea16c2e5d53d91313c407a6eda5f32c0f1be"
     },
     "VX2OPT.EXE": {
       "bytes": 47104,
-      "sha256": "3145913f6113ab20838f2e3e3e57a0ed1c70ec553ecd16ec6b98b8aac97f545f"
+      "sha256": "03e8844753239694e00947716fa11e1e6ea3a829b39ddd1fb8b0fd917a865e20"
     },
     "VX2CUR.EXE": {
       "bytes": 45056,
-      "sha256": "a0c967a0020cc2d207b92f9b865795c9a996ac003b397776e3abb7273ae49282"
+      "sha256": "0775b94b80cc687848ef50dc6c20c33ce5084b7278d17f19db414f8781c6c661"
     },
     "VXDCI.EXE": {
       "bytes": 36352,
-      "sha256": "1589a31bc7ba8c4d9bbb1eb33a371b3214355fe1dae4898061da180c0c56b25e"
+      "sha256": "1abc83fad9ea42ab1a057fb9f33ec95e4c55492e3746c82f7942bce9428848e8"
     },
     "VX2DLAB.EXE": {
       "bytes": 70144,
-      "sha256": "5ca6458219415f10d1ae90ad65e6b40a2341e9201c44f56098f10bde2d27c9d7"
+      "sha256": "0b1733a2a7e23caafb5cc8a0b05b5d7548fb70f16090a4245b201c537e1ba0b1"
     },
     "VX2DKEY.EXE": {
       "bytes": 39424,
-      "sha256": "49ae958cb53876d11c7bfa9b5aa63cd97768555d08dc0449b9762de6782bf268"
+      "sha256": "7f12b06159206ef95554b9ed1fb44236999ff2e04b1b1d3bfb8b29072c0c328c"
+    },
+    "VXCKFR.EXE": {
+      "bytes": 38400,
+      "sha256": "739654a35d9ca10fbfb015fdc8263b142621ff347ddb309387b5ab54bffa0ab9"
     },
     "VXKEY.EXE": {
       "bytes": 37888,
-      "sha256": "0ae8ae20064c4bfebac04d350722371725846f80bb7b0855192a6a990f1df4de"
+      "sha256": "894b2973bbfbd7a5834f9e5ebc293521d9e058d042a74e63705a8b546c6a3fba"
+    },
+    "VXVSOFF.EXE": {
+      "bytes": 51712,
+      "sha256": "addf80e8214ca63b17f1c4ea0b6cc1f2ad19f6c27010f4ce025d45cc30a5729d"
     },
     "VX3DM1.EXE": {
       "bytes": 43008,
-      "sha256": "e1d013c49c4ad4a6e3b921b3baa489a75e71aab1c519022fec45c45949c59c75"
+      "sha256": "7e4ff7abbaa575cd3b9982c4441f8c84330c6809f1c6ce97c2d85d0c54b5acd7"
     },
     "VX2COL.EXE": {
       "bytes": 42496,
-      "sha256": "05a7d636d68e3f67640d7323db482c4caa97458a69a5ec8a6c1470475e07e852"
+      "sha256": "1b1038a737a926dabde5bcd2be09a2637749fb3da2eab92d5fc8e108eaf6a93c"
     },
-    "VX2SDI2.EXE": {
-      "bytes": 39936,
-      "sha256": "cbb8c2f5704845e5f275f9149ae7c97c81805ce757e618f5172dd6c593156021"
+    "VXGDIAB.EXE": {
+      "bytes": 38400,
+      "sha256": "f86e1eaf300905eb2dde2a4fbc5892206ab351e4e1074c8c963642ffc9288edb"
     },
     "VX2CRT.EXE": {
       "bytes": 35328,
-      "sha256": "e668d24e414493e10fa823d4c806879502f58a5f25d64fbf81530f13a3bb7caa"
+      "sha256": "ded09b0bfe308c853ec1f526c83b4122e828b200afd3ec2fded7439b0dca6198"
     },
     "VX2TUNE.EXE": {
       "bytes": 47104,
-      "sha256": "718003786d931185e7a57584eb4adde418a1c8064dd3ce608f950ef892d0868b"
+      "sha256": "d9951f171780dfbea726345a9dfb869529263fe14ec21c942166bffccb19102e"
     },
     "VX2KEEP.EXE": {
       "bytes": 53760,
-      "sha256": "3102b5f909cbd4fd1491d569b9239117a81f0ef5370fd982794546df58a4a8b6"
+      "sha256": "b7bcc64e8087c2492a99d19ed932c48a8c9e5569f4b2a1f0828c1efc8eaaacf4"
     },
     "VXTEX.EXE": {
-      "bytes": 85504,
-      "sha256": "d8289c46e940eda98bce2b3883d525e7ae698321286f8238714b2d453b73ef93"
+      "bytes": 88576,
+      "sha256": "7890b861146f51e62513dc7989980c4790f61ae9d805c9506b01f5ab9a4d177a"
     },
     "VX2HOLD.EXE": {
       "bytes": 43008,
-      "sha256": "16c74cc7c773a67623c6d20d50c8dfc6351d8508029eefb850057eaa15f9e8bc"
+      "sha256": "1340ac253fa31c9fee3e997f795ddc5f6defa428fc4db949cecd7abb5af39bcb"
     },
     "CHROME9.INF": {
       "bytes": 2819,
-      "sha256": "4ff7caf9e4b3ce96c550694a5c19aa876ea6f26b16e07684ee0ea8ade6e12ef9"
+      "sha256": "5f21d955c74feef519f13cab826d7bc9a77c91d900dbf31481e466c6ef391fe5"
     },
     "VX2CYCLE.EXE": {
       "bytes": 36352,
-      "sha256": "e79b654e7c05b25b4084fd2efa9b9f2ef80e619a0ad83f81478fe74fd767d115"
+      "sha256": "945db36c793b9efb48a66dc73336cd808a8be57f9f9cf08ca0be0e86b95332aa"
     },
     "VX2READ.EXE": {
       "bytes": 46592,
-      "sha256": "9ec5345cc0e3088aba36a4a9eb995481c8c76b0f609a5dd83f880d21a2cc1b1a"
+      "sha256": "d5d9dd6911bf807aa5bbe7fe304a40604bfbc7fa1ee96e71c14a98b341f46fd3"
     },
     "VX2DVI.EXE": {
       "bytes": 58880,
-      "sha256": "4c4fb9add03943e5abfd028aec29cffc445a5776201b3c11d47a1a10f360ad9f"
+      "sha256": "0a840e2448f8e0e0478218fc54a80c8cce61b99b8b4b8304d4e3242920a6d0d8"
     },
     "VX2LINE.EXE": {
       "bytes": 49664,
-      "sha256": "b4e5375b3a042e9fd27edc778f8fc02f9aa339d2dca440ba798dd0a0962722b1"
+      "sha256": "738958daf767c78a4d5a0ea79e7c8c9053d2b8f0be284817c22468c1742b98c0"
     },
     "VXV4.EXE": {
       "bytes": 35840,
-      "sha256": "98dfc9152d1d208e02baa599dd89dca63ec8e7387c3177f5e061a5c297cc31df"
+      "sha256": "ce8c41c78a7969c336b8641ad272aac5494734102671e0404752d8dc111cc5b7"
     },
     "VX2ASYNC.EXE": {
       "bytes": 50176,
-      "sha256": "b95739a0742237b75e9bed9367a985a710d9956269f9e95861d388ee493f0eae"
+      "sha256": "2d1cba2a84c826f07a39f69549ae4a4d9a7d308c0fcac97263fade2ac7f8085b"
     },
     "VX2STR.EXE": {
       "bytes": 48640,
-      "sha256": "b1cd40717ea78845dd65c0a9cfb194f85c327d3ff736c4a32b8cba929a580fb5"
+      "sha256": "363b6c428ec116ce661b9e8b2b25b57ff5df3b36587c7411c1a28a326da2d6de"
     },
     "VXCLIP.EXE": {
       "bytes": 47616,
-      "sha256": "6938860e7c57f035e5be0b36bd11ee1175d95e1b025a18a3d5840c57f36220d6"
+      "sha256": "f736d1566fc0eda523eecc2456ed21bf770f7d0304e2cfcca4f663e05de75733"
     },
     "VXSTEN.EXE": {
-      "bytes": 61440,
-      "sha256": "91b8f9dd4b107de418dd3db2af9ea9d72d851c7fde12f7242490c8941529715d"
+      "bytes": 60928,
+      "sha256": "5cc8ee948fddb8dcf6925fe1cade9c7d64173ad2dd0aab6bbe8a93c06e797e1f"
     },
     "VX2PROOF.EXE": {
       "bytes": 58368,
-      "sha256": "a80ad5755c91ec200638ce160a2f225edf6387aea8196cf812c132d9a12ee4be"
+      "sha256": "c4d7c259137c617becc1051f5e7e3944f91be024c475f26cf10e86d0a008095e"
     },
     "VX2D8.EXE": {
       "bytes": 41472,
-      "sha256": "6614bb4361b412dceed8912e627ba2f8e8555d357d9056b90085db37657aa80d"
+      "sha256": "b1ef65cbfa7ed72e8f685bdb2de863a412436e79485a03e15336467489524885"
     },
     "VX2CONF.EXE": {
       "bytes": 44032,
-      "sha256": "4374c2fe5e5051698eee7b8e573590899d2ca77743306c8269a1c4f102df30ed"
+      "sha256": "9bd7a181a54d70101abb9572f6e626a7c64b7f931cf7c24cf6867146356a3837"
     },
     "VX2SAVE.EXE": {
       "bytes": 44544,
-      "sha256": "071aa0c53fc5f82c36cf0633ed6ee3b73de33dbc36f1a1e0ffce813fcd1c283c"
+      "sha256": "6ace3a4ab12184cd19b01d8dc56ef4cdbd315892f6be85aea94df284c2530377"
     },
     "VX2FAST.EXE": {
       "bytes": 53760,
-      "sha256": "647e5fafa635051c027a5e2dba7fff96c58c31a7266d45e6398407a4be82d1ac"
+      "sha256": "93c2364151223e54f557bc83f27429ee40b4f2fac7dadcce3ca64c224ce9b24f"
+    },
+    "VXINJ.EXE": {
+      "bytes": 35328,
+      "sha256": "88f87e51261602590fcde8daa7b007b41ec692e2b1dacdf2e04b5fb4b507b779"
     },
     "VXSEL.EXE": {
       "bytes": 24166,
       "sha256": "b83a3bd3fd4f166bde0581f5866a042c277c499016c9c79f09d5c117305d15b6"
     },
+    "VXOBJ.EXE": {
+      "bytes": 59392,
+      "sha256": "2a97e1fccf6805aadc2fa522735956dbf9387cb7f7cfe9a19914122d9a0db310"
+    },
     "VXIDLE.EXE": {
       "bytes": 33792,
-      "sha256": "90cb73a10bb9e3c58cc25dacf9bc608e4690bf0572617f11a809b182179c39ce"
+      "sha256": "1faf693dab6f140af2ceb3f6d6270db22b15db96a67f84101a0203e0884b5346"
     },
     "VX2AUTO.EXE": {
-      "bytes": 97280,
-      "sha256": "631eedb53c30e8ded2c5d406a3551bfc83a010f84ac6fb6a7f20d3bb29a74d4b"
+      "bytes": 96768,
+      "sha256": "c5449f59bb3c86fdc2c57476892df42ad8e4eaba662e2890711d8c9f2a98f318"
+    },
+    "VXFPU.EXE": {
+      "bytes": 44032,
+      "sha256": "9696bc662077d936c190d2469ff00979a4d27128f1a5ef8a09dc57df5a300f2b"
     },
     "VXNOSYNC.EXE": {
-      "bytes": 56832,
-      "sha256": "f25cf33728dd7e1bdfaf33627095f90a42af4c9305576b3dba36727d5e73cfaa"
+      "bytes": 58880,
+      "sha256": "6b40828e4cbb113ca561900231bcc230f824c0e881672731d4ef0715590ed250"
     },
     "VX2OVL8.EXE": {
       "bytes": 37376,
-      "sha256": "a26c5c32facdbd8d9465c8e22b8ed6fab620db5d85aa1279bbaf0d5b5ebad405"
+      "sha256": "312619c76cae3360134e16ada9424be930aff7f328185e0f66554d21819dc6a4"
+    },
+    "VXGLFB.EXE": {
+      "bytes": 43008,
+      "sha256": "b15897b2af75a9126a3cd27a9ffa31f129a3dd48dcb3c7fe67da11aa042490ff"
     },
     "VX2COL8.EXE": {
       "bytes": 38400,
-      "sha256": "3ec74640a7ea092bdc07ee569343841e981c0baa61032a4094c631466b4a0a41"
-    },
-    "VX2STRX.EXE": {
-      "bytes": 56832,
-      "sha256": "83c0255d2a9413e82bfcfa6b1069272e43fa446028fa17b8296bf6a0100d6073"
+      "sha256": "e7d33d8dbdbd5fe92f8a6e379f5325f73981ce16f1006574860934747dfc7ac5"
     },
     "VXPRES.EXE": {
       "bytes": 47104,
-      "sha256": "1ab78356951044adbaaee55b738bdcd2a0611b46aa4de3178cd32973035593e2"
+      "sha256": "d17a30952ffdb8a3ee22ecee27818fc8bb2a98060baabf3e806284dc344fb154"
     },
     "VX2EDID.EXE": {
       "bytes": 35328,
-      "sha256": "1bc33d0363658876909f784cedb4d22d3f55246ff2d2f282c33589d744a914c5"
+      "sha256": "3f2a4bbb9f619db6f92726cd17107634d785d1f04315e7a3e5b712faeb555918"
     },
     "VXHANG.EXE": {
       "bytes": 37888,
-      "sha256": "07c384e29e35093db7d5f85bdeacdf3142a62490fbe877c8e4cc6b064d061836"
+      "sha256": "7a9d77024ca62cf3d92a34785db53d93cebfff18cacec8b4f86a44cf30a6316a"
     },
     "VX3DTEST.EXE": {
       "bytes": 71680,
-      "sha256": "fcff6f835b932c5e76590952f6ffd94a0181b2a66c982614a3d900f59ac3e93c"
+      "sha256": "309a82b3ca94974ef18ac68968a2f2872a6c07de095f759ceb74c08e3e66dc34"
     },
     "VX2SPAN8.EXE": {
       "bytes": 37888,
-      "sha256": "a34a4a141b4258aa454db51ed8389c12bc2da7fac30a1f26f191c57aa11415a7"
+      "sha256": "26c483bc31fe1fc68e1bc6783bc352e5549345b48a3be24a7338ea86e3bb013b"
     },
     "VXPSP.EXE": {
-      "bytes": 46592,
-      "sha256": "2a286a03c26ba1ef991e2085f4925885fa310784037dc28afd674d0958c644fc"
+      "bytes": 47616,
+      "sha256": "03241b2478b1073aa852d136f400c40eb96f9d454b55ed8597a4ed41e0fac605"
     },
     "VX93D.EXE": {
       "bytes": 69120,
-      "sha256": "02da35680db1321c10777a8dcee6bf5eedfdb5e0270588ecc3ae62e5fa409402"
+      "sha256": "1e80626803abadeb8c709318fb431b2bc4f770f3eaa6beeb1beb22618f35de3e"
     },
     "VX85598.VXD": {
-      "bytes": 428603,
-      "sha256": "092b0bf2cb7f1a75408824b9f1bcfafde8b852c073ebe8af2c35305d60b25c7c"
+      "bytes": 468987,
+      "sha256": "794c5ae0f331806e752ea001cee0fe9eab54e447c94253b138e4b3d20ad504a7"
     },
     "VX92D.EXE": {
       "bytes": 38912,
-      "sha256": "64cf764406555e74a44e24ce0bbf2dedefe208a5c9270e8a8b1287e146f5bcb0"
+      "sha256": "419851e64b3bce85c4e349ba71a9b88d205ae39d0a28744067158d3064f7b05c"
     },
     "VX2FIX.EXE": {
       "bytes": 45056,
-      "sha256": "9eef51b399436a887e557c56e099709302ec2be34dfec167f5fcdfc1b329a369"
+      "sha256": "a258e69229602ccbfe0e8b1a73fddceb83a7e66625e149b7e892f2ba40a7ccb4"
     },
     "XPDUMP.EXE": {
       "bytes": 36352,
-      "sha256": "62dcb3d00828f4d134ff37133d0a3db12b2bec149b8dd4c00f52bfbef60640e2"
+      "sha256": "dc7bfcb3865d06744ddfb2b231e7e46e934de45fb036ed6202d4805192042eab"
     },
     "VX2GAMMA.EXE": {
       "bytes": 52224,
-      "sha256": "3754f007e32cf498c105e1fe12869e495bacb0536d22419c876f18935a6af61d"
+      "sha256": "f5bb812922d4a180368b4f72e61e7c43b842f951169c0dd5f604c2aee8c19f3f"
     },
     "VX2BENCH.EXE": {
       "bytes": 51200,
-      "sha256": "4190df33a2709e4658e0b305acf3738c8c29fe05bdb7d2b5f6d6c92e261de9b9"
+      "sha256": "df77d9c299354377bd9afb3a45375dda573f8e216485ab5ec9920b1b50880005"
     },
     "VX2WIDE.EXE": {
       "bytes": 48128,
-      "sha256": "de418e6749feda2c02af44d8f4f6e0c7ed8e469530f1374529d5ff25fe7b465e"
+      "sha256": "a19f8ae6e355f54e2341eecd3a3223ff8214a8087d28e196f348cdaf535edf90"
     },
     "VX2PAT.EXE": {
       "bytes": 41984,
-      "sha256": "6b478899562c9eb32900ac08015e062e2c0a4007016a3345da333d3fe9bc224c"
+      "sha256": "574fae829be05d10695176d1235082b7d60b51db41b46491b38ed8f4d3ef2659"
     },
     "VXGL.EXE": {
-      "bytes": 128512,
-      "sha256": "a261616c967567579f972b52753336236b321a37eef9e04e82c164d421ade5b9"
+      "bytes": 132608,
+      "sha256": "c70dc78bb810e4ee3f98c9a4ffda14752b582f25864be9dc3c48eca5a98445c2"
     },
     "VXDX8.EXE": {
-      "bytes": 61952,
-      "sha256": "13e6f242b3c4f25562675588e3d81bee8e94a951e619bfe64d6da22836ad92f1"
+      "bytes": 336896,
+      "sha256": "e712231ff2eaeecd060c8f0178476cd1b086b1223d48aaa23b29b60ebdb59171"
     },
     "VX2TRN.EXE": {
       "bytes": 38912,
-      "sha256": "29a3c4fceb33bae219934049b9b9ecd76490e5d759f839a28f41eac7d11597f1"
+      "sha256": "e0de4ff52f4ba31ddfe39ed0f9b7fde12b7d358533dfbaa771e1730fd80b63e2"
     },
     "VXDX7.EXE": {
-      "bytes": 165376,
-      "sha256": "d9cbce60709adcb610cd15350ba61ae6b993fc65886ad319b5d859a40ca39c86"
+      "bytes": 168448,
+      "sha256": "ae4b4ae8f835b45543f32d23d113b71f3d649256c11025d1b41d03b4369e3755"
     },
     "VXFORMAT.EXE": {
       "bytes": 50176,
-      "sha256": "dc89c6fab4c5ae17788d49b05fb6e2d6bb4d76e80edb5757d17492c50041a673"
+      "sha256": "5aa96c47ef753006c69e9b06dab053ef0cf372eac1322b42bd3f17c289b10d04"
     },
     "VX2MEM.EXE": {
       "bytes": 49152,
-      "sha256": "3faa6cdc54d947517dfc33c69c38fce59135696d631612ee0735052e359f9341"
+      "sha256": "5160186ccf8ac377ff42114ce5b4d799cd29c80b729b0764d30bbe449cfc337b"
     },
     "VXPROBE.EXE": {
-      "bytes": 66560,
-      "sha256": "f1bf5e157f7d183b4ded734b0d9168cd45485126bcf5a5600dceccf4a09d45d6"
+      "bytes": 67072,
+      "sha256": "23a83af089f92563b5305e03d1d9548dc83b1d091a2ac440fdcad5ad57e5e3fe"
     },
     "VX2TOP.EXE": {
       "bytes": 37888,
-      "sha256": "dd7a3677e06e6b9312e59816ff604134b0524e9709a40cbf1d59ceac30ee6686"
+      "sha256": "27847ddd3a221417f04ff64ef3cac60c6f5ef7c9b9164d8df39150df2dece46f"
     }
   },
   "source_sha256": {
-    "gl/common/depthtmp.h": "d16dca44fbe61f6f98aa3445aa160f2e5e7a2aa369884ecf21eb9aa9ffa253fe",
-    "gl/common/spantmp2.h": "d83c8675970cdefcdbb4291f0e9e9707e54c8583cb6402f7f4e22d3c5372df09",
+    "gl/common/depthtmp.h": "44f1ea74ed4cc533062fd27ae88caeb354a3a61ac0e68146b4324cf46dee53da",
+    "gl/common/spantmp2.h": "50cf70c4e9003143499a44f7e0d493d1b8a62da5f7f8bd23ec1cfd0ad9d8f662",
     "gl/common/spantmp_common.h": "dd8509cf322cd5a4fddf86bccf48983eb575b94fa5ac9f8b1492711c179767aa",
-    "gl/common/stenciltmp.h": "0b482fa7d9684453c85a64f717e5c355b4ffe4ecf78026b83bfb00650bb559bf",
+    "gl/common/stenciltmp.h": "0390f262fa57095c07efe8d502e785b9e380b3b8381618c81c480d19df8640eb",
     "gl/host/ddraw.h": "e7facc8d15bab8488dc06122bf1a5eca0ebe0d39720aaa38b10aadf006914c96",
-    "gl/host/vxgl_host.c": "8282dcd7de712b563142737237743ead22f33997958f87e74724a961f424bd3c",
-    "gl/host/windows.h": "40a4391368653609cd3ffa58ce7dd0e0f92f33d60fe5df5cbca873f1e3a5f920",
+    "gl/host/vxgl_fusetool.c": "ff4a02a8849d4c40f4afbe441dbc54b6e988a43c4be22ca1ffdb41c7fafaaa31",
+    "gl/host/vxgl_fuzz.c": "8b59a39393ec2a3ab59efc36b1c5b708844b56e91d5711df281eed6fa7a1347d",
+    "gl/host/vxgl_host.c": "3d78bf00f8f188dc25ee73d7094c1dac4d01dbfdf76bc28a7ab227e54885a65b",
+    "gl/host/vxgl_procs.inc": "10ad424dd23e3ed53fcaaa25d8a7e74b4d2e036c6722b3545d3f51fcc4ea1225",
+    "gl/host/windows.h": "4b78e53ab9d7a6c3c07bd7c1b8e2bca9d6e8514c93bd52c56b16fc3bc2bd9ef8",
     "gl/icdlist.h": "a6d84aa5ffd2cf2fdad300129c9c52dec2b3c06afb01c56fcd862d3d87835d2a",
     "gl/mesa/COPYING": "e8800bd573e8f844a5b87cf43cc4d55767314b4e95a6092cf26ce9c6ed00b877",
     "gl/mesa/include/GL/Makefile.am": "5badfd540df591cec3ccc7115121a2dec3c0628dd2fe807d9c9cc4ec31ee1691",
@@ -495,7 +550,7 @@
     "gl/mesa/include/GLES/egltypes.h": "0d83ab311fa8e52e4af364d6403e7dc814aaa360a9130c2ec0693a2d9c05ae74",
     "gl/mesa/include/GLView.h": "e72c2c69344003ba816b8fbc82d94082b44cecb91893ad599e4cc9349986aa14",
     "gl/mesa/src/mesa/.gitignore": "8da1c39b99a6fd614d773d9ab213592bb4c5a2ab41bcc9e7ef9818dfe78c146f",
-    "gl/mesa/src/mesa/Makefile": "c9d49f31146ca59915b8d35b668b21f98456f0f07cf195649ff7b9fb9cd90fc4",
+    "gl/mesa/src/mesa/Makefile": "f0558585c7fec0e9ccaefc9b621d724f0e6abf236e0ee9fb353e839552ff7fa9",
     "gl/mesa/src/mesa/Makefile.DJ": "33bd01480def7197c5adb76ef353124f99b7de8499cdc9c8e8529e93314ff408",
     "gl/mesa/src/mesa/Makefile.mgw": "123a96427a207a3261a8f96b4cbb1f2374a245bc4ada7f5bbd5db09f00f7706e",
     "gl/mesa/src/mesa/descrip.mms": "badc459e80628e8ff84e073a7792f6fe3a66d6a6075e78718da49739d56a7a47",
@@ -503,7 +558,7 @@
     "gl/mesa/src/mesa/drivers/allegro/direct.h": "800858f5fd015eef6259b1eb3e8d57e3ff300fe109d40b780db3da632afb44f8",
     "gl/mesa/src/mesa/drivers/allegro/generic.h": "f6ce3de34cc0c91d36fff72ca171562f2115c834962f4dbc8f8d5dbfdc72cb8c",
     "gl/mesa/src/mesa/drivers/common/descrip.mms": "6c9782d7e5ec9cd85c91ccb56f256df3427cf99d4d0a6984696302aae66db6f1",
-    "gl/mesa/src/mesa/drivers/common/driverfuncs.c": "78c8840745b26f114c38663a72097f36753fb1b7419f2d85b72d08e5c9bb3017",
+    "gl/mesa/src/mesa/drivers/common/driverfuncs.c": "54b1810d4aad98398cb3a88a8b9791cec76c3a997dd3cbb1125c502693e2ba2b",
     "gl/mesa/src/mesa/drivers/common/driverfuncs.h": "2700319b9fbbe517c4f6dac9c920c1e988054e3e8403bd0bd68b4b595eca400e",
     "gl/mesa/src/mesa/drivers/common/sources": "2c3bc09cb0b8b9ccd80a586385c7670201c4ce83e3ad41dbb5c447fc0688bc3c",
     "gl/mesa/src/mesa/drivers/d3d/D3DCAPS.CPP": "27ac2f3ef45fec8f1ce33917b9e7093891b6c1884a29c3d60d1cfa6fa7dfa9e8",
@@ -629,14 +684,14 @@
     "gl/mesa/src/mesa/glapi/gl_table.py": "c188c1e683e9f28446cdf4ce3a01fb45623ba0516d5aaa00ace0897a0cacde3c",
     "gl/mesa/src/mesa/glapi/gl_x86-64_asm.py": "b7fcfb7ee25d29fe51afdb6e5f3bdcf68b26abccaea5ed24ce108fe42cf18c90",
     "gl/mesa/src/mesa/glapi/gl_x86_asm.py": "79a97eef53682594058a1154ae338c5c8dd88ba5a785ac706522b1bc2ba755ac",
-    "gl/mesa/src/mesa/glapi/glapi.c": "dc4c119cda7ff7aba061ec2c90100afefc63d7f8bb40a9eebaaabe313d48ab26",
+    "gl/mesa/src/mesa/glapi/glapi.c": "07d44a655b4c7761c24eeb89d4cb4be0b322adf40e8f2132aec6cf767f64003d",
     "gl/mesa/src/mesa/glapi/glapi.h": "2a9426c9d74407a5e0c7049828667f218934c4df08ada35ef7985dc9280a7666",
     "gl/mesa/src/mesa/glapi/glapioffsets.h": "4cf1113b57cca8ac4f45bd1f74d80c35f8eed8c7d9d7620696843e936f55ab78",
     "gl/mesa/src/mesa/glapi/glapitable.h": "ae037450f4cb564d0e1940e7e1f9b2856814afa2169abb5ee8b93a04e4e1934f",
     "gl/mesa/src/mesa/glapi/glapitemp.h": "0b28ad495ac25fd7510dd461e6a0d25d7257ed15b899696d29ecfa1a6fdc6dd0",
-    "gl/mesa/src/mesa/glapi/glprocs.h": "e36376c0390edfbdb37f33a3fed5806d19d801ce8dd3ec06551ea9daf3bdb38f",
+    "gl/mesa/src/mesa/glapi/glprocs.h": "b34935b914d35fbc473dd2b35d2b7efe936f25a01c79beb04d2f1b0c682cac55",
     "gl/mesa/src/mesa/glapi/glthread.c": "50b8f652a906f6e14fb61d86ba705599c69c8306e3f6909fbdf70e4154845ec1",
-    "gl/mesa/src/mesa/glapi/glthread.h": "238c04c5792978f5c3197eb646576410820784ed961af8d30852226f45a505d4",
+    "gl/mesa/src/mesa/glapi/glthread.h": "8d96f9b7504ed9237956d5431a0a5b4ba31f2a36337937032d2761f878eb6744",
     "gl/mesa/src/mesa/glapi/license.py": "9f11bc368fa08ad8a0fed990e5d54235425e4d1908625a4b06e860bb9aa1352a",
     "gl/mesa/src/mesa/glapi/mesadef.py": "b35a1b00451f286b66966d93cb800401e23281a980f84e982c71a966874e54af",
     "gl/mesa/src/mesa/glapi/next_available_offset.sh": "4b43e59bc8dfab2b8787e5b207a15ad1d7340cc6e63235513eccbff5e0228a6c",
@@ -657,12 +712,12 @@
     "gl/mesa/src/mesa/main/api_validate.h": "f46f4755848cd3764783c2dd7f44d036e3312e393053470ec46fbcfe91d5e67f",
     "gl/mesa/src/mesa/main/arrayobj.c": "fb293b1d3984e27fb1923738616ddb66f98f8dc739eec2beffe1247133f6382e",
     "gl/mesa/src/mesa/main/arrayobj.h": "366d47bef87f56fcd698c57af10414d36538699cd9ebe7351652aca45f60bb1e",
-    "gl/mesa/src/mesa/main/attrib.c": "3d2a33e08f586c3a43dd67895199bb8602263d6a15e9c46d3bf66e6b8dd9d0ac",
+    "gl/mesa/src/mesa/main/attrib.c": "d1849265a017f7f305dc8e149a9ac94cfd4573df44e08173613ef45116fddea7",
     "gl/mesa/src/mesa/main/attrib.h": "d8b0e7fb832dc581eb8786538d20bbb4027c1f248f753d4b5f20cd3383d57764",
     "gl/mesa/src/mesa/main/bitset.h": "e0bff70f849b3ee1a15ba0f79ccd88db046e9118734e79c845ebcdb706ac74d4",
     "gl/mesa/src/mesa/main/blend.c": "4afe97db3453a898f36143595484579965a41aac12c262433894f1bedaf8b5b3",
     "gl/mesa/src/mesa/main/blend.h": "c55b268e53ddaf697c8f44cf90d423217e615a24063b577dbc5641898c6e1a37",
-    "gl/mesa/src/mesa/main/bufferobj.c": "9817b161b40055e8b127534e29bb41cd6bd193786cd8fd33495ec21622579c9d",
+    "gl/mesa/src/mesa/main/bufferobj.c": "208c8eb998225c680cdcc8eab998cc0cae2ef4376cce3199469d9bd7cd963ded",
     "gl/mesa/src/mesa/main/bufferobj.h": "818c1b5358f71711a9cbe8a0bf26fa352253d5275b434ec86d2314f61bbe4e42",
     "gl/mesa/src/mesa/main/buffers.c": "cd74eee2688bd04e0702ddd5024f65f90e558c325e725409ace3ee5dc60d69ba",
     "gl/mesa/src/mesa/main/buffers.h": "3993e8486a3dc03e975a42ce133ed37bc0945ecb1bf2b9726249861cf4bb908d",
@@ -672,22 +727,22 @@
     "gl/mesa/src/mesa/main/colortab.c": "78348e792d13fbc5ce17b7ef1d5bf47707e1b02af27584ec3f35bfb8ec2c4f2c",
     "gl/mesa/src/mesa/main/colortab.h": "9fe2822d9f61abbca9978a2739d54b2a3506757844d7d5764abe0c1e3afb15da",
     "gl/mesa/src/mesa/main/config.h": "8b9f4fc77b5ebdad1568829381735959ea012466c6cebbe7e41c98f315c80afc",
-    "gl/mesa/src/mesa/main/context.c": "1c01224d8fc497f772220ce0c79a2fc625547b9e4c4a8b063ccea99e56acd345",
-    "gl/mesa/src/mesa/main/context.h": "d74644cacdd43b470446a5274f4517b2e82c133a4d7e7cecd51e77f15066e829",
+    "gl/mesa/src/mesa/main/context.c": "5c7faa5042ac0b0e65d39c9a66156754b03e19e5ec0755315e5ebd321c000a57",
+    "gl/mesa/src/mesa/main/context.h": "263a29fde3f46d58505083fb2c8a0e841f66da6dae1d3748a579aa279ea547b6",
     "gl/mesa/src/mesa/main/convolve.c": "fb7ca35879ab04d292557a02b380db7cfc3f257b6c7a186c0df47c085b9c42cd",
     "gl/mesa/src/mesa/main/convolve.h": "adab7e01208718a44ddf79306a0db1d8af6f0ac300fefc5655f2036c8af1b9bf",
-    "gl/mesa/src/mesa/main/dd.h": "0d92ed5cefa5e4626028a6927fb2f91a16bd2e454dec5c64b29c82bbafe37dba",
+    "gl/mesa/src/mesa/main/dd.h": "682199fa4cc0bbff5b18c08d9759080dd0b25142345adaffd103b6f222bb56ab",
     "gl/mesa/src/mesa/main/debug.c": "03d3f79104d41e84415aad711ee2573e1f5f0f027742623a69598ef811625739",
     "gl/mesa/src/mesa/main/debug.h": "576250bdeaf9cd4d8df100fcf9fb24070719c3a40c88c2142f65438f18bcda96",
     "gl/mesa/src/mesa/main/depth.c": "aef38e816b32fee1f450c880e08d119d414f19e5a2d6ba7e8147c9a0a4d02a98",
     "gl/mesa/src/mesa/main/depth.h": "84fda5e7e77beab25e1f10dd555e0d77828c5c7e2a692806509ca5032fc27db2",
-    "gl/mesa/src/mesa/main/depthstencil.c": "30f312c952eb399f2e723239dbad24b7e783aa5631da22a5b9045e2f4b0552e7",
+    "gl/mesa/src/mesa/main/depthstencil.c": "03c4bf31f3c98ddc3976c268e20ec18a16a1afa61a3e282d599b38633575ec7e",
     "gl/mesa/src/mesa/main/depthstencil.h": "ec5b604956181cf388d0f227219b062344a9477c6ffc000222af44f9c27ac4e4",
     "gl/mesa/src/mesa/main/descrip.mms": "7c625e327bb14ca02af4c6b482afefda3738ccc3f9d2f9f9016d9a0999d75ecf",
     "gl/mesa/src/mesa/main/dispatch.c": "3181cb05ab274b65067bc4a8f0676dc656dfb0e54111e4e454130caa66457488",
-    "gl/mesa/src/mesa/main/dlist.c": "11257e77546387e68b243019627da3a73fd945f9e0441c972db9aa7d7519d9f4",
+    "gl/mesa/src/mesa/main/dlist.c": "c37ffa445aa514b440eaa1fa18566ffda228047db85e270870603c819f6f12af",
     "gl/mesa/src/mesa/main/dlist.h": "383d12873f1bd3076256fe23ac27d8d81d60bea89b12db5bdee9dd6aa77e87c1",
-    "gl/mesa/src/mesa/main/drawpix.c": "53eb0eceddde3a1448a935ebbd6b6da45fb794393e5fc11a1020284ace9e9dbb",
+    "gl/mesa/src/mesa/main/drawpix.c": "09ccb33f22b393400c61fadb37aa8351177d882eaba958494b79a2404f18a4f7",
     "gl/mesa/src/mesa/main/drawpix.h": "2a85dd7eaf82406604b05f6d415f773a7a7f072b0250a78730f7960547bdd8b9",
     "gl/mesa/src/mesa/main/enable.c": "450658774f2196c432c7ced6beb6344127140052839b376068f630777f6e88f0",
     "gl/mesa/src/mesa/main/enable.h": "83b4dbf1ac33839fff7a61e9a68e8c17b791837eae5571b094d142d17869dacc",
@@ -695,47 +750,47 @@
     "gl/mesa/src/mesa/main/enums.h": "9d8f7dcca3ed4129eae8cfb7afeb16f50a4760528789bd47240788f839a7d2fe",
     "gl/mesa/src/mesa/main/eval.c": "b35ad0d87bd2134cfa9a048062c9e77d461aa3f33394980197e800b6a8963885",
     "gl/mesa/src/mesa/main/eval.h": "08ce25cd9dd81599a0adad1eca859633be175421a5ac7dede49094c0500c00df",
-    "gl/mesa/src/mesa/main/execmem.c": "8bf5ca3d439956ec834be6e077422d9ca285d35e8ef94429adbd308cac7edb3c",
-    "gl/mesa/src/mesa/main/extensions.c": "988ca0243f4847996e9ad2933dac3d87e6cbd6ab4f7f91a048a10cd5ada198ca",
+    "gl/mesa/src/mesa/main/execmem.c": "874023400d0a21dc65b0fddd7df436fa365b1979a0c73a27a7d1879f22e5614c",
+    "gl/mesa/src/mesa/main/extensions.c": "e88ce28aba884d8ca466c3bf9e846511996a9ea102b87a5bb5616415210e00eb",
     "gl/mesa/src/mesa/main/extensions.h": "eb38bb8f3de7dede7239c3ea9dda00cf49157ebf3b5734db9321ee500172e375",
-    "gl/mesa/src/mesa/main/fbobject.c": "45ecd839e87a81020dca5be6c816ab8cef92dc8cb687a576def5b9ccbbf432e6",
+    "gl/mesa/src/mesa/main/fbobject.c": "1313af8c79489111ac3f9623daa626f438f8c3fbaf44acb73d94cd6e493a8bc4",
     "gl/mesa/src/mesa/main/fbobject.h": "26da0f5c4faadef3f67309071727de27447d2f4e902e7e10dc4bd3c2b5bc8725",
     "gl/mesa/src/mesa/main/feedback.c": "97f9eed6c3c1bbac8a5f85516d422f53b0739eb9aa7fe401363e53b0a5744d46",
     "gl/mesa/src/mesa/main/feedback.h": "a924998c69926f9b2e224e5d2f0c1d23b18d93146e60d583f718924a93953dd1",
     "gl/mesa/src/mesa/main/fog.c": "7bcac36275eefa733665bbbfee7d8c26c8ac30ba990c0acf64283634ed184136",
     "gl/mesa/src/mesa/main/fog.h": "deec50984d2376cb1011c47ec9afe47c8221908405ce05122677dcd39f0d5aee",
-    "gl/mesa/src/mesa/main/framebuffer.c": "5d9ed174ddd0645271254681bbe8734de1b68c5edff4cfeb06e84518943e43ab",
+    "gl/mesa/src/mesa/main/framebuffer.c": "09835eb7edc5440f5cd4db5e819f441221be1cd8c009f07ee7eeb236e2e992fd",
     "gl/mesa/src/mesa/main/framebuffer.h": "40874a119e75a274ba22317f8964b52b0c11acc600709b5ccd8c74b39fbd57e2",
-    "gl/mesa/src/mesa/main/get.c": "3e99097f5c9ded2111b426ffcac3f2bcdb5793c4896c288e978041b7312bc699",
+    "gl/mesa/src/mesa/main/get.c": "1cf4bfa6d15b249dee1f87ac16d79dd2cb8606a4bb0596810cdd06b477ac52e6",
     "gl/mesa/src/mesa/main/get.h": "37c01231b61754a1b7386e98f9b9e9bb40e093ef9119bc1ffe6bde942273351f",
     "gl/mesa/src/mesa/main/get_gen.py": "eb3580102ac0e4dd2ce7d8ecfebab98d528d86566dff660c3f5e7b1482a6aa5c",
     "gl/mesa/src/mesa/main/getstring.c": "343a18649c136641af1a7bd1e59ad8cd1112ec9585d5dcff5778d8682f32257b",
-    "gl/mesa/src/mesa/main/glheader.h": "f25bb7a9709226122755482aa71dc25a7a89411b2810ccb5dfa32d741d07b6eb",
-    "gl/mesa/src/mesa/main/hash.c": "27ccdc92092cff160ad073d87558355bc5c32f45b1914f6852ff981a7e28da76",
+    "gl/mesa/src/mesa/main/glheader.h": "310da26486e634271624069de1bacc97972823c7a088ef525abc25b5e2735075",
+    "gl/mesa/src/mesa/main/hash.c": "b9c4bd8346ae60332017efbf4df6baa620739757b3c74db33da0d29f879e7d05",
     "gl/mesa/src/mesa/main/hash.h": "d567aa153331781f51262e9cd104c549b2173a5a65ce2e54517cb8fe91f18025",
     "gl/mesa/src/mesa/main/hint.c": "aedb3e24a1b62a0fcfda9589ea00a43fa9e7134b85ed1776fcaa39b0bc7daf50",
     "gl/mesa/src/mesa/main/hint.h": "58553fc73f6ac8c18fb993975ba62e681b15adb97c56ff6370e106dd3bcc13f0",
     "gl/mesa/src/mesa/main/histogram.c": "50f4663707c35d6d584926775d74397726d5cdce3ee794b3d6072e75561c5369",
     "gl/mesa/src/mesa/main/histogram.h": "4427a8189423e3acfcab3d673d133f73fcf7b4c7a6c9569bccfe87e1ae44c51c",
-    "gl/mesa/src/mesa/main/image.c": "4069409aceb590363ad738aa27a43902d80cd6f9eeff107db0a439686ba63414",
+    "gl/mesa/src/mesa/main/image.c": "cb43b44634071a25ce56c9d4b8e0ccd2e6e7c7bcfa90b514ed56e7aebae0697a",
     "gl/mesa/src/mesa/main/image.h": "c1f783a206f382dcee04b5c9acd94c5c8f12dbe20f6e42f01031849632cb94b4",
-    "gl/mesa/src/mesa/main/imports.c": "f545fb247af204433116b89273a7865a90b97f09ed0470e6fcddfa082ec42c77",
-    "gl/mesa/src/mesa/main/imports.h": "87cb6d3346365d48d1536e35bd5cdcecbb2539ab8896430e240e6bd11e0c274f",
-    "gl/mesa/src/mesa/main/light.c": "bf03e833806054cc6892658313a03124660eccfc4385422599dbff79256a714d",
-    "gl/mesa/src/mesa/main/light.h": "659f4084700149fe6eea5b5409e1e8d44f9b95ca54233bc61faa287c5a5ea8db",
+    "gl/mesa/src/mesa/main/imports.c": "4102ff9a042efc14cde6fd6c173a1cad3d7024feb1d38d49c858ebb0de81ec60",
+    "gl/mesa/src/mesa/main/imports.h": "3eec6d492bd2c7d54af1b41f2d3070bb81807718b0b40187c366205d980d5274",
+    "gl/mesa/src/mesa/main/light.c": "31e47b73daf3b0d8fa780fa16a0ad84c968e39d8a481becf32a87e7e7daaf6cc",
+    "gl/mesa/src/mesa/main/light.h": "2c0857abafa9f8d167dc2109ab69b4752128f2da8182d805616317f19390f2e1",
     "gl/mesa/src/mesa/main/lines.c": "637fa71f70ed078b833d18505495bec887ed36de8e13d235669f1e733c7adc01",
     "gl/mesa/src/mesa/main/lines.h": "5a9953c7a65972388a9ac1bf947345228f27f8510888b8485c5712cb25dabfdc",
     "gl/mesa/src/mesa/main/macros.h": "a1dad7d29413a82fedb081c528d8952d8a72fc1712c106ee606c202d3935dc87",
-    "gl/mesa/src/mesa/main/matrix.c": "162e3b878c0c35bfd69ce83d8d33786c5bad77d4fb505ca50175579a6859cdaf",
+    "gl/mesa/src/mesa/main/matrix.c": "be27c6bc2a18b98ad6c1199fee286ff39bf208945d349a56091fe5608984b379",
     "gl/mesa/src/mesa/main/matrix.h": "db2f5289b9fd700912906e593e81d8a9a1b18e6953760a277dad615cb10d17b5",
     "gl/mesa/src/mesa/main/mipmap.c": "98556e2f83aa11c85596842171a9a13daa89d7bb6eb895c952adf4d389b1d538",
     "gl/mesa/src/mesa/main/mipmap.h": "e67c40e2be7d29a937bad96bda8bb145e0a1fa163fca46965f5cca515203bcb6",
-    "gl/mesa/src/mesa/main/mm.c": "fb31df4fc0d293198f400915a485813527ecfe2dd85b75aa318af9936f162688",
-    "gl/mesa/src/mesa/main/mm.h": "9ab999734a453f88c03c4eb30314c58bb772cd6976c8ca6559f0de994399beeb",
+    "gl/mesa/src/mesa/main/mm.c": "0c5a39768af4fe9b9cec442b14b26fc974f57c9bcdfa721aeb8e7943f5853584",
+    "gl/mesa/src/mesa/main/mm.h": "fa86208b78a8a8f84c17874faa07bcd9be7a2e00925a2ae4e54155158b7516c1",
     "gl/mesa/src/mesa/main/mtypes.h": "3f481505ec34b3dd6e7a903638a561b439dca6e36d680961cfeaba727976223f",
     "gl/mesa/src/mesa/main/pixel.c": "db0bda0109ae1f7bcc6d378d59862ed9df66cf1c10354bf5b1ebcfb6310c3925",
     "gl/mesa/src/mesa/main/pixel.h": "d0aba163df19c1cc05a0182333cbe08543f6f4834d5f90134ee47fa8cd6ede6d",
-    "gl/mesa/src/mesa/main/points.c": "97e0259de886ee6197b02cc9698a5ade733dd3b828510cf07272747a32f0f912",
+    "gl/mesa/src/mesa/main/points.c": "6d900b3d4dacffd20ba9b2ce4abdd61c6dd6a7855a8f336feb6e0dcd723e2cb2",
     "gl/mesa/src/mesa/main/points.h": "0102d3785e84d4ee5864d413339ef93120d007688128dd569c69e5a485d9b55c",
     "gl/mesa/src/mesa/main/polygon.c": "ae61ffd21050ec92b549030bd5d9439c8428eb05a248e465b87c27b421f05384",
     "gl/mesa/src/mesa/main/polygon.h": "e13f32bfc0f190603a402f39e3b29e8cc8e39c4ef3115198553c62f7859ed2ca",
@@ -747,36 +802,36 @@
     "gl/mesa/src/mesa/main/rbadaptors.h": "c2f824e58de1c39b6701a327214ad24e94699d29141434e46f9d8f26a823da4c",
     "gl/mesa/src/mesa/main/renderbuffer.c": "6d7bcf577a3a330f18adc01a066a0f5de47315b267a6a75b5ac5463d9690212a",
     "gl/mesa/src/mesa/main/renderbuffer.h": "09755f0d193fa86f98ae2fb05d403f633f54c15321a51bbf719c917603343a34",
-    "gl/mesa/src/mesa/main/shaders.c": "0a356184f9779196501baf9419f480ebf2e0a7140eb99c3ec6e0848d5ec90ff3",
+    "gl/mesa/src/mesa/main/shaders.c": "b68b9800263eab049e68d6ccba0fad0520df7d45376b3e5fa69da98668496679",
     "gl/mesa/src/mesa/main/shaders.h": "fb3af8c925b9b529a4a6da2841524d6d394cc8f191b99788c0cd05b9eb245ede",
     "gl/mesa/src/mesa/main/simple_list.h": "d5dd7b3090d962fa474af4aff7c11091f39d9c6a83d0ba9089a930beca9b7e14",
     "gl/mesa/src/mesa/main/sources": "70a0a7618951c34054e404b4a6b4df9ca61b01ccc9f74c36968eba101af7c00a",
     "gl/mesa/src/mesa/main/state.c": "199fefb9722e20e5b7a18eefadbfcb5b0ca98ae1f7d918eb284f301caf5b5c91",
     "gl/mesa/src/mesa/main/state.h": "560869a83161163a5be8aed05c8427d6fb9e8f2e6c2af6954f3e64e6a8460d6e",
-    "gl/mesa/src/mesa/main/stencil.c": "3ed8c088846a5d5cd4635d26a0ca33e7de7f80b967f8022766010486c7989a7e",
+    "gl/mesa/src/mesa/main/stencil.c": "013f5bd854ac9c673642addba4ccd7b83b7d0c7b7918e6852b310cfcaaf15118",
     "gl/mesa/src/mesa/main/stencil.h": "627b3b53a36cdacd962f15621f0276a1472761f7e1ffabfd21dfdd47ec6ddf58",
     "gl/mesa/src/mesa/main/texcompress.c": "7019c3afe057ad4c128a894c666c43922b9f886c4025bbe1ed7a60ea56b4e2dd",
     "gl/mesa/src/mesa/main/texcompress.h": "da32f31b89916ec1abf5f9e6ed0a38601926ef4adf884d10f586b45888658a3c",
     "gl/mesa/src/mesa/main/texcompress_fxt1.c": "02450951f1c9a8e3211a0b0f4986dc15e9f4be5726c213aa26eafc57e5131342",
-    "gl/mesa/src/mesa/main/texcompress_s3tc.c": "3bb862f8632ac5eccf7feff7da652670a148e76afa5c112fd49078cd98025ca8",
-    "gl/mesa/src/mesa/main/texenvprogram.c": "923f44da45456f04e0f072afd974ffd1701290d01b797f0909e00553b20ca5e2",
+    "gl/mesa/src/mesa/main/texcompress_s3tc.c": "053b0b5c88ec95196e6a319fa7705bba62a69008273a0434dcdb4495f070a8e8",
+    "gl/mesa/src/mesa/main/texenvprogram.c": "94768ba119753388e847a6b2f8361e8de8acab7d3b0e1fb880bad7556da19469",
     "gl/mesa/src/mesa/main/texenvprogram.h": "dec90513a839d21f8cab8d54eccab034a8877b0720a7515c0f90770a53acf92e",
-    "gl/mesa/src/mesa/main/texformat.c": "2ca3ef60b63989da375ccd2003d9dc4c4b9bfa25ab464ba36e601b88904ed6c0",
+    "gl/mesa/src/mesa/main/texformat.c": "2809e53a944a47641d301bed0fafe8016a336823a869bb9c487b4631692f0336",
     "gl/mesa/src/mesa/main/texformat.h": "38e08e06467ee99cc3756329e9d85e9e7d9f3f4edd8d14ec9f52ba3b64b7951c",
     "gl/mesa/src/mesa/main/texformat_tmp.h": "42e9b1d67e2c8538c9bc8574567f3c2ec6c3cc1c0e55cc44a1a3d05370ff5a5a",
     "gl/mesa/src/mesa/main/teximage.c": "ccbaa4eaac10cb9a07de61ff47d36a8531f6141b7da984f4568ca39055337d11",
     "gl/mesa/src/mesa/main/teximage.h": "fdabf588f57b2d073818b3b28f6d14552f15f1d16e65e3965fcddcc760c448ef",
-    "gl/mesa/src/mesa/main/texobj.c": "aab2c7b4c332bade98eb19cb6bf1086023b7764ec30d50a5df077345c350a89d",
+    "gl/mesa/src/mesa/main/texobj.c": "f28ed57216b9d0e2a2b84c96107007e7c4098c7ce7b52d90980f749411b1e14c",
     "gl/mesa/src/mesa/main/texobj.h": "f8d95a5545848de6c4a5a54ee8e649d8902ef5471196c6aea0214fc49e21aba8",
     "gl/mesa/src/mesa/main/texrender.c": "788c4eb6c3e0436da2d495bd588cba38bf6039cdc99ec1c246062d3f11810578",
     "gl/mesa/src/mesa/main/texrender.h": "69888891b93f57dd6303052191ed4fb172cb8a56b5d63fd7e57a8fb8d85f2526",
-    "gl/mesa/src/mesa/main/texstate.c": "b60cade58134b5cc91da67321646420912447967e49dd48dd616b1659a5f2351",
+    "gl/mesa/src/mesa/main/texstate.c": "d1b6e01776b9d1af45aea26da63218217ccb5df41f714b424174638dcc274f71",
     "gl/mesa/src/mesa/main/texstate.h": "d28e46207f5f22ffef2238f9ad7d9ad53e1726b8dfab045af52b98253022d522",
-    "gl/mesa/src/mesa/main/texstore.c": "cf6cdb2d5800ba5510bfc320b6051efbdd000713da590f0ff48f18403b99864a",
+    "gl/mesa/src/mesa/main/texstore.c": "4d2f4a1fd65870bc2476882da8cdccdb11c3f1c568e61e7b057acc1da2c64026",
     "gl/mesa/src/mesa/main/texstore.h": "881652807c13ec4dcc15cb25d47780ec40e105e556fe4b44ee01fa601702b1f9",
     "gl/mesa/src/mesa/main/varray.c": "b7d135a247f340bcdd8bb5db600b45bb990b91a83b015d19ec70cf15103e8012",
     "gl/mesa/src/mesa/main/varray.h": "31b67e18df5440efa50d5a91c36813e27734c669dfd6b196b4331218d834d33c",
-    "gl/mesa/src/mesa/main/version.h": "455039333d620c64aafb1b324a00c74d28ca4429705052cf2c9366a22cbb29ee",
+    "gl/mesa/src/mesa/main/version.h": "cc21ad4360400ded29e5ead605dbff6d2355bef1b781588e2855b63081e214dc",
     "gl/mesa/src/mesa/main/vsnprintf.c": "ee6019efdc213a0189571b3d6ce1db15174cb21464827da77a5ae90ac8572f25",
     "gl/mesa/src/mesa/main/vtxfmt.c": "dddd9195b129c580e670ee782d13441fad56099b246a09a89f3eb6d2ef780256",
     "gl/mesa/src/mesa/main/vtxfmt.h": "f7f3701ae135e9602eb6eac04c5582b7d02bad6a711d26fd19d10ce4956f2e38",
@@ -793,7 +848,7 @@
     "gl/mesa/src/mesa/math/m_eval.c": "dcd143601ef81bc49333dfe98fea78b6799d94394ca2083357bd35a077da5d31",
     "gl/mesa/src/mesa/math/m_eval.h": "57679882a6e8343351cca559afb957139d2403b8055d65000ebe37caa334d6ad",
     "gl/mesa/src/mesa/math/m_matrix.c": "be7f206d4aa97ffceb71f5e809f3431028a6d681dfc8372ddf627b3f057c9f4c",
-    "gl/mesa/src/mesa/math/m_matrix.h": "92628a101b8c2e62d8d6de47da084823288708148e1c9a5e3d0279b9347a142d",
+    "gl/mesa/src/mesa/math/m_matrix.h": "2eedc4a2ff91e4b5383340838f5f284c3cca518e545b185bd8a568db106d9602",
     "gl/mesa/src/mesa/math/m_norm_tmp.h": "afece8fc957b5fc276b929de3eba7efa781db522094011caa7bb79c1c812fda2",
     "gl/mesa/src/mesa/math/m_trans_tmp.h": "1da73ccda2a204fcf0c33a45f7777a4b31e12f13747cec428e0b26596ee4b7d5",
     "gl/mesa/src/mesa/math/m_translate.c": "95e7461e9c5f980e191fc29c6cd12c211865585ca1d0bbe000eed2865ca5a63c",
@@ -805,7 +860,7 @@
     "gl/mesa/src/mesa/math/m_xform_tmp.h": "0a9ad24a5ddbbe91e42115454c55f1a39c59bf5fdaa7fbe6e0ee33b8683e6559",
     "gl/mesa/src/mesa/math/mathmod.h": "2fd996aab1b86c51b09685f9206109f6567d0b5ee21f7de7bf39516c035d423b",
     "gl/mesa/src/mesa/math/sources": "ef15b6da4f97b0018c146e3f5430b86f6c0db88222bf869b3b7ccf48d6fd0bc0",
-    "gl/mesa/src/mesa/shader/arbprogparse.c": "2ab1e2490683650bc7d0bd8dd120d92eb761d958f086022021b5abc4f672a6f8",
+    "gl/mesa/src/mesa/shader/arbprogparse.c": "8fd0c128367f3003351ac0fed6ca1c3923305496a83dba7d1cf6d9638bd880ba",
     "gl/mesa/src/mesa/shader/arbprogparse.h": "e67226fe29b379dce5a7f2b03a1b96ca305881e759122c6edbd401bf354d826a",
     "gl/mesa/src/mesa/shader/arbprogram.c": "bcb7554fa3dc7c412921300ea9455d353f5a94ddb35a5241a1ebe5d25729040e",
     "gl/mesa/src/mesa/shader/arbprogram.h": "2e92bff17215000bf80fffd6e7eea67b9fe0b3b469ed1e87e2ab0751d725e8fe",
@@ -832,22 +887,22 @@
     "gl/mesa/src/mesa/shader/nvvertparse.h": "25cd3cbfa7c11ac0139d62bc2e27c37bdfbfd5d0bd54bd84129ec4da1a6b1d59",
     "gl/mesa/src/mesa/shader/prog_debug.c": "b3b264112fda63a3e220acb0335d7764c4cd3812956d420b416837fa959d65eb",
     "gl/mesa/src/mesa/shader/prog_debug.h": "801e058c0510a86605eb3a87fe52cd76eee8ebf28e6b10aeb90fa8d3bcdece27",
-    "gl/mesa/src/mesa/shader/prog_execute.c": "e68a22fcf166908c8df982ace3baf04a28cecf4299c66b237d66e87d75ffa1a2",
+    "gl/mesa/src/mesa/shader/prog_execute.c": "ec5f5a109bdfea37a7992361ed0d2d6b8611bc9e859c15057d4fe354d7eb6ca7",
     "gl/mesa/src/mesa/shader/prog_execute.h": "eb159aa77da664c89fb9dc465cdaffe80c4beb7daa2508b32d436b6519e7d8c9",
     "gl/mesa/src/mesa/shader/prog_instruction.c": "8a8b53b31e0bf3096857596a06252f1315b646fe09cfebcbc8976eb88f846901",
     "gl/mesa/src/mesa/shader/prog_instruction.h": "f08c157f540034c604ab6820c45dd7032f453a852adbf7ae3b2d36806288fab0",
-    "gl/mesa/src/mesa/shader/prog_parameter.c": "08e673d2b0768d546632b2450b8d590b9c60ff0fb048f9e581c086b7345051aa",
+    "gl/mesa/src/mesa/shader/prog_parameter.c": "e35a479a3d099c2b18db385ac2166f357322401d7b979cdbca6860fc0af16c32",
     "gl/mesa/src/mesa/shader/prog_parameter.h": "0edd483f081f44ed824fe547a707d65649be127cf3e6e8b86d36e4f82fa1f5f6",
     "gl/mesa/src/mesa/shader/prog_print.c": "9677114c38eba07b949456f0b509cceb0d3f363f8d6953cd2bdbcbbf94145b3a",
     "gl/mesa/src/mesa/shader/prog_print.h": "c808d31af262974caca7d9b0ddc5d73a6cf8bc3fd90947296a112f29c8127e4c",
     "gl/mesa/src/mesa/shader/prog_statevars.c": "6a2e4a02845f4d408f6bb24f65c9bafd05724f3b5ba630da3cd0d4ceeffdf03f",
     "gl/mesa/src/mesa/shader/prog_statevars.h": "a9e5ff5edf053016e4831ea4ff1e6340c680308bd1432e884a48e4e9e04d8fa5",
-    "gl/mesa/src/mesa/shader/program.c": "6eb0f3e3400f6e67c0fd9962bf804d9514fea0fb95da54a11191c22266ded4b3",
+    "gl/mesa/src/mesa/shader/program.c": "8983624ad78b2269c4a9e8083493b0ae80dc91ece3a8679a5e582665d6c7b893",
     "gl/mesa/src/mesa/shader/program.h": "e3fb3edf4cde0626ce8f10a7f5a33596f28fae420a5ab4aff1857fba0f63b0a8",
     "gl/mesa/src/mesa/shader/programopt.c": "f80fe65d002967146b47a8273e635b8d8adbd349fffcbf68d3c412a3ffe35abe",
     "gl/mesa/src/mesa/shader/programopt.h": "41f67f3b53e6d8f1bb8b5867a8370e9ff7b9b11d99621b5c92f9261795a45534",
-    "gl/mesa/src/mesa/shader/shader_api.c": "0366b8c635ce6f378a0b5b5c5c199a93782e44c509036f233d0d40a7aeef1096",
-    "gl/mesa/src/mesa/shader/shader_api.h": "6ed00363025e2783fa63533f3545094cd57eb4a1359589edfcd3ecebf00b86b1",
+    "gl/mesa/src/mesa/shader/shader_api.c": "849b42d1d976eacdf04ad2e9b7d42368b0219ab0996c3ad4b2b9e9f8600c90a5",
+    "gl/mesa/src/mesa/shader/shader_api.h": "3ead2e1001587c79cefe4c81ae37cbe0fda82d130e3df9f1bdf0c3fa61a62efc",
     "gl/mesa/src/mesa/shader/slang/descrip.mms": "15b0531417fe08683d197b1127016f6ea328815e01fc8745af58cfd3b3f7f768",
     "gl/mesa/src/mesa/shader/slang/library/Makefile": "d34f50dcefb68bf26dea5be5bb2220946505f637237080ddad936c867b5980dc",
     "gl/mesa/src/mesa/shader/slang/library/gc_to_bin.c": "3797a9fe10f8c248d1f13f4bc6b65e71cf7c3bc8f18dff6e5f2663e7a875927f",
@@ -855,10 +910,10 @@
     "gl/mesa/src/mesa/shader/slang/library/slang_120_core_gc.h": "6786ed6ac9a4b8e37fcd6de99346f1762553306ffff20e5efccfd87f3c66f7bd",
     "gl/mesa/src/mesa/shader/slang/library/slang_builtin_120_common.gc": "245aa9b96c71a40053e56f23ea494cb4086d2c8d75f92c98431b8b1e01c37c1a",
     "gl/mesa/src/mesa/shader/slang/library/slang_builtin_120_fragment.gc": "1d5eeb2190be037d109ed4ee247181588d845214092ae34051df0a40c098bf5a",
-    "gl/mesa/src/mesa/shader/slang/library/slang_common_builtin.gc": "79232ea13182aa881473ca53a1640a6553859b03d2fb729122fcaae84c0254ee",
-    "gl/mesa/src/mesa/shader/slang/library/slang_common_builtin_gc.h": "1ebc045a491570860544cc3cdf191125a6d3201a03b177dc805955f611d4034b",
-    "gl/mesa/src/mesa/shader/slang/library/slang_core.gc": "d0d937e290810739fdc6cb08a0adb188ac385978e47c2ef78d64ae74b1175e66",
-    "gl/mesa/src/mesa/shader/slang/library/slang_core_gc.h": "3bb8098c968af370b81f8575dd85d1606192704c69745e99c5f05c7baab2198c",
+    "gl/mesa/src/mesa/shader/slang/library/slang_common_builtin.gc": "2efcbad1515bae297c1870b15237e110c5a46d1274e2baa56baaa637745ffab3",
+    "gl/mesa/src/mesa/shader/slang/library/slang_common_builtin_gc.h": "79d8f040b080ae954dd5788a41b9eb2cfb3cac89546453eb9c3c23a60b5209a5",
+    "gl/mesa/src/mesa/shader/slang/library/slang_core.gc": "b580dd012f622e806d8724e83dae91a54e6006e89b60d693d68de5ddbdbec7b3",
+    "gl/mesa/src/mesa/shader/slang/library/slang_core_gc.h": "3450e871e2417491e722050ef5f3d5419c702bb048be10ce69401b728a6d074b",
     "gl/mesa/src/mesa/shader/slang/library/slang_fragment_builtin.gc": "78539342e6c7d71fd11a2ca7dee808235e630aed8eae40e3be5b4a34b3e542ad",
     "gl/mesa/src/mesa/shader/slang/library/slang_fragment_builtin_gc.h": "f29cf955bca52ac0c7110e872d46db6af8f17b42f2d4e61787fb29ce8d26dce3",
     "gl/mesa/src/mesa/shader/slang/library/slang_pp_directives.syn": "6a7f2cefa60e910128f5aae5bd3b4f2108349d46e1cd64e3b48bd6b02cd35a02",
@@ -878,7 +933,7 @@
     "gl/mesa/src/mesa/shader/slang/slang_builtin.h": "580933719a470d4074e64921e81598e12fb9bc3c40b587a0bc628d09e12386d2",
     "gl/mesa/src/mesa/shader/slang/slang_codegen.c": "e39470dce7db336f61ce01a5a0339b8e0b2b8ef54c39ac238610704962186992",
     "gl/mesa/src/mesa/shader/slang/slang_codegen.h": "70cc0f86f60dd6369c9929c13219f4383e296c4f395ef8baf117901084e80584",
-    "gl/mesa/src/mesa/shader/slang/slang_compile.c": "9f467032b1071c015ae28280ba842558af9ec902b88be0fc56caa1b56e8c97dd",
+    "gl/mesa/src/mesa/shader/slang/slang_compile.c": "a722dec2532ebdef023fc3a072b31fc1cd982f1a63ab2fb4634fa05a0c63aad6",
     "gl/mesa/src/mesa/shader/slang/slang_compile.h": "e810a0f0edf7d1e79fe54c335f1f3969f61627fb964a01056452eb1a22a6a287",
     "gl/mesa/src/mesa/shader/slang/slang_compile_function.c": "7f735d63c7331e401fe89dbd70cfe9403cbf1559877d0af1159f5149db1e70af",
     "gl/mesa/src/mesa/shader/slang/slang_compile_function.h": "b09c253287426b7dff7abd80576e5569c299d1980f775fa8b871928e836032c8",
@@ -888,7 +943,7 @@
     "gl/mesa/src/mesa/shader/slang/slang_compile_struct.h": "aa5d0fe2fb80a90d85666e35494887f9d117700f551b4d3665931830b468f067",
     "gl/mesa/src/mesa/shader/slang/slang_compile_variable.c": "bedc1fb4109e44fc1aec97446f140c08442e267b7561e5c59c8b0a744af36c7f",
     "gl/mesa/src/mesa/shader/slang/slang_compile_variable.h": "a4380d44b18a78bc61c75c7a89a976613343e9bd1add782f3bc901678c74bc68",
-    "gl/mesa/src/mesa/shader/slang/slang_emit.c": "21e3711521a3599a9012569a717d637671204906f8ac3b6bbbd5d33e69469ac9",
+    "gl/mesa/src/mesa/shader/slang/slang_emit.c": "2b84a862ef957da2a75647a40bea09a44638413d9cc61986d70efd649c84d59f",
     "gl/mesa/src/mesa/shader/slang/slang_emit.h": "704caee8baf8f16379a2fd2d14adb8ba0af5e48f7d9737699d8053527372e11d",
     "gl/mesa/src/mesa/shader/slang/slang_ir.c": "bb792427c6d2b8985d0e385ae0bfb49c243f6b5dd51bb01c8e28bc1d57b818b5",
     "gl/mesa/src/mesa/shader/slang/slang_ir.h": "aceadafe0416902128aa727d2619116c4e4834a2a316a8fee1a156f4e1d42b11",
@@ -896,13 +951,13 @@
     "gl/mesa/src/mesa/shader/slang/slang_label.h": "ecb43c3b0a02161a45ec7cc8f9b550999191169c723ff4db01356096168da0f2",
     "gl/mesa/src/mesa/shader/slang/slang_library_noise.c": "f7059e19afba65c4d7a8a82f259f1a78c79bd613db1996d29029d49349e25ab0",
     "gl/mesa/src/mesa/shader/slang/slang_library_noise.h": "3425a22f7b706cb5eaa7a936dbcc05dfe10fca63c6ee57690122fe35517d0534",
-    "gl/mesa/src/mesa/shader/slang/slang_link.c": "f1d4579766a7d94cf72ee593de18bb89bdc0b0f5b1459ab87b84f00e70533cbc",
+    "gl/mesa/src/mesa/shader/slang/slang_link.c": "7a1949688aa59ae885808b6caca84e4e2d80385e38d58628287591ff0c24b442",
     "gl/mesa/src/mesa/shader/slang/slang_link.h": "ff441bab0f5311b3645997b0bb38b20798642a957eb90bdf8dd1b8777b62f384",
     "gl/mesa/src/mesa/shader/slang/slang_log.c": "da237d2eb1259fb332b17739fbae35a0561dffa65ee706bff9e42ab890f32fb2",
     "gl/mesa/src/mesa/shader/slang/slang_log.h": "adb6c758a76f640bc2dd6b333b45664a363bdfdf28a545e3ac7cbc8d4cef28be",
     "gl/mesa/src/mesa/shader/slang/slang_mem.c": "3cb4dc65be19953aa580d74864b339fc7f76f48fbd4b78f3d794092f93b4eae6",
     "gl/mesa/src/mesa/shader/slang/slang_mem.h": "9a456ff4b5bbd2f1a9fca095132f498adafd453b4b7c0d2f9f8ee0577066cb53",
-    "gl/mesa/src/mesa/shader/slang/slang_preprocess.c": "eb43d9aa57a3e54bf19b63139c48a5ffa59dd07f0502e9ddd1a23b282b517a2d",
+    "gl/mesa/src/mesa/shader/slang/slang_preprocess.c": "c1929bc2ab9ec24e34709a18041265cbb2b0b671da2a848d5e57c711beed1576",
     "gl/mesa/src/mesa/shader/slang/slang_preprocess.h": "6936decc4791b6681c4c7c9875c97b8ea557b87c25e1855da2cc3e1a507c251e",
     "gl/mesa/src/mesa/shader/slang/slang_print.c": "5b4cfd9206311def4617d47b53bf3b5530183c32cb617588fe6914a91bc34cde",
     "gl/mesa/src/mesa/shader/slang/slang_print.h": "49dbb719c3123871ce9b6f1dd7b75112bd362098dc8f4f4a676753080da9b5d7",
@@ -918,43 +973,43 @@
     "gl/mesa/src/mesa/shader/slang/slang_vartable.h": "1126c4a31447ba3f00554a9329c9c038119728cfd27ca0dc134ef5665e7b6d8b",
     "gl/mesa/src/mesa/shader/slang/sources": "758643db75aec387ad899c257254f23898b9832954b46f1a503b2bf848bbb033",
     "gl/mesa/src/mesa/shader/sources": "c0ecdc8f949aeac4aff121f19eeb7f8c8f0ef561019fbdecd9054d65d25a1a6d",
-    "gl/mesa/src/mesa/sources": "ecb52351114485b10396f8a364857df7e681aa2fbfbd2503c61290af2403ab0e",
+    "gl/mesa/src/mesa/sources": "014722f32adebb401ba74537109d4d98fe88dad9d0831c36a6e4e4ace5ded708",
     "gl/mesa/src/mesa/swrast/NOTES": "4cedaa141d55084dc8c896676b5f298291f6f39438afced07f9f63394930a1cd",
     "gl/mesa/src/mesa/swrast/descrip.mms": "abfdbef4d3ec1962f1e8c93ac20de7ca88c5f5446cc4e242e35f4b662bbd97d5",
     "gl/mesa/src/mesa/swrast/s_aaline.c": "770e96a696dbfc7b0d428e755be47d51c58b4625948966d2448f906227805d30",
     "gl/mesa/src/mesa/swrast/s_aaline.h": "c6b5586b15106970a123fdd1278db14659696907b9c9b987e7c19102989b01e0",
     "gl/mesa/src/mesa/swrast/s_aalinetemp.h": "008a04dbee05c561fdd124d4fbe79e6aa4c6908dc1121fa32643f65998ac7857",
-    "gl/mesa/src/mesa/swrast/s_aatriangle.c": "7b6697d8816e72669d0a098a3433106464fe3c2a4f1538254b3e7937b9015eb8",
+    "gl/mesa/src/mesa/swrast/s_aatriangle.c": "1a5d61da1969b1cb4aaff2267a30b648747539ba8ef5803735a91a2910ba70fb",
     "gl/mesa/src/mesa/swrast/s_aatriangle.h": "8a57516907e86ed091e2b3ee249da1964e3a4f247d4b338c5323bae581903578",
-    "gl/mesa/src/mesa/swrast/s_aatritemp.h": "4ced80e1010e68df03b33d8a5ce9b2e5bb3edbf90dcc4845af4584ff9281dcd1",
+    "gl/mesa/src/mesa/swrast/s_aatritemp.h": "6a7a47df4bacab35b8b8756b6efa98215c23bc73a1fd82ffcd4bcf09e0f7f2c8",
     "gl/mesa/src/mesa/swrast/s_accum.c": "83d5960fd557df4cb95308071d01a6d42ace70fe7e0c4f1681cefa9602e28926",
     "gl/mesa/src/mesa/swrast/s_accum.h": "b09f72040727ac0a1cb0248f1ed24fd52e211fe839fc632f9c2f17049a2a5556",
     "gl/mesa/src/mesa/swrast/s_alpha.c": "f024faa197c7f2dd70cfb2b109bd734ad44ddf8012f14dcacada8d0e9040d176",
     "gl/mesa/src/mesa/swrast/s_alpha.h": "9ad1e62f17d481e430029c63e37ff3f31001498ae360d8e2ac84dcbf1f5510a4",
     "gl/mesa/src/mesa/swrast/s_atifragshader.c": "19a8d4b0f6c7adeb8323b8ac5d10c42951bcd4ece33c3a59b2a281fc5131e96a",
     "gl/mesa/src/mesa/swrast/s_atifragshader.h": "b35c3f1414393bc6821d33d8193c7785fde06fe65593709fdaf0b9d813104099",
-    "gl/mesa/src/mesa/swrast/s_bitmap.c": "2e9d3f28ddd352fd424accfc49ab9a2a9910a0c97cc0ad8dc95cd65d3446a3c0",
+    "gl/mesa/src/mesa/swrast/s_bitmap.c": "c00727245ebd110870d08f21016f4cfbdbaa74616de788b277a7a931ecd3036c",
     "gl/mesa/src/mesa/swrast/s_blend.c": "c270b55d78e5f38d31224ea56cb460b9f39c82b346907917de19bc10b1506811",
     "gl/mesa/src/mesa/swrast/s_blend.h": "5007746ff69d22db6d458b8d2a31789b0d7b21798bf6523397ca0cde34beef4d",
-    "gl/mesa/src/mesa/swrast/s_blit.c": "52ce79e5049060cdc39bedbe964893f1e556013363fb5b4335fbf6456e291c36",
+    "gl/mesa/src/mesa/swrast/s_blit.c": "fb4450fb8f46fd0769dc0fbd32eea606eb1b5fbea68fb3a50bef0c04295f4f59",
     "gl/mesa/src/mesa/swrast/s_buffers.c": "e0c3288b98964e9ce084784f57e5c9a64b0f77224f01157772a84a8fb21c40d1",
-    "gl/mesa/src/mesa/swrast/s_context.c": "d859442a19d2d03225468308713cb71de7d234330a91cc105a0ec02038897097",
-    "gl/mesa/src/mesa/swrast/s_context.h": "a06afdab26b5f64a4a495f331878f5ce563f92e7a9b0d1adbe592b47c311f7bf",
-    "gl/mesa/src/mesa/swrast/s_copypix.c": "b9ec639217677cdf876d04af53263b09495fcc8f0803afec339195f9d3ce1c6b",
+    "gl/mesa/src/mesa/swrast/s_context.c": "9b22460d5bc0450f94806905e32ee17c2024dd55de565852884bc08817c1b2c8",
+    "gl/mesa/src/mesa/swrast/s_context.h": "246efa28da6b03b2f7e6538b3f4aa93d4f69b40469496ca7b858197782978a02",
+    "gl/mesa/src/mesa/swrast/s_copypix.c": "8d2c185913bbee0c70c75fc153c5c46e2f68211c063900fe05cfa19960d88d2c",
     "gl/mesa/src/mesa/swrast/s_depth.c": "f0531acacd6fa08446a12805d1f286393390fb07ec2b3aea9cf366a06274af0e",
     "gl/mesa/src/mesa/swrast/s_depth.h": "b41b1e362f5df377ad291bfcb22c92e7fcefed9798d79a79ea3c4cf805ea5ca8",
-    "gl/mesa/src/mesa/swrast/s_drawpix.c": "0bbc5de23a62050a5aa48c04cdba7e6245e80538cfe0919f575fcb95c885001d",
+    "gl/mesa/src/mesa/swrast/s_drawpix.c": "2ccdc1a9794fb1452e0e273b8c1c639639bfad96521a39e003162ff5463d7089",
     "gl/mesa/src/mesa/swrast/s_drawpix.h": "ebc3b9e827608d0e8ed9d74f0d118249770524bd9838fb9145f4aaa656aa562f",
     "gl/mesa/src/mesa/swrast/s_feedback.c": "b5790a72d7fbee4220719c4c8bd74eae40b120dbc37cb129f0f9be9011623b79",
     "gl/mesa/src/mesa/swrast/s_feedback.h": "5336b9d8474b300ae84884e45a9420090a4241a29f463df0a8eb118c55c04422",
     "gl/mesa/src/mesa/swrast/s_fog.c": "344db7a3a0985f848675639005c958f764f6b01992946faf385c12ba907aa951",
     "gl/mesa/src/mesa/swrast/s_fog.h": "75b992b577e92c7c98f9339d20ebe39630fceb16590a5cecbe35eb7ca1846126",
-    "gl/mesa/src/mesa/swrast/s_fragprog.c": "1f59642e017aa0c3a2517906fd7d01139914fc4f88e32ff900e035076453a54f",
+    "gl/mesa/src/mesa/swrast/s_fragprog.c": "dc73bfb023cf2d7614afab3abce355dc338c02a52e276fafb52b0093dca1b583",
     "gl/mesa/src/mesa/swrast/s_fragprog.h": "b48161c52f773570f7f72f38a2a21135ecf92da423e0e7f81f8352bd096f2a68",
     "gl/mesa/src/mesa/swrast/s_imaging.c": "f9a6e7e27390b0a6aacce3cb095788524981d53860930147866c8984246b4bda",
     "gl/mesa/src/mesa/swrast/s_lines.c": "3aa23bf96e3a72c9bee305240c2dcb8ff07a3f2b2d7b3d40e6312692abac158d",
     "gl/mesa/src/mesa/swrast/s_lines.h": "055cab6ca172a8ddb1f103b2d2b69a931b4121c93ad6f48a1a041424cc3b095c",
-    "gl/mesa/src/mesa/swrast/s_linetemp.h": "e7403cb40c78b0cb938d208f0e04bab5dea92df359ae0b294d161868719fdd43",
+    "gl/mesa/src/mesa/swrast/s_linetemp.h": "cde6a67327355063e45b71ffcd2d0f784b7ca88e580a274593d6591de39ecbd7",
     "gl/mesa/src/mesa/swrast/s_logic.c": "0e97b0297c053ad2aeddd2e492360f51594a9855801c6b778118bec10865ea46",
     "gl/mesa/src/mesa/swrast/s_logic.h": "42d8228c04ef373ed245bbaf254f2827f6eb02b25dbb381db922437508609c9a",
     "gl/mesa/src/mesa/swrast/s_masking.c": "733e48910b9998c361956bbb1579717d06850235ca0a3d2024592489e61b0822",
@@ -964,20 +1019,20 @@
     "gl/mesa/src/mesa/swrast/s_pointtemp.h": "04cf1478ba06368866f1b746dc769891441f0273af279b95d62cf88f935efe3a",
     "gl/mesa/src/mesa/swrast/s_readpix.c": "a04e5a7ae3fb38f95690b6e3261aab5e6d71bb14fec9054939e5a4fd513b06c4",
     "gl/mesa/src/mesa/swrast/s_span.c": "ff6cecb1b621daf1177314f37228ab81ca661313a5d602a38183f2bb272d90d7",
-    "gl/mesa/src/mesa/swrast/s_span.h": "e3e38b0c63a85af59dd11ea9cd89ff98e3a35f39419e6e86114c99a2db3a4448",
+    "gl/mesa/src/mesa/swrast/s_span.h": "8ab572e01ff7a01dac70af021cde37c3772315133886f41a3a866382a7cf48b0",
     "gl/mesa/src/mesa/swrast/s_spantemp.h": "d1ccc813137794eebe11c37431685da18c2a30bf100b270a7eb698e2c8fd3f5c",
     "gl/mesa/src/mesa/swrast/s_stencil.c": "71d2a6c7759c12865f327b293acf18d01e683d36dc60bc8532a4c831e4849e9d",
     "gl/mesa/src/mesa/swrast/s_stencil.h": "1dc14023ad95c8101681895bd5e54573523e51d012e0fa96ac29f52da37bdbb8",
     "gl/mesa/src/mesa/swrast/s_texcombine.c": "f49585ff4552564498657e5587d8b4f825f3af167b972c90d94c3a84803e4fb9",
     "gl/mesa/src/mesa/swrast/s_texcombine.h": "c3cceb199438aaf73a7cab411e5f0d06e29f326f7f5fa2635ac80800f7cc40b9",
-    "gl/mesa/src/mesa/swrast/s_texfilter.c": "48b3459fc11379e1b07f56d2fe088fe5d7dd2fae56f92c81ae1f900ef6bbb471",
+    "gl/mesa/src/mesa/swrast/s_texfilter.c": "fc833f0676a123dbdd04f2325e0cc1632f6cdca7356df835edc4ca311129d116",
     "gl/mesa/src/mesa/swrast/s_texfilter.h": "7e87c803d24d4b9e0580906f3c37524295d73ff2d216d03e8ddae68d76adf797",
     "gl/mesa/src/mesa/swrast/s_texstore.c": "b1c8dd3c06ceef4c2f47a8c752d0227bf71b77fbe373952f9c21a167889dcd20",
-    "gl/mesa/src/mesa/swrast/s_triangle.c": "be244048bdd8b81319c546098eb17a148b9c4fc31af0422820db93bb87be7d28",
+    "gl/mesa/src/mesa/swrast/s_triangle.c": "2f970b1540b0a534457b10bda11e4464f74236a18a3d8ea5e472c217ddb2258a",
     "gl/mesa/src/mesa/swrast/s_triangle.h": "f818fa7e9f96f2f3f1203cf9d8cd29ffd0237ff7398610572195988587d1877e",
     "gl/mesa/src/mesa/swrast/s_trispan.h": "82a0f44d639fea7bdd962ca01928e6131216e14455b58268107eda172dd41782",
     "gl/mesa/src/mesa/swrast/s_tritemp.h": "661ecbbc503fc4e4b651e92241fb49d4d2db395693e0c51e11e02b0d0a231e21",
-    "gl/mesa/src/mesa/swrast/s_zoom.c": "97a0fb27f2dc40a482b44a2d0fbf31e13c84e6c4aeb331286f46894f338f7b2d",
+    "gl/mesa/src/mesa/swrast/s_zoom.c": "902a654eee955de3b01ea6155ce2ca46d610b56e3dd81751277368590c6855d9",
     "gl/mesa/src/mesa/swrast/s_zoom.h": "db7f1028a6ee6b6fc074b8ba01e9e23b51c66e404291b22cda7d896a10b951c6",
     "gl/mesa/src/mesa/swrast/sources": "8ba5b995d7d7bbf34dfd80ec01d09e905dee2b5c5d1deb2a0f1b20f164e7d9ce",
     "gl/mesa/src/mesa/swrast/swrast.h": "ea26179a804fdd4e25bfe0a02b7744007ef1faef22a0ccf44c7e0635d3a44fb5",
@@ -994,27 +1049,27 @@
     "gl/mesa/src/mesa/tnl/NOTES": "b13da56d50e3d4a6fccbfbb183155b582ec21828fe65cdc2c6653e5073e7b33c",
     "gl/mesa/src/mesa/tnl/descrip.mms": "0e95af974c8d7da664f94e8682400b4519640f1242dec1d396272129887d3bcb",
     "gl/mesa/src/mesa/tnl/sources": "8eba61ee5d67a862a12cfde63baaf4ece203120e74c594be0f9f061d1230838e",
-    "gl/mesa/src/mesa/tnl/t_context.c": "d4a5b9ea26fdd0e4f8929f55db02cacfffb198b8bb183d1e71b2fd158681ebac",
-    "gl/mesa/src/mesa/tnl/t_context.h": "5c971367f4757068ed738d6d87c6b7e65818cb377642428c56e1638ea2016a88",
-    "gl/mesa/src/mesa/tnl/t_draw.c": "9f4cf0bab943cf7fff08d21bf5555b39e40463e7b4263c52bad496c3edfbaea4",
-    "gl/mesa/src/mesa/tnl/t_pipeline.c": "d815cc88b1864461068202fd86fed8c4a432c31dfb0b6d21815b9f3a9e41dbb6",
+    "gl/mesa/src/mesa/tnl/t_context.c": "a73b24766a293e1b07c46a380746026b7277b0ffd1d5b8c2315de6d1f767dd8e",
+    "gl/mesa/src/mesa/tnl/t_context.h": "165257b377117ccc9f01b9d5406f4f481042d37b0bff9019a48a9a4b502bfbb2",
+    "gl/mesa/src/mesa/tnl/t_draw.c": "d96836ec83361915738d904a0779a11f98d69efcf59cbdc71e79de1e1df3049e",
+    "gl/mesa/src/mesa/tnl/t_pipeline.c": "4b32416ad0d9377960d3806927383b8d24427ec185b6da9339fc55da85a8ed2f",
     "gl/mesa/src/mesa/tnl/t_pipeline.h": "a72fed7c50c7c7680486df95b8bcd1b0c8f04a6eb7e310c652ca6a206a99170b",
     "gl/mesa/src/mesa/tnl/t_vb_cliptmp.h": "f58e50d205047ee5c72ad9fefbda8c19bca6be69a2995e628e325a025b6bb98f",
     "gl/mesa/src/mesa/tnl/t_vb_cull.c": "515f1b460c6fb1d121bb3bfb999d47dbaa285788ac3c1a760ccb28641e1b5d5c",
-    "gl/mesa/src/mesa/tnl/t_vb_fog.c": "28a1dd9200603606743c0f4c31a1ac27adb9f86ae2927fea8bf2c4d078a5d867",
-    "gl/mesa/src/mesa/tnl/t_vb_light.c": "fb4cb73235044759142b2362eacc3c6a6bfb8a08fadbdc55288e5a13f51a69cd",
+    "gl/mesa/src/mesa/tnl/t_vb_fog.c": "2bae22bc2d061e7fc028c30124d309bf4bf5529ab5667b214e3ee432e393d83b",
+    "gl/mesa/src/mesa/tnl/t_vb_light.c": "95cc56328da404c10f6c7dd7ba4dc8c21c858100eac50f27314ecb1e080ed6bf",
     "gl/mesa/src/mesa/tnl/t_vb_lighttmp.h": "ca922e42e10c0ccddbfe605519b649878d9dcc408b6e8a76b575302664d59330",
     "gl/mesa/src/mesa/tnl/t_vb_normals.c": "e9cda93a29b726658f93332e7445b485ffeff3f3929acfa9eb2db795ce51c3ee",
-    "gl/mesa/src/mesa/tnl/t_vb_points.c": "c7f1869f7333fa1562ce5f381c3ba41734451d790a096c4afe54413affba08ad",
+    "gl/mesa/src/mesa/tnl/t_vb_points.c": "dfb75c51401588d80192f55a7acc0a7d69cdf2647b94ca706f142f199caf6ccd",
     "gl/mesa/src/mesa/tnl/t_vb_program.c": "8006ddc587594048d80e8e22fae3c6fea19f734257f33af78739d20e43550f22",
-    "gl/mesa/src/mesa/tnl/t_vb_render.c": "de7a3cdf1ec9c8a7afa87a0d9bc9dfcc222a30c10ab95f6d92ec88b4c8938117",
+    "gl/mesa/src/mesa/tnl/t_vb_render.c": "67c02191704fb4e9032cfaf579d83cf1ce8cabc8233a8f24c713c517113421c5",
     "gl/mesa/src/mesa/tnl/t_vb_rendertmp.h": "87301d2f579b0e40d80d3759016530626631a154987f2327ce91f95bfb0198d2",
     "gl/mesa/src/mesa/tnl/t_vb_texgen.c": "2265a048edd4db9122c4a0452c52432a5f837bb80826613559f4bb4378c7ddcb",
     "gl/mesa/src/mesa/tnl/t_vb_texmat.c": "73b154df127e8237ddeb0a7dba3e03f4a9a3f912eac4602a51c5167f2121f870",
-    "gl/mesa/src/mesa/tnl/t_vb_vertex.c": "70a8e88d9db56f23b2f5db2e0e40dc6633cfd37238dcee7d27bf613d89e5b610",
-    "gl/mesa/src/mesa/tnl/t_vertex.c": "50f6d04af4de43d7e4a65d2126e595f3079d9e1a3fafd4231919e8cc657d995c",
+    "gl/mesa/src/mesa/tnl/t_vb_vertex.c": "b7109904f882864994851eb90411df4b9520bcb1e1e6b49d3bbeb2f427a8b356",
+    "gl/mesa/src/mesa/tnl/t_vertex.c": "ad24b7e45dd91abb40243c8803332192a27f829b494da90f5fde4a9686f508fc",
     "gl/mesa/src/mesa/tnl/t_vertex.h": "72fbf03004140012c88db153ff63999961c134a1d69758dab1afbcd9a6cf6043",
-    "gl/mesa/src/mesa/tnl/t_vertex_generic.c": "d56dcca66d2cb00d3036d84c3f4fd01ff9166d69d875e36df87144df3ceeb14c",
+    "gl/mesa/src/mesa/tnl/t_vertex_generic.c": "55828141cb7b879e048efc3c6b0de6263353f79d6a237c306364d41436867f9f",
     "gl/mesa/src/mesa/tnl/t_vertex_sse.c": "715145b6a9afc2d8637dfc7b0f472791c51e292abbc225cc4f806dc8bc0695c8",
     "gl/mesa/src/mesa/tnl/t_vp_build.c": "9f5d4612c011ed5f427bbfbe5daeb8f594c65c16f1feafa4578adad83adee9c2",
     "gl/mesa/src/mesa/tnl/t_vp_build.h": "5ff150e1b59a3628904ba0194d7865dc6fc2864e794212ce824d980e1a07a61c",
@@ -1032,7 +1087,7 @@
     "gl/mesa/src/mesa/tnl_dd/t_dd_dmatmp2.h": "0cb4796bcd84efec4a14233fa37c9576e65b41b8040d08a43a74ef7ead32ac9e",
     "gl/mesa/src/mesa/tnl_dd/t_dd_rendertmp.h": "9391dc54a6a4f9e238f1f1f94e700533fc0a0d3a7644de8f1737d2a0496ab4ae",
     "gl/mesa/src/mesa/tnl_dd/t_dd_triemit.h": "a3b961b33443db69334009c6fe8f26eca61f2c0f68545ba3862ef4af47447cb0",
-    "gl/mesa/src/mesa/tnl_dd/t_dd_tritmp.h": "570e6d991e93f1ffdd6eaa6f89373ea32184f72b1c7fcefdab6babfde0f368f1",
+    "gl/mesa/src/mesa/tnl_dd/t_dd_tritmp.h": "5ecf8f767b109c6fecd6c8c4679f23a9f7b1b2798fcb1534db5f9aa904907298",
     "gl/mesa/src/mesa/tnl_dd/t_dd_unfilled.h": "dc75eaca4e8801b19719d60ac9d5159f9b79908af9443b33314575c35ccdf0d8",
     "gl/mesa/src/mesa/tnl_dd/t_dd_vb.c": "686678850d39917251b9191f595c2c15c00c2a3322c34efd1c4b09f7a092f313",
     "gl/mesa/src/mesa/tnl_dd/t_dd_vbtmp.h": "e2921e149ab4b2c260f298cea8bad0822f33250dbe70b875a57e5b79d0c7038f",
@@ -1041,23 +1096,23 @@
     "gl/mesa/src/mesa/vbo/vbo.h": "db32a5a59262760519832db272268224d5c8f92a158634d246269b172505ee21",
     "gl/mesa/src/mesa/vbo/vbo_attrib.h": "e1211fe5a257be4b22b75ac052acdef3a7a3f3d60884d1978f26dbc28c85651e",
     "gl/mesa/src/mesa/vbo/vbo_attrib_tmp.h": "8772503511496f97b7f33c53fb5e06333a2ac39dddc5956710d4ab1c73cbc3b3",
-    "gl/mesa/src/mesa/vbo/vbo_context.c": "83de818bfabd845ebbe0a9774204170b885e9d9d10c42e862f9d3848a43d02cc",
-    "gl/mesa/src/mesa/vbo/vbo_context.h": "adfb4eb59c3e07069d1f64c9852389a1f9bedcf0f69a4f2e7d7398f6a55efb97",
+    "gl/mesa/src/mesa/vbo/vbo_context.c": "9ec16da0805bd0ad3a925db1d03885c55a735c4d425f34ea75770da41ea4cf72",
+    "gl/mesa/src/mesa/vbo/vbo_context.h": "5a8cb9611be076afede2c01c9be4911997ad465c3392e88717de1bf4fbc82358",
     "gl/mesa/src/mesa/vbo/vbo_exec.c": "de2a8c63241d64125d101d97a72818d713aef8f6d486b82f14298f769fbbcf44",
     "gl/mesa/src/mesa/vbo/vbo_exec.h": "0060c3283df951d7c048a2204f3b99b2be39d66b9b749e89846ad7a225e2232e",
-    "gl/mesa/src/mesa/vbo/vbo_exec_api.c": "c6f755a8f5ba8ef03e7c6e5eea6ec5b1147d5b9240c3279e24ec501fd18bc8c6",
-    "gl/mesa/src/mesa/vbo/vbo_exec_array.c": "4e12eb467629720bc82785de55416e0dfe86c4144333fb2f2da31f29bec4b0fe",
-    "gl/mesa/src/mesa/vbo/vbo_exec_draw.c": "9fc645c63bf79311643f918084e93a26d107811e382bef6ce46c1990a8c7f7b4",
+    "gl/mesa/src/mesa/vbo/vbo_exec_api.c": "0cd2e76c9ce516f0ce4805ad710c20cd05d168440bbcd88765912c6865ac946c",
+    "gl/mesa/src/mesa/vbo/vbo_exec_array.c": "b40bdc662bb16add23c9aae3ace3e2cd5981ad2c27c5cce486b6d60645637ac3",
+    "gl/mesa/src/mesa/vbo/vbo_exec_draw.c": "fe52f13a53010611c7f768ca26c15265da86a0b13e3ca81e526b57cc2b9be115",
     "gl/mesa/src/mesa/vbo/vbo_exec_eval.c": "0770bd7c36eb71cc55847b9e7ae24a8ebb21646cb0c30ccd3851be868983d102",
-    "gl/mesa/src/mesa/vbo/vbo_rebase.c": "113ca308825a1afa2be51cd37d138c40afa6abc3deb85e05a1b1392eb44e88e8",
+    "gl/mesa/src/mesa/vbo/vbo_rebase.c": "28cba6fa200d3ce45ace166c3465d88134dde8e8c3d8b6e7839d81ed1961fab6",
     "gl/mesa/src/mesa/vbo/vbo_save.c": "a5374e1a46da53f255a2dab509e3ab4c29f29e44acbf3b54fb473b943d62f06a",
-    "gl/mesa/src/mesa/vbo/vbo_save.h": "482623517e959be1f3817a8bcdecce0e87dce53865e728ce892a1a6a9a3af2a7",
-    "gl/mesa/src/mesa/vbo/vbo_save_api.c": "1e5200029e19beb1de960088bed9da22733b46516093785cb161c0d7b46ce788",
-    "gl/mesa/src/mesa/vbo/vbo_save_draw.c": "27e19100a38ba64d120db40e2e72c036155b5ef0a69aa3a01b6c2de598668874",
+    "gl/mesa/src/mesa/vbo/vbo_save.h": "206c6983e37472f7f530fccf63486c6db5773e935d9807d3a8d3e77bb58a7902",
+    "gl/mesa/src/mesa/vbo/vbo_save_api.c": "5a1a1a65cc48e95d8be821a56ba415094307920155cbf0be3b0bd59b9994858f",
+    "gl/mesa/src/mesa/vbo/vbo_save_draw.c": "dcba603bc896e60a8caad123683227b35d8583e316106d0e97d0d6b811980c9c",
     "gl/mesa/src/mesa/vbo/vbo_save_loopback.c": "ce376fdce1561f6bd8fe33978ba65d0fea7416734ed4b25b416132c5c8df5470",
     "gl/mesa/src/mesa/vbo/vbo_split.c": "f143f195088651013777331bcd543d0c066c38e23d13c315c6a391b3a41c53bf",
     "gl/mesa/src/mesa/vbo/vbo_split.h": "95bb38a1bd02730be31d8ed6c261577f03abb6440b49e08161f1724ef5a10d46",
-    "gl/mesa/src/mesa/vbo/vbo_split_copy.c": "046a8be3bc0d81c41336e1d46d98ae30408772bc542f1a758e86a7283da7732a",
+    "gl/mesa/src/mesa/vbo/vbo_split_copy.c": "de04207ef4e74bdd00a1bd84f3b90b173490e1ff061bb0037b894180b416cee0",
     "gl/mesa/src/mesa/vbo/vbo_split_inplace.c": "4cd0b75e99579a0a8627ffb73cf4c8ba2c983adeb50024f849081fb47ce4bf9a",
     "gl/mesa/src/mesa/x86/3dnow.c": "9377c24a54c48005477a0fd2ea8d40ed0f7229ce41c449d2a036782b5fee6fa0",
     "gl/mesa/src/mesa/x86/3dnow.h": "f87f44f1ba25e4671924029e35db144d77d8ca00a92b0b8a3bab965b4dc5014c",
@@ -1066,10 +1121,10 @@
     "gl/mesa/src/mesa/x86/3dnow_xform2.S": "81f7f998e76844b18b7ee49415949a3f3b39afb63251d9108637a1a10fb54a6b",
     "gl/mesa/src/mesa/x86/3dnow_xform3.S": "056e8239eabf8aace48e595d5e28c648d501b34e53c87976067ea53764a09122",
     "gl/mesa/src/mesa/x86/3dnow_xform4.S": "0c3acce32b035795b09c9bd9956d8f3217469ad67ffacb03939492b8296b185b",
-    "gl/mesa/src/mesa/x86/Makefile": "2c37743045055c283fb2a2e5e072a8ffe6b92fac3f4d65cf7198946e48593c04",
-    "gl/mesa/src/mesa/x86/assyntax.h": "3c40422f32321eba368ac6a0310c975644571f643b3d9c75c983020581b3bd72",
+    "gl/mesa/src/mesa/x86/Makefile": "61ef57a34241703d0877f99e61041cb65c9ba27713edbe517fb2940f5549bbaf",
+    "gl/mesa/src/mesa/x86/assyntax.h": "268e851e1dde2b94f32e85e1032281a875b49972a9f2e5377555a114873b0994",
     "gl/mesa/src/mesa/x86/clip_args.h": "7efb1e5904ca111b135f0b9e881fa51cd61c091912d743c23d0f88c6f87ee7ad",
-    "gl/mesa/src/mesa/x86/common_x86.c": "56a7a72a8a04b0ead9b87e9863fe1bb769a944ed3087ceb142bc22e912c28120",
+    "gl/mesa/src/mesa/x86/common_x86.c": "03de994829c3135a0a6b700bd0aa2fa211a99c8fb7bfe298ba0765660180cf94",
     "gl/mesa/src/mesa/x86/common_x86_asm.S": "e94018b05ec1287eeaf57a99abaf1b59c8ee6078144876a15704799ffebd37fc",
     "gl/mesa/src/mesa/x86/common_x86_asm.h": "aa56734caaf322cf3888d4c781b5239362b850d9be993f8fa5db3422275332da",
     "gl/mesa/src/mesa/x86/common_x86_features.h": "f6a2379f030219f5bcbb440e69df8025df475024ee90276fbec3e3061bab0bd4",
@@ -1080,7 +1135,7 @@
     "gl/mesa/src/mesa/x86/mmx_blend.S": "6502ac25722eb7b1042c3074f2dffdba5190f6f1811ef149f10dbc97c9893aa1",
     "gl/mesa/src/mesa/x86/mmx_blendtmp.h": "5a3bd594defb227977ee25ed17fc8fdeb36c16d1f64407f0502edadebeeba07a",
     "gl/mesa/src/mesa/x86/norm_args.h": "ee529527ab82b94f5f28089e5f137e4e95bc0ee1360a910328084f4c9f6e1140",
-    "gl/mesa/src/mesa/x86/read_rgba_span_x86.S": "b1990453c3ec70585771c5e1fd0bd7808dc95b750271611db968faa90f3d83ad",
+    "gl/mesa/src/mesa/x86/read_rgba_span_x86.S": "81d40d92799d186e701d4251f87e0ecf5368e3e0e335c32652d7b331666c0682",
     "gl/mesa/src/mesa/x86/read_rgba_span_x86.h": "b51ba3fb1e61a895c12ba99142f8eead7b73cb7488bf05d99573ad74a1693a29",
     "gl/mesa/src/mesa/x86/rtasm/x86sse.c": "e0af7c6ead246f5a9ea618966ded68ac7363e68a8c6e14497d85d0454ab0d9ce",
     "gl/mesa/src/mesa/x86/rtasm/x86sse.h": "0b1e3dcc549d5b3cb8856e4459ef4cc15ba3ca855ebc469571dd9f20d3c1bbbf",
@@ -1098,39 +1153,44 @@
     "gl/mesa/src/mesa/x86/x86_xform3.S": "1194c199813835616d35fe0068301319b12e9f3debbe5c4dbc893109864f0145",
     "gl/mesa/src/mesa/x86/x86_xform4.S": "45d4b6156b219bc215ca969a1a1817f3bcc2f9a0d8fe354137b572f5e174b855",
     "gl/mesa/src/mesa/x86/xform_args.h": "5e548990bf1e3153b6b26ea048eb1f033cb8f7f8cf0bdf501fb4a94d8a0a8406",
-    "gl/vxgl.h": "8de23c5b9a59fd2f65b2d956010c7dae82cd9bc7a75c37f7fe04ac2f2281aab0",
-    "gl/vxgl_batch.c": "c517384c28cc871d9839f326d3cf3c01b2300f2f1f691891990406f032906146",
-    "gl/vxgl_dxtn.h": "0f17f7b33d704dcb7a411c77e6c0864612e41780b22876d1e578c5f0b67426d1",
-    "gl/vxgl_fbo.c": "2c4e307e2355e4fd2f39a7b9fe2a457bba22820f08e32bb9eb8dd318b1d78143",
-    "gl/vxgl_fp.c": "f45b444e2a57b1c224eb1230eced73196ec9149d1042adb9bcf25f578b518b64",
-    "gl/vxgl_icd.c": "abb86baf8fd44989e531fe597e53060d01d970482cf3dab8a53c2153e659b3b5",
-    "gl/vxgl_mesa.c": "005d3af773ca67d42b783c8662a75e7eab5ce52ade3ecc9a2355200c343b945f",
-    "gl/vxgl_sse.c": "cfd8e43a003fc0850a6903a932c583b8f38185dc5d6d9c0911977e095e1078e7",
-    "gl/vxgl_ssepass.c": "86bceeb165ff831ba1746e4735122e19014a49e6cf8ebdd08a87e4ded62fecc2",
-    "gl/vxgl_state.c": "bab48106d625d936a842a6a767c4a2b32c989ee86db8e0d305882b551421b7f3",
-    "gl/vxgl_tex.c": "2048a4bcf3d96e625ddac4b3385c621fe408a41623c48aab1e2219c9237ae14a",
-    "gl/vxgl_tris.c": "1db16bb7dabf8e84b634b79009f4b7d0325df5e9794d39c88d939ca43facaf09",
-    "src/3d_accel.h": "7b336feafe5a7783c895757e20b16e9711a38fa94c70b78a44a1aa7a85201503",
+    "gl/vxgl.h": "666f2a7af544e0c22212ea85e5e85c17a86a098abce20c334384a8cf314e0ea8",
+    "gl/vxgl_batch.c": "5f955680f7022eecbe1fbe1d69b5c610bd0158958d7745ee2ad3413409a91fb2",
+    "gl/vxgl_dxtn.h": "02d4f3ff085480546ae0e85f0fc537aa6e230fc3f8744f21212d1cff8af932e0",
+    "gl/vxgl_entry.asm": "8e63f5f86e00cf643f3062c9d29551ee0da1f83b5a9238ba99a4416cd8f84c68",
+    "gl/vxgl_extyear.h": "b395f0ee445541b71f928adebc72cbcfa25a7d4036d988268f2fe81068776353",
+    "gl/vxgl_fbo.c": "79421df73a7b6ad11832195976773c94cf6754c17e1a5cfc0b7a00b6565ddd9e",
+    "gl/vxgl_fp.c": "96301472462e2486080b9b9de57944315231e306192482572f0f164df4b25a7f",
+    "gl/vxgl_fuse.c": "0c528f538827a094d91470c329f410494944695a5b4d8e6a80f104d581a725ae",
+    "gl/vxgl_fuse_k.asm": "6326cc78473b561b1600b819b325a78f0b03b1e796901dbef0603b5a72a0e99f",
+    "gl/vxgl_fuse_k.inc": "c3c5a44cbe41c49b17dec760f9f2d9353146d684c95b3706e91894596a4af694",
+    "gl/vxgl_fuse_k_off.h": "311dc85914d38fe4f917ae45585c8fb546a34febb5d5329bd13cea9da8b54a53",
+    "gl/vxgl_icd.c": "1d9c819b1274be08fc991101e595459cf353e10c692c3931ff9d215277d0e079",
+    "gl/vxgl_mesa.c": "8d999b03e520623e3797df071af52ef2f41b91177f585bd72fc5b14b561fccea",
+    "gl/vxgl_sse.c": "17fca5c0c1b4cba225f9ad39691c010129f29e5d5d5b289373e5a226184515f3",
+    "gl/vxgl_ssepass.c": "8fc24e2c2cc3108c61dfa0c915fac0f861d4ae67f04ac4b00396d3ec0bffc44a",
+    "gl/vxgl_state.c": "021cc0300576714ed3fe3893cccbb944ebaa4026971968c1037c5a8d93aeb9d4",
+    "gl/vxgl_tex.c": "02bd2b2851f29a0836d1ff4ec82f384b26d3d656f5acdb3af9b849dfd9511994",
+    "gl/vxgl_tris.c": "1d5f70fd8da4e42a7a310f6e7978f327e8982d519650365f8986cc16ebc8242f",
+    "src/3d_accel.h": "a90bafe30cd9c65233f2efa2e773fdd3b34d9cfc824e7ede632ad4f258267922",
     "src/LICENSE": "fc72801e4e7e48d535d797114358da8b1ec358d32a985853a766482ce0b73d1a",
-    "src/async.h": "f94a9e708d6053bc89487909c32415cbd8b9c8f61257980279f6604a8b533b77",
     "src/biosrd.c": "1bedb97f385ad6c7260f4559197b2c23cf9a3ae2096d447862800971c8d88587",
     "src/boxv.h": "0c130a7f5e5a5c1f0237bf55770e7c3b60891b5959cf42a92391525a6e7d5eae",
     "src/boxvint.h": "0b371b47b3799796290c608982ec1d048ae3e93215bb356074fe26c2e4e418ae",
-    "src/clxp3d.c": "fef412eea918882e5657f494be7764c48f56af2b267e8c3e973d49bece6dc525",
+    "src/clxp3d.c": "075d0b44f02dae0a14d7a537adab5da6a735fa2ce3a2801950a520c52dfdf0e0",
     "src/clxpovl.c": "f8afacea2f537237123c7caefae441a868adc9a5a71a1521aae4c5d2ba125a72",
     "src/code32.h": "b7a5017551d1955578599f7baa5430015638bbc6bbd62b4357cdb5c08c47e398",
-    "src/control.c": "f5f0d53bea590e1f52b8a0323a0b461b0e1629bc69ca297fe31fa27bd436def6",
+    "src/control.c": "1501d3549c4b033679f2a54ffbde8f0c8fe5c8b2e3750297ff0712a855bb0e27",
     "src/cursor.h": "8ab3518891ad43d3185353bc9591879af2a1139dc5b04b9d897d644af6ff812b",
     "src/cxphys.c": "1ea3a7af80339cd0846901f0d8a7f51d614739ab0c2df16843891309a1c5d21f",
-    "src/dbgprint.c": "346c562c10ea0855995f460da870ba0149cd824cc257f0d30af557c3647dcd2f",
+    "src/dbgprint.c": "246aebb21e0f53c4edc0f2ec1f78aad2f2bc8b16d4ce8a5c01a23b739dad4882",
     "src/dbgprint32.c": "4ae9a5f7f874fde32bb127b644e023f43a0e1e738e6641279a08554e84a778bb",
-    "src/dddrv.c": "3e8a3a6fd7586830251b9a0764a49752ee6d5ebf268f1a2c6c12d0f6ec4380bf",
+    "src/dddrv.c": "78279a33db9a0a04f4501f2780b5fd38ae0f5afd8cda9d5a61b4bb84a5c3740f",
     "src/ddhal32/dciddi.h": "5dbdd56367016fac462c1dea6879a7593e47524138ae36440a4a6a85edf2935c",
     "src/ddhal32/ddkernel.h": "22f9753666b571c7eb4f2052bc811b4e980a99486b12f4953cfe9b951eada90b",
     "src/ddhal32/ddrawi.h": "8c129c4485e60af5a0ac66446dbda3a6e1ba080d0047183219b917f9d739cb64",
     "src/ddhal32/dmemmgr.h": "3bf94c2ce6c1ebbfb91e96e8993b5c527c2bf9009c2be775581947139717379c",
     "src/ddhal32/dvp.h": "114aec4db316aa8b7b83f8181ecfb2f040959681f78ef3220266403a7281a243",
-    "src/ddhal32/vmdahal32.h": "3d16082bdab3caaf05bf03c1b14e747c4930844f7ec7194c2b479a45ac625597",
+    "src/ddhal32/vmdahal32.h": "8f0c063bdc8acf1cf6f933545b06cf816f6e4067f0a0e8ccc1b82f946a3ca7f7",
     "src/ddk/configmg.h": "d0d1c39babd44eb6b0768d3498480b283d25c53cd24b135954bdfea1af87cc9e",
     "src/ddk/ddrawi.h": "4d895aff901028707c9dcb81f44c394ca00d14b81261fc040e0e5144924e2a78",
     "src/ddk/dibeng.h": "c86597750da9d83d1fea486cf0e8cda5e2df5746e50c33f31e819840bc72f1cd",
@@ -1140,53 +1200,54 @@
     "src/ddk/minivdd.h": "1a94e0c3f0296d154c9ce97b20155ad7d13b566a9492cb86829909a192c6cf37",
     "src/ddk/tvout.h": "21a92ed29a871f86e2f67308a8fe534a65a97d189b3f2eb3cbd22e16706659a3",
     "src/ddk/valmode.h": "3159facad62112e12ec95909e16a186e10a30417d739400d17246776806dd7a7",
-    "src/dibcall.c": "dad44f49a44ab3ca755f01fea5a1f4658d8404aed6255becdc8cfff37f7f9cc7",
-    "src/dibthunk.asm": "5254b91fff8c76bbef623b036a5fddc57cbdb00024b9a61c54e087580b4b1bfd",
-    "src/dpmi.h": "1d5209efc16fa3fdf660bef072309844d1a259477eb397b5614232bb42b5ef98",
+    "src/dibcall.c": "9521c46e88d341654d77e538dc6c6ed906370eccf2ebabf4508f6fa35fb8187a",
+    "src/dibthunk.asm": "c5504974a7b36307e440435bf39f8ca5a281d4ca2f3a0a4094f6ebf9a674fdf2",
+    "src/dpmi.h": "edcd1f874d7b0860363ddc81522ae7e3ea75c92ad0a2c4ffbc077cda85858e16",
     "src/drvlib.c": "ff54081172993d96d426fdcba4c58b37ff3a5fe2d50748db470d293403dc2c4d",
     "src/drvlib.h": "aa8e9a850b25518922f2cd2d46764f59d4d7717a68bbd61bfefd8d31f434519c",
-    "src/enable.c": "65f9b7a3c3a0c2c496e5c4230c8964d1947a8928d8ff79c42349ab115d0d4673",
-    "src/fixlink/fixlink.c": "3d093a530f8ce35838cc4c7741d73e506c4ddbf9389bf0ea4604e663fc5fc308",
+    "src/enable.c": "bfbdac5d3a681058526bb3a9384e3b7aef37c2baa1745ec7187c07251a93de79",
+    "src/fixlink/fixlink.c": "47a3bb3ba2a512052cd24406ea6db4b7705f11a0fd03f2ce68f8e7f246081321",
     "src/fixlink/licence.txt": "c3c59220e038c7b3b816668577f3967ca6f48d4074a34ffbd8cc93ad760c7be1",
     "src/glreplay.c": "c140c1a55cb9c28b3a1f817f488f0dde09eb27f789141f71eba1f72270a388a2",
     "src/gltrace.c": "5adb7e694308085e71aade48da7191836965c6a317cb0a075114a294bdfb6ced",
     "src/gltrace_exports.txt": "f93113ed8c6e872ce87ad9f2c44eb8108aa78d40c38925c5fb72325529825a60",
     "src/gltrace_gen.h": "8219dc3d36907ec402fc7a58687aadbb41c8a1adf86872ce8a4775ecf5c6c119",
-    "src/init.c": "78c36d94c8ce5cb428532f37f612a9a75edf1e9416d3277e667f461d1604b45c",
+    "src/init.c": "4c0fd66d84d5f590bc372dcce9c9b5e36e88c96b6bf3ac319284663ca737db82",
     "src/io.h": "6eaa998f9ed01c6e99d2d046bdca920aa26147196ae33136f8de23a2cf66073b",
     "src/io32.h": "24b0db16b58669b5b7ebc21e661855645e08d632ebc84c5c8efc1bf2e8491e37",
-    "src/makefile": "e53d8a4b2ae5390089aa07d05aa88f240270e8c199245567f536ecc7d70b0946",
-    "src/minidrv.h": "289e2aabbd42fd62e93c723939f2e826dd5c2ed35d1debd6134d834933cac865",
-    "src/modes.c": "bb823af21db33eb8ae6e5f1889a6a970f02bc04f03a51bf1e5787f31637b128a",
+    "src/makefile": "a01e4987c69d50961a800caf10185c5104b951610d86c2d72a1c8c0bc83e9ab2",
+    "src/minidrv.h": "db0c80f02616f48ae329eed94ed8c46a958e0c2f96360988616eb008fe1d9bbf",
+    "src/modes.c": "f52e1f07eb94c2e3946aa85ff838e51809e5e387390bf713db204cd4ee99de6d",
     "src/modes_vesa.c": "909c935e27737ca2d6649f7ca46d394455e0b072dedc78a2731636106db380b5",
     "src/mtrr.h": "c9c5acd3d961392f9e0ec8a035c6013cf0750982823ca6d5c6fa5094d8570466",
-    "src/palette.c": "18a8d5c3f3d209e32d379bab6af771d6c511d79b32093d773a9a463ba9899582",
-    "src/pm16_calls.c": "7faf53a8271c0dda551c733caeecfdaba36e5152cf9e566cf882c151730532bc",
+    "src/palette.c": "3cf7bc989d74486868a333fdfb577d86663d8a9ea3cdcc552d50aa32dbab15a6",
+    "src/pm16_calls.c": "a4043496340834746e7f9c247e2ee58ae5c5669bc3d484194be4a15ede7a585b",
     "src/pm16_calls.h": "57aa34a50adbbecdcc0df7839c516d7b58276d4df49173d359e23ccb92a4cd95",
     "src/pm16_calls_vesa.c": "1fd3dd938b9e4c821e3b372793fbea6801ef745932e1b55bca656c0a924d1d0e",
     "src/q2menu.c": "04469a73b64e5dd0cba301226fa235f5eed3ddf61867a8520df33237cb0e22e4",
     "src/res/colortab.c": "8b5abae5544bc3607cd35f2bf2df9637e4f3022a4de5988979861d22ca57be4c",
-    "src/res/config.c": "d91c839587a6bc91dbb2d7c802b11611b7bd571dc0ba9bcd3ed74fcb770294f7",
+    "src/res/config.c": "cf2c80aa07dc926e2237787aa3a4bd619f75eca31d94f5ddc00dd2488653299e",
     "src/res/display.rcv": "2eeb1c2e3b777acae898ce526741f9d12e02b32546393bfacf15dcab27bf8c35",
     "src/res/fonts.c": "9d5040424d58dcd6e16947325cd554e1c6985add8997cd53250a6ec44c7c976f",
-    "src/res/fonts120.c": "d691fc4a4b580c4cf598dcb917e9e9bbc47b34faceec99b3b91a6bbbbb2fb7e1",
+    "src/res/fonts120.c": "93e79e35669d6cccc32e1714dd59e358c70f300fd2eb5a1d48a61168b71f3c07",
     "src/res/fonttmpl.c": "7cd04d0abe0dc463f85af8ad699b906422f3832e62ce183be29787bc663eefb4",
     "src/res/vesamini.rc": "1e92db38b6a37c2950c5c2a83efba5b2a99a4b4963049b68248aa9cf51103927",
-    "src/res/vx85598.inf": "4ff7caf9e4b3ce96c550694a5c19aa876ea6f26b16e07684ee0ea8ade6e12ef9",
-    "src/res/vxgl.reg": "354b794828bfb1d951a82d1b860bc2153e6b718d6775e23b965b316e7b14a650",
+    "src/res/vx85598.inf": "5f21d955c74feef519f13cab826d7bc9a77c91d900dbf31481e466c6ef391fe5",
+    "src/res/vxgl.reg": "031d0b17941c22e1b18aac52b31a31c085fb553345243db453b6765ad9f3903a",
     "src/res/wintundd.ocx": "522bf879bb47fbb5762a66dda6c2919a6fa33bdcb4077e9db02c96b67107d2da",
-    "src/scrsw.c": "a3ced009d99a6897589daec7ebb3bde7f84fed4ce68e3e09b3dd5c7b7b57a89d",
+    "src/scrsw.c": "f852e29e42ea3fea8fe8c003a52b3bf2c0ac9d7f8cf5b19b44e8d6785ea4179e",
     "src/scrsw_vesa.c": "87b1ef06ab2cdfbf503b8e04a62d7fbceb5bb43e6e5faa0f09a4eed0946691c4",
-    "src/sswhook.asm": "32e848d1bd98ce46e8a90bf689b16f22efe890ab421bf0a866c0af26b2e274e2",
+    "src/smkproxy.lnk": "35eba3b5b1f9e5314a75a03e8c7af8c8c3152fd7cfa630df46b74f3fa574a720",
+    "src/sswhook.asm": "be8473b45c0e10f49b5052a9f3eb099c30f95505a45fa5cc187c2aed97ce3285",
     "src/types16.h": "db8f9f6af4f5928350d4d34e78386b62939bcdab1bf25cbd486daccc20bafd67",
-    "src/version.h": "b776d7881d096b82664af95aaa8aed9d4f251b791826c53f8ea880835145f8c3",
+    "src/version.h": "990dd906f1bdb8d45952b7178ad4155d0daa457ec330ddf95176d8a2f39c377c",
     "src/vesa.h": "b0c3237baf34b89c337f375b91c0ef9da22edb4ddad3e8a854e086374fc75703",
-    "src/vmdahal.h": "597dd88249f512366887b84489deacee2c2e2a12e8e58d487f58b33c4d42504b",
+    "src/vmdahal.h": "fb0ff80fb39e83b6f4dabeb9bf0d5738699bf9724a6f9932091924f198f1fb2a",
     "src/vmm.h": "b1e485ce063cde62a3ce063fbaaf4d97dbc50fe3d170c0288022a43092571f70",
     "src/vmware/pci.h": "52e4761775e67305cb06ac064be450a93f395979d5696e134161ea540fbd16b0",
     "src/vpicd.h": "3ef92f8b3a5d4de359a86c4e60d17348fcefd74b0c230be664b5491777648eb6",
     "src/vx2async.c": "f7c86addca3195f0d69ec000225efba9fe0569186d97c41c44d08d61de89446a",
-    "src/vx2auto.c": "d621aebf05dc03f74e3e8f6cb33f86e2c078124d22401b4a2005de4668ebcdca",
+    "src/vx2auto.c": "650ad2183616cdcecf09b50a9d1e2aec8ace28ba26b1437543078cac561c0b12",
     "src/vx2bars.c": "23e524d11c571a44fba1804405910f27c62af896bc99fab339fddf448f1c3bc9",
     "src/vx2bench.c": "3fadbff58a6393c87d1bced201c6576ecef8feb033a73211a200d8a5f2b0540a",
     "src/vx2blt.c": "fc1e3b95c63cf93a1be05c8f69e02430cc5a8b812f30e09726bbca150f4b4997",
@@ -1197,37 +1258,34 @@
     "src/vx2cur.c": "e6ffc937bdf2e1204edb6f8acb15190385ff9791f4225768cfda857fb2269100",
     "src/vx2cycle.c": "13cd1f680c06f1972747d9ca7376a3cb4d3213b949115c11309298549de74d7f",
     "src/vx2d8.c": "e025296bbb4f38df214441ff0eec7a84d4d55054b7686a912c847098ea8a1315",
+    "src/vx2dibe.c": "793553867d84071ae3defe3b94d3c7f4376ca68ce71f2214564eecf826666c6a",
     "src/vx2dkey.c": "257f2d53b25145c5d662bee12035c283cc941637def15668eea0d705b8dcccfa",
     "src/vx2dlab.c": "c95cbe170f06c6dafe985fe61ee1d440dc756fa006a9a3c0666355457df69334",
-    "src/vx2dtd.c": "e676278007a5c9c47b6ddc8db71bba6e617275705919aea03eba78dbfe1baa27",
     "src/vx2dvi.c": "fe4c01f040bb60d5602cbf6a4f57650b326f6089e9d53027733b004cfb09c016",
-    "src/vx2edid.c": "93f642cc4a901d033286e701e13abf002c9f525ddc676ef9ec1b2f7de248fbcf",
+    "src/vx2edid.c": "729e0ab34b9e0ae544a4a19c0b2fa0049904d25962a92e7b941d777854f504a3",
     "src/vx2fast.c": "747b72fcde31a111d4f607470a894ede6121dbeb7c65a820214d326b0837e3ec",
     "src/vx2fix.c": "166a92b2e890109136e2a6b3bc1e75589c15a46a8bae48af377b0dd0123812b0",
     "src/vx2flip.c": "f0f7f7a84d1bfd7d3db9f00d6dfaa6d1a51b80c77cc36f5056d129993f4ed109",
     "src/vx2gamma.c": "c06754fd0c3978c35fdd0802e1e1cecc5c0660dd096e0606778b0427da9dffad",
     "src/vx2gdi.c": "970482abd33bc3a246aff82e0b3841d815149438878413fd0335749ed26cde07",
     "src/vx2hold.c": "91ce7934f0cca84537dc8b9786b8b3aee02634e3ac2aa9296ba57ad468bbe1cf",
-    "src/vx2keep.c": "b01c30b4f1906ca77ce3224ff8889cc00ef8ec8950cc1aa85afb332932d6ad7a",
+    "src/vx2keep.c": "c6ea35145144de024cdefa112ad0f2da57c8fd7331912db1b15a9f32626f0d26",
     "src/vx2line.c": "c1911783976c71ead435b966c0e452729de4bee07a23b35b5a769bcb15a2081b",
-    "src/vx2mem.c": "69dc1e6153889bea0027565a0c49a2f6af1b2e83d0257c1a4306e6e69dc3fde9",
+    "src/vx2mem.c": "29818bbbc7c976d6d8924786939e4aefe4049ed180c30fb1fd3edb55c627d324",
     "src/vx2mode.c": "034818c266904c6e13aac10fe122e8a572b3b78e15bb3fe534dac9bf3edf0dc3",
     "src/vx2opt.c": "93d80e80ca82c446229f99560635f1bf221ef48a7b8f230c90b9f4f071f5a43e",
     "src/vx2opt2.c": "06710c88d03056b78747bcb2af8eae73b255e6862106f0213e5380d9663f4eea",
-    "src/vx2ovl.c": "5eeec2c71b82064a95e293c9dab260757647af705f48d5d0699dd852808972e2",
+    "src/vx2ovl.c": "3fa986986f0db19a5704211f92c37ff0ecb28d01e1ff971021a2890fe653c85e",
     "src/vx2ovl8.c": "0994257b5d7e15b1404a9219f4ea020404417cd8720146d589a994943b0ddfe2",
     "src/vx2pat.c": "a22f803ce367935577451c8f7f981715459a72505f909b7cfda7032a3f73d21d",
-    "src/vx2prim.c": "325611d11613a39ae04bc9be86b002defdc77919c6b9a2b3f5e6c43139e051bc",
     "src/vx2proof.c": "750722a7a0fc23800144a519ba498a1cf5a4f12093e475ecea627bba5308afd0",
     "src/vx2read.c": "292cd4c9caaeabfcc52d9972d241881eb777a60d5ff66577ce71cb4485908023",
     "src/vx2rop.c": "5a44ae645d08fde595a70ce9087ee680931ca97aada2892bb05029fd10882493",
     "src/vx2save.c": "129e2d742953a79cbd6d2386af866e56f70bfac4166d064b47a2618e3834c4bf",
-    "src/vx2sdi2.c": "2c3e62397d2fc03eb0d3f3edfd7122f595e2580dcbedb2088fddbf72b8fcebfd",
     "src/vx2sdib.c": "e94e664340ea158206c728c284a832920853026f2296c744b8d173e8cf27e115",
     "src/vx2span8.c": "4f364233f79ec30794aee94fc7e5691bdeee637c3546867872f6e92ddb08e7b8",
     "src/vx2str.c": "d08d65f697999372f71326513788d8016f877bd846e4c9344f53a13ca115eb72",
     "src/vx2str2.c": "25237cabcd7a48f4b7fac62772cc23a79ab3d6331cc942309ec7c94638064412",
-    "src/vx2strx.c": "89a1daceb6f521389b77af46274b6f1ac898f49a6d174b7bd0c9794df76c1511",
     "src/vx2swap.c": "925df5212bd09f5eae2fc871870ded571150befdfe0a0e38e518afe784f714cd",
     "src/vx2sync.c": "74e1c3204d8f36d7690cc5f6ece177d01d607103a0b884f849b57a88d8abe333",
     "src/vx2time.c": "79ded5d95a9fba2d3633f0d9fb21d1eb6f149fea91649f422bf178c3fcbe9c8e",
@@ -1240,122 +1298,162 @@
     "src/vx3dtest.c": "7e96d6ebecf2ec32ace6ec85db0c223a4fddb64257ba42ae26617109f2afd589",
     "src/vx3suite.c": "d3f400a7ec35fe0730086941fbac1c1be4bab62591c8f05fb960d0bd664262fe",
     "src/vx3suite_core.inc": "da2eeeb325afa02b94792cf82ada2f59f4668041403a197f0d2f07cd75ffc81f",
-    "src/vx85598.c": "5d0dbbf2d81c79f9571d65bc730a566b09c1cc4ca6f1e41ed85b4fae7840ab43",
-    "src/vx85598.h": "6d4b76bd3682b7fc3a8448cf9d8d6272c04894d57a61ecd35345e104bd1722b3",
-    "src/vx855_2d.c": "549ed47e0a57f17068c709bfce50fc6bda0c449cd1373649e99391f94e7284a2",
-    "src/vx855_2d.h": "baea7e46cbf50cc6ea4956768564b54287b6e9d3e9b51f296854d8a7b16b583c",
-    "src/vx855_3d.c": "67c9426a969145f3b1304e5595c08bf42a4a8c36607016ed0bcf5b14806a4087",
+    "src/vx85598.c": "8505bdaed7ed6ea3fa90a3fba2a1e3eae5c5354361d326dc9b69df8c04ea87ca",
+    "src/vx85598.h": "d5334761101c3b2a16a6998da76f9888da3a0b5126128fe856262def62b70ae0",
+    "src/vx855_2d.c": "be7db77ac31d3b097e6bedd574a3a65b9fef405eb19db272a1357ea2d62755be",
+    "src/vx855_2d.h": "cfc9c022bfa238f67f329d788ffe46a07db03861699d00b5815a54cc58ae4fa3",
+    "src/vx855_3d.c": "4f253bfe2c10b0a7f6428998a38a66a79c52be8c85dae9e99fd745506d969f90",
     "src/vx855_3d.h": "ba9884fcbecd2fa22f814583eae9404a03602aec151bf3fbca7bc9ff7bd01f80",
     "src/vx855_3d_core.c": "31c9eb92014e7504ff1123bd0d47c5945e4c4b44015c77f754f797c942d0fdc5",
-    "src/vx855_edid.c": "d6e667018ab65f3d8d69dfc4897527ec1921639a8ed227c3d932a750cde9b96f",
+    "src/vx855_edid.c": "780adcd9e1d4b8c3d58c11b72ae1813d3423750d7b11fa481009ad6bc8cd92a3",
     "src/vx855_fill.h": "cec7a077905e52f37af7c7eb007fa26e64e297ab8b070941c4b91d452d36f0cd",
-    "src/vx855_flip.c": "841ec91b9c23cf18cf3ad8682ffaff3b170b547e87340cabe414be2a814fcc3a",
-    "src/vx855_flip.h": "56879cbf65e3c696fcc1597e9a2fbc09e7fe241b2288cd44825c059c10b7af28",
-    "src/vx855_vbe_init.inc": "a7a00dc7484a61d3cf78e28d29b29514f7103a40e67f796d5100ea5e8fa7afc2",
+    "src/vx855_flip.c": "6b92f8dbaba0cb52efcf0abf09ab78fe628d42c9b183ca98ff7c5d769f42ef7e",
+    "src/vx855_flip.h": "e8745ab9a310bc14e0f4ffd7e1f8950bb4d4aecd17a6dc7ddcc6fbcf349fba8e",
+    "src/vx855_vbe_init.inc": "84dfa0360c9c37d065f2fb0926c73ba67c125ebaf903566bbda8dc959e90ba6b",
     "src/vx98test.c": "9aca9664d8c07d83bf5a144d7c370e32f2bb92156e8dc6083e18e831ac52dc01",
     "src/vx_92d_test.c": "b0a220b0fe1c79826f3ac0d393cb981c4dafcdfbc22e7a8cf2a2aca9fb7497f2",
     "src/vx_93d_hang.h": "4db302259090f2ccae2b358531c5a103f63c6d47cd893403db4d72fec0378118",
     "src/vx_93d_test.c": "9e5e29e9ca92ab2d15e92f487ea17bdd41b9bf80ebd79fadd095645e5bf79e2b",
     "src/vx_ab_test.c": "46355cb206eafd77549605ca5779c64c3348570b249c83ee98a0f724017b5fd6",
-    "src/vx_alpha.h": "9161d1b5ea9f6fdd5cb9df03eaf3c2531b8e07e6066ccd96a00c4752f23a611a",
-    "src/vx_alt_test.c": "94acdefe5a8315ff2fe1f5dbdddb4e418e060f7f6df5d74e6426449f23f7ddaa",
+    "src/vx_alpha.h": "06f3880c7cd6fd0ce88efc94c42a85314fe22619a8cf1db8cdf15a405285f93a",
+    "src/vx_alt_test.c": "b915940b384cd38385623ca128a75c4df6378021338ddcc4b7519b6862b56e10",
+    "src/vx_alttab_test.c": "0182fcf56f4497f50a1838b85201cb7588c0d469e894b7f7d31d41765e08e916",
+    "src/vx_blkf_test.c": "af5154ef04da59b4ea620f9906ec2e82626aea9adc6b1055fb1f0c71b019d586",
     "src/vx_brush_diag.h": "4935580e54f12c023855709479c62da6ac7fdf63c8dc5276dc4268824e58ba2f",
-    "src/vx_cache.c": "d0954e89ec3a80714c5f861be03dcf340506179cb30594c2e2cf14989db1a045",
+    "src/vx_cache.c": "40f43479b8129d9a40b70ccbc10217b01f5422aea048cbbf892f8fbca4bb49ff",
+    "src/vx_ckfr_test.c": "4cb28cdb877a3744c8cd8b6b760215661d0b82a1098b3c01f89e6b7f25e12810",
+    "src/vx_cklm_test.c": "959b01c506372c0082476efe9badd5e6738e23a593174af11cdcc4e541b89249",
     "src/vx_clip_probe.c": "652d846e43f601744f51aee007c7edeffae5e6f2fd851fb49120019e1450f066",
-    "src/vx_crash_test.c": "b44c0dc7b1fb2fb9f1a4b71c6b17773d20740d66859e525bc609e572865a1c77",
+    "src/vx_crack210.c": "d020deb69168ac46822831023e598c372bea3fb6e3d538abbdf3861d3a9769e8",
+    "src/vx_crack_test.c": "c13efba2fe2890992e229f85e07730f31da165e4e9a9040bf5d38d808fec8e8c",
+    "src/vx_crash_test.c": "c96ce87ee1b814a28432650af97cc11cb2f503475cc2445503ff6880e8d05e66",
     "src/vx_curchk.h": "6a9e75bb2f171d2fdd7baa3d403d85c801b7b8789ba7ceb2f46536606916ffdb",
+    "src/vx_cut8_test.c": "d878ff31ceabe5eb7bb2fb1be180e4d4a264c3bdc61a0235b9ed8b471051e089",
     "src/vx_d3d8_fns.h": "e843a83c5c81ae29e7d78aeaf613f4623e6cefe8f7028fc02634fabd288aa23a",
-    "src/vx_d3d_core.c": "0189b97b88c8131127198d7b389577e543e0725f08e74f9c60c6cf6e402a1487",
-    "src/vx_d3d_core.h": "edb72be383c3e16284b633c0b65df7141778334546cd00cd036c7914633cfa45",
+    "src/vx_d3d_cka.inc": "3d59fbed9a955f5a8712dccf6832ea6e6eaf002adb940c5796c642635e62c21f",
+    "src/vx_d3d_core.c": "36613ab7d3180ac53194bfee87a4a34392b60a1ba43264a8f3161ed65af0f439",
+    "src/vx_d3d_core.h": "0a89144a4e765552870574c4c26d28ead1e3cacb5f68231df05a17ac53669f33",
     "src/vx_d3d_diag.h": "a34b8a31893b7e7604767d40fd17f7c785b311e3a7a2194d0484d8bc3ada8611",
-    "src/vx_d3d_dx8.inc": "07b34081a8a58782bc91ec74f769617dfa77b3cf7c16441b26771c798933f87b",
-    "src/vx_d3d_hal.c": "d4b7cb7823686d3c8a44b13e362218dd5c1e67b62c5f9b1a30589d64aaaa79af",
-    "src/vx_d3d_hal.h": "856dcc454020d697d6f3a8df84dd9b36cdacf055a8372e16be594e3d8cfa34d3",
-    "src/vx_d3d_legacy.inc": "80736132d6000b477eb27f220690c43336f7a00424deb58399197ac46030cb61",
-    "src/vx_d3d_mon.c": "f110aacc1db56618332ae2445c550ba3e88657b4ad7ccc5bfcda23f9b7b65f71",
-    "src/vx_d3d_rec.inc": "26ad78d809e505cc84d1c2c72c1c5ca504e076e1a61fcb541be076618c479014",
-    "src/vx_d3d_span.inc": "a37456209b1079287da2254946261bc1a09bdf9c55c2f02d3fd29ea5d4f95f39",
-    "src/vx_d3d_tnl.inc": "646d25de5eb3e182a376745d9ec9f74b96f115f958a3099d296e756c367d7721",
-    "src/vx_d3d_tnl_soa.inc": "e687fa30fea0375124f17afffe25c7804dd348c0ac105a19cb9127c2382f2615",
+    "src/vx_d3d_dx8.inc": "446857a09977026625af7ec4b75114df09a70a74fc2906ecdcbf86ee7417422b",
+    "src/vx_d3d_hal.c": "a6d8c0d88a73c4ca865fe5adf855016e46ddafc475ee9ef64bfe2feed19c170b",
+    "src/vx_d3d_hal.h": "b8f1dc15b906c9be595b9e24385dda958f479d19bdeb6076fd6fcce76c4905d4",
+    "src/vx_d3d_legacy.inc": "cff8fc952caa21ed55e91eeeecb4ed90ff8cf3f010292839e48adcebf633ab34",
+    "src/vx_d3d_mon.c": "fbcef14af007645d9cc5b6afc636b8a0cbc8446eb124c2cff48d8e5dec52679c",
+    "src/vx_d3d_ps.inc": "5894b0159ef865015951d023c9aa880161c0dfe73d40c57152ea9cd82cec7e8a",
+    "src/vx_d3d_rec.inc": "cca69fbe7138649cb45303d7230083a6e1435a79123b089084458d655958178f",
+    "src/vx_d3d_span.inc": "2cccaacd350c78e2b391945b44aa5f578d7bb72c01bc95a7435867f5435adb17",
+    "src/vx_d3d_tnl.inc": "4244dc2c2391b8915f150811b18006afda28af2ea5912a01abb24cfd7721a5d9",
+    "src/vx_d3d_tnl_soa.inc": "311135f3915c2d967405d42a538470d0caa20c46aebb1118c152e633014d2b33",
+    "src/vx_d3d_vs.inc": "40fbb7f4baa15231b66745b285baf99f64c5625f384d4e4ceff6a529de5ba225",
     "src/vx_dci_test.c": "1887d22965de3d493c0a44ea59fdabd4e46f389047d2955acc1af29347ad679e",
-    "src/vx_ddraw.c": "3ad1f8473923e052f53e5950609657cf62621ea436341df751c75d6f3683a803",
+    "src/vx_ddfix_test.c": "bff1c724a329d5ff17417dc96a8ee397f32a4a496f14551c12d86c618e215829",
+    "src/vx_ddpal_test.c": "95baf1ae0f9a36f34c15e2dc366a1b0b9eb306528df9a638c92965602626205d",
+    "src/vx_ddraw.c": "2d4eb18a18aa64ef9dc18abbc95c6636c4a166f0e24d0d8cbb9ee70075528366",
+    "src/vx_depth_test.c": "748c2e4fe1dd5a0e02a7bb6ae0706cb6deffff728259bfe33ea819e9a0269ebb",
     "src/vx_disco.c": "74b3b65d4dc4dada72e65b595523b75d5bc9c7f1e8918f3d60fe6a1742cdc580",
     "src/vx_disco_tex.h": "5b05d10082df08eedd792d61997139bbf8c003715a552c8aa426b9049e09ff1a",
     "src/vx_dos_test.c": "336ded702c6081f22bec62463f820c8b6690525a7ee3174ac1e90bfd53717a3c",
-    "src/vx_dx7_test.c": "bc271899c43f92d33d11f9e7db73f071cba3257927b6df789b5aa6bc9f9c0dfb",
-    "src/vx_dx8_test.c": "39f132fb8e26849ad57acfb56c21904553f80bb62ae7d13dc1f0b9382e4ca8fe",
+    "src/vx_dx7_test.c": "08420a7d5a2bcd9f48a49feb3eb85f9dd9a05544f150a5ef3886468259abc131",
+    "src/vx_dx8_test.c": "b3532a76d6e59a7a1bf184d4e9d873fd26ebdcd2ecc3cef4862b432ff0eb2aec",
     "src/vx_ep_test.c": "451380f3d818c509bcfdacc82a095ed30a672559671118bbe9dca70d3088d3d5",
-    "src/vx_flat_test.c": "583ae0fd591137cc47904101de043dd0b6a6793de6d74e78860a25a9af669cdf",
-    "src/vx_flipf_test.c": "88eb8949cc322670c56cda175a08570218cf08df05024347e29bc256e2bfa3d7",
+    "src/vx_flat_test.c": "849e5582938b3de0a500c1a55550e548e0d2ab1da062aeb34ee0fbda4501a8e6",
+    "src/vx_flipchk.c": "3cb0aad4064eb1f4e5ec8f8047fdceb968c8a47a2dcbdd5bca57f72339732984",
+    "src/vx_flipf_test.c": "08228d93f7f9ef611ecaf3b623f873d91acd22a9c61bc1b39e76e1f3715fd070",
     "src/vx_fmt_test.c": "5de3cce466845ad88f709458ac58b4e9156a6d4dded40fde5ce74651d5735117",
-    "src/vx_game_test.c": "0dc9181a68ce96e373603b7a810e044e141c690417686228db09532c9559c52e",
-    "src/vx_gl_scenes.h": "4eab18ef3efb9bf6b213e666963bb1d9e6dff81749807f2ddb07f65d636a4eb1",
-    "src/vx_gl_test.c": "4f72cba259d47b738bdac763cfc8091e1f74c1b58e1555bd55b0dfcb477371ca",
-    "src/vx_glix_scenes.h": "4814464fe1dd58174fe510e9ced04dc73e1f15a46a5229a4b5fe63f37391db51",
+    "src/vx_fpst_test.c": "3dda78e9cc13b1a3db26ec14dbf85f513f7d21abdb50a169d5f47565b112659d",
+    "src/vx_fpu_test.c": "84586f6dbb0222e6f9627badbb878b3638c983a85504221b8a80017ddff6d53d",
+    "src/vx_fput_test.c": "9ca8382fac0a13b096436a1aee443eee68562cb7206c179954bb0511d06cc022",
+    "src/vx_fuse_test.c": "28b9cebbcb8122f115af1cfb1187c1638c830c78005d9e824be8f8912b4b702d",
+    "src/vx_game_test.c": "69a92f0217e4c9bf0770ab224eb0eae928c63679290ff771b9c249fc6e31530c",
+    "src/vx_gdiab_test.c": "c99d74bb81f90421efa96ad45605be999d2df2da0bfc85fccdff547d6906db46",
+    "src/vx_gl_scenes.h": "528fb8348df49f469e0f55f6ce1ca3d2db8cfb07c9c5aea6d67c2ada10b21263",
+    "src/vx_gl_test.c": "3810061cc988d567e03b32ece263b847047eab1d22aff94db3bf4610d7141e08",
+    "src/vx_glcompat_test.c": "2289a626ff23fccee7f9aaf0cd75a8b82c815a2e3ca8e543c95d1e64ea4b9dcb",
+    "src/vx_glfb_test.c": "0eb124a9c67c3d8feba98aca5e1c14f6ec7492fd3ac1813f7b820d635b351669",
+    "src/vx_glix_scenes.h": "bde99efbe1bd4ff2261c155a94ecfb045c22d4aea43e13fb5549073da16304ea",
+    "src/vx_glmem_test.c": "453e036d544ce7e3c98f5d38722ff7e096b18a086e194736ee7c07add53e896e",
     "src/vx_gtune.c": "f1e9fc07e16114d0c846afb8cba7a86785f72f41eb32d516636447dcac6ad9fc",
-    "src/vx_hal_sse.asm": "79594c50d183cb3955e969d6adf916a1336489376f20b4eae567343efdacd827",
-    "src/vx_hang.c": "450f70c16c4a32285b750f3bcee926ea4037cb58850a11f52960dcbfa9d3d30d",
-    "src/vx_hatch_diag.h": "ef4ff9f1cbc1aeaffd492679351b8932354aeffeaa381e91e3e954d3ca6cf1b5",
+    "src/vx_hal_sse.asm": "eb2d713125aeda2cea6b2252459011047697e9e77631afe90dae56508fee5234",
+    "src/vx_hang.c": "777c31129f48aae1b352b912c26b027a0e0c993ef30578db1fd122ea2465ad85",
+    "src/vx_hatch_diag.h": "c623efdb6ab58dc22363780bd27ff771817952165af80fdac2410b5d7412fe60",
     "src/vx_hold_test.c": "b326771da4e1fadd3ff269d27e9fd51ddb8cfb067ffcb2934bd4deebff26b3cc",
     "src/vx_hollow_test.c": "79ed4ec54a28689f50f3f845a6a88d030098722a6f00b5dfcaf3ae8c8b9cbe0a",
     "src/vx_idle_test.c": "23ded5cef07e1f1b82a186ac4a834f5d97fa7320c527fd6083732e3fed0da065",
-    "src/vx_kbench.c": "0d2ed5c6c24e69b937a7eaa95e8dd4c79ad1dc3b8eefb4d10eab80b97c233104",
-    "src/vx_kbench_frame.inc": "522691279504aab9b87a51ff2114a7bcaca058bc4d3abf13034568ec01d7de6a",
+    "src/vx_inj_test.c": "d12e60e2647663b879533e91269e51e8d9a80da82e900f1a15da9c379e91008c",
+    "src/vx_kbench.c": "ce7a866b045ed3cd9cd0ef4e1546e21b0af6936d8daa9b7ac23d69811854c11f",
+    "src/vx_kbench_frame.inc": "2376aa2554e494de4b8e5ab32a57d96367572c6f5aaa41a12449b855481a0bfd",
     "src/vx_kbench_old.asm": "0623ac7501af4d9a7f9057dad98910b1391f8efe7801e623111394d1f7881e40",
     "src/vx_key_test.c": "9f5ceed94af34da8b1523f97e236f46acd95dacaf21b81f5e174642a31558b54",
     "src/vx_lat.h": "11cfc22d2c2d1fc83e94035b6ac53fba0782ca916cc139377e780728b06480a1",
     "src/vx_leg_test.c": "f46d73458fc5ecb61e1b753fb7db53b5d9694ee170b046fbc1487628c258b944",
-    "src/vx_native3d.h": "536e685e72e573aa42246fc80c4337b8d8849520241ef15a92c9d75f41522755",
-    "src/vx_native3d_hw.c": "c5ff061ee62aa90fe27ac7eea9043b424923416aa249c25d9debd4ad1fe2aa34",
-    "src/vx_native3d_vxd.c": "8566007a4a6ecad104bcb723aae543c13de2eb04da1415060eb8196766695077",
-    "src/vx_nosync_test.c": "65828a3c6f2bccd291c16149f45e7fd1026f58b16097a990054ef82c9078b04c",
+    "src/vx_lowres_test.c": "1eba84ac6711d518efb3e4b66ee66ed760e99abec9ddee3288cdae663cf76b59",
+    "src/vx_native3d.h": "bf6ce0712a9df7d12e8a2886f9b47b7f847a857f807cf47f12980731ea4df32e",
+    "src/vx_native3d_hw.c": "365b20f5b53d4294f488b3f5c7970c4f4582889b2b107ec4fd1cc7000411d628",
+    "src/vx_native3d_vxd.c": "043b0ccda65d3c76778fceba6e839ac7c2c63e87610c6dfa272a4b16ad8cced8",
+    "src/vx_nosync_test.c": "b1698a049f51b59dc5e4e32023f86dc3b5027a319ba4695dfa2e35c166df9d80",
+    "src/vx_obj_test.c": "318b2a5ced919db9d0f70c8965563b296b0b99bd1a39ae9c621d54066a707906",
+    "src/vx_pal8_test.c": "aef2545df78c67fe08c30edd8b2c5bce418d108e8cac620e58e098869c34210b",
     "src/vx_panel_test.c": "995e77ba825a48216220206d0db46fd1130396fd328d5071090c7cfbf2c5b4c5",
-    "src/vx_pres_test.c": "481eaf942161e3db823f891f0927dc430f6cfd667396fd2756d720e459ea46e5",
-    "src/vx_ps_probe.c": "c4ffe1008c9cde88d7394ad3ba4dc22e3f8c86fa1714db5cd76990f436a38e47",
+    "src/vx_pb_test.c": "a4472a3f6ae088363f478dfab9c07122b176152458141b99fe04965c0619f858",
+    "src/vx_pres_test.c": "781a70f0855076ad2a380648165c5652c47ccf2d495bb544694c4004d2176737",
+    "src/vx_ps_cases.h": "9419aaaa1d227eb3adce8a6c569c6117c4d9a864edb042d36c5ec16708317f9e",
+    "src/vx_ps_probe.c": "a114f7a12fbd0644312c58df720fed78269b160eec56b138a8d91180c6d6b667",
+    "src/vx_psgen_cases.h": "acdb829ed3a85f00747b513a384992839d3d35775b124ca1a48c7d8f8df17bcb",
+    "src/vx_psq_test.c": "ac8cdc5a912e60b42a43cf5a604dad23dfdd80794cca324cf3819a92ffd133b6",
     "src/vx_qscenes.h": "26ed70648d352c950b62eaa7dde9c07a284306f5aa20c9df425cc8eab69870fb",
-    "src/vx_reg_test.c": "1dffab62f4199cc5266ddaef04ba69f52d04144a13b55f04b50feded9d3518c9",
+    "src/vx_rally_test.c": "e355f3176f0e006f155cec17e2e6b68d8fcc9c4a152b7b2ab58174658b6a6786",
+    "src/vx_reg_test.c": "0772853851cc5a97a45e132885eb565e3a9009b0b5951dcd928028939f935c4a",
     "src/vx_reuse_test.c": "42fb4fc44ad5ab508f69354c50e177be05fa528b562134701cebfd85e813d328",
+    "src/vx_rev_test.c": "c81400245eefe7c85fac1e7d212fc1ab95288adffa62c852da10f3b578184abf",
     "src/vx_rhw_test.c": "fdb94b9dbe59436d7178b8775a7053cef4dde56d6c0d0bf91e0252142abbf80b",
-    "src/vx_ring.h": "446f21ee445ac494ab52d25a12ba97cefaf0b68184957428e4da99b4a8a66e14",
-    "src/vx_ring_test.c": "ac84d4fda91eb8c71d02ff74ca8522cc4ab9737d40878bb69d13f99e6bf6901f",
-    "src/vx_rtt_test.c": "d1d4399b065726454d692b3f4a58f962d8420b8ce8530176447ab8497fa5ce9a",
+    "src/vx_ring.h": "6761a80e0dfecd7b3f88eb1295b80fa50a1f45ca8d3f54933e6ea329e1de1e0f",
+    "src/vx_ring_test.c": "a72dcab110b9340968cb1d48802598c286f12b907812e0812dc82595f0c03901",
+    "src/vx_rtfmt_test.c": "0168d5ce0b5b79ee12f1b4e9cfa4d04f4e35183f31c2108c502c59c8743a587e",
+    "src/vx_rtt_test.c": "0cae2c09b66248ab19213545a80957b782c5ac70c2695de4edb3b7bb72c2d044",
     "src/vx_sel16.c": "dc81477d58a04d1e22966c5a30d8b3185bef43ac949b8de2b39de5a92beb2492",
-    "src/vx_smp.h": "36253b64b4983ac9fee4f59ae2749b113fb98b9b271f4ae1dd16e7d5bf3da996",
+    "src/vx_smk8_test.c": "daec607a2d3e910117c4e882773cdc5d86227d3aa29062730f88b775be9cfe70",
+    "src/vx_smkproxy.c": "b5153cd89ae8de0dd06d6d448f6647a39ac9cb143c125f0fb96aea550114fb58",
+    "src/vx_smp.h": "2b3f42794243a89d4e500b344098bbf7519b9e9094d525231d8dda20c90cf049",
     "src/vx_smp_cal.c": "26f7a3d9162c2984005d6745e2b426cf09137612ba9a3407bb6ba0d0a519780f",
-    "src/vx_sten_test.c": "3a86ad4dd69786e9187607609b6f204d41f2dcbb25a84a56f0c1dab09fca2991",
-    "src/vx_tex_test.c": "e99c4197e9cd116ededba77634dd6bf7783099b1b0e019dae204b973c62cf12a",
-    "src/vx_time_test.c": "da0fbaa8c17a3cd1d04599d65bbe5b3786b9db0fccb694af6858b6760de3a1c9",
-    "src/vx_tlp_test.c": "a98bd37e2864f6b28c9bb5de9ef79ccf43aeca9e4c1e2c11742ff91e716a3127",
-    "src/vx_tnl_data.asm": "a04c13309917a3edcd8319d50c3187220aab7a46ac9f62174caa6f477943bbe2",
-    "src/vx_tnl_sizes.inc": "27bb53e9249703abe9174dd9b9fb35371caadaef9349021588ec438cc1048480",
-    "src/vx_tnl_sse.asm": "78f022a68cd5d950109bddeb68889ce88e8daa7cad013904e253f990e86b5f9d",
+    "src/vx_spd868.h": "517cd8739dd1e3f395bd293f990b08dd1c996d5ce32e95d916b929c373dc23db",
+    "src/vx_spd880.h": "654a1f89f400a622f6c3f1bab7bf885124ddc492912807ada0861c9f94195353",
+    "src/vx_sten_test.c": "959ec954903b45916603fdb3476c8de58330bb4ff41e82032b58b292f64e1941",
+    "src/vx_tex_test.c": "9ea6f8c32cbcbd30248fda346d5988168994054f824c39b10fa1d78b7fdd3c1c",
+    "src/vx_time_test.c": "0ff06a19ed6ce5e675a5caa4cae30a88e33c0fa0ae8f93c29cb900a3777c5b51",
+    "src/vx_tlp_test.c": "9350cb2ce21d042fa834ae03de12bfb957154c7e5734dab29ea9ff72b4d6fe69",
+    "src/vx_tnl_data.asm": "057008fbcd247b18f84bfa52f2a6c8c7679a36f47bde0bae4bc52e0485761c6d",
+    "src/vx_tnl_sizes.inc": "6a6d35a644200f26e3ade8134bf2b08ba0cbcc6c6d2e75c05796b919498610a9",
+    "src/vx_tnl_sse.asm": "ac8d7d1e8bf3b209d31cd7a0f61a60998e3b51bd5e229d4b0d7142dbde0829dc",
+    "src/vx_tnloff_test.c": "c7ceda7938959152fc9a1fbf73aa7f189ec0dc404be93023d739f41a7477b6c7",
     "src/vx_v4_test.c": "a9e9749e2f2aec711b771cae6b88431d7a0f9630d4e24b744890039f42cb7cd6",
     "src/vx_vbl_test.c": "2f87033efdfedfcd1a56c36fdf6beffcfefed81aab396c62c3a13fbc0b906e5e",
+    "src/vx_vsoff_test.c": "b9145f9c2154b108637013f676fd4d8512617d4c3154625b186b0a651e6ec49e",
+    "src/vx_vsync_test.c": "73ad83e55da3711677e7370e7c7357957e335e2f949ba803fbac719e08e4a68b",
     "src/vx_xp_programs.h": "cc919970fdb6d6c8ee2cad8b4aa5ad6c2d7f70a1756d2493ac671ca6c031a466",
     "src/vxd.h": "80627580f684cc536a765e85aa4a476e8e6be08486d2dcb871e73285e7212b21",
-    "src/vxd_async.c": "f8021ebec0b70de80b37d09b3d6a2f014a3ae080c6a5e102399a535777a76c04",
-    "src/vxd_fbhda.c": "bd6dcd932ad0c689076ed4b693c1f33b585649cb05133fc4cfa1477212a67967",
+    "src/vxd_fbhda.c": "0547c5e01f0d7b9559d0602207018845bcda2aae8245e5298b3c60a36d212fa9",
     "src/vxd_gamma.h": "9c2999d0f6b1913034f37a6df39d7512831d66542e4bcdc6c688e649f473cb27",
-    "src/vxd_gtf.c": "90bc0619df9669e136a18012407aa4aca0cdfd2717f2e447f115c81e31bec876",
-    "src/vxd_lib.c": "07303398e0793c6bfc8ba54a11493dee5bfc2190b93d3540e1f02919e3375752",
-    "src/vxd_lib.h": "3b1fdfb47f934a326f3ce0204b524524ccc243cbe3e03c48cc34a4740406b8d1",
-    "src/vxd_main.c": "7b9b074a3c0c9f836a5e66dc2675182e0a90e7b93f0a63d88d6d934aeaf602ba",
+    "src/vxd_gtf.c": "32616f6596fe5ce7bf7154fd12683eb56771bd0c35b3176331b6c287cfb00659",
+    "src/vxd_lib.c": "21120015feb7e1f4f1386cfbbeedc82f199adbc4441b9117d677061f1c7945d9",
+    "src/vxd_lib.h": "da39178fd25b1ff400033bdc97240ff6e22543ead0aa490d5d5b6092b68d3c4a",
+    "src/vxd_main.c": "707c32e2b7705343f221d3a6de79abddf7e3ed915816b72ba416bd38a36a724b",
     "src/vxd_main_vesa.c": "7f385720d9a44fb6c2460b7b1f45c21d7e94d507632dc61542ce209578a674a8",
-    "src/vxd_mouse.c": "9cf2b4f1d33212afddd8633b62f8bf927a76ecd44a102401cade87cef251852c",
+    "src/vxd_mouse.c": "0ab63396706876f8a923f6d452759ede728e02632246446826964d981b566843",
     "src/vxd_mouse_conv.h": "39eda6d4a09055d0e0e8373a82ee2aaadd1b35ab72abb72451484e605088266d",
     "src/vxd_mtrr.c": "38c225460f5558ae22f1022f65218afa49ba2cef1e3448baf85baa7c564d2243",
     "src/vxd_strings.h": "9517de73519647a95f044ed9c2b61b4cd59ca94426afbd1a0e4a97e9bd183b5c",
-    "src/vxd_vdd.c": "8d97368bf9edd0e789a85f84049938565f607a9aa484a6388f70b6dbe7891302",
+    "src/vxd_vdd.c": "e9ba8b448d8493cc95ee3597ad6d82e340c586dc4a288a0225925311092e8068",
     "src/vxd_vdd.h": "ee2c004763a6281c596c58eb4086122691f735563c9e632fa413cee4b96a7649",
     "src/vxd_vdd_list.h": "a20d3474c06720ad22aab37083b168e3c5b5406986e74c97cc0fb18b7bf319a5",
     "src/vxd_vdd_vesa.c": "98fccb8f24b1c335505724f33c3d2586fef8ad3f0b9d78b4cbff00cc16afc753",
-    "src/vxd_vesa.c": "ccdef9a555b141115d03c09c6fd0f8f75a0ec18edf85293cbe8453b2bbcec30d",
-    "src/vxd_wram.c": "3df72981619ba0c2335e3cf923355634da736019362ce8c65e9603f0462baf0f",
-    "src/vxprobe.c": "43f573ba11b0c1e8a57a863d68e04a572abe33b8f7db92b95c73feb4d17f709e",
+    "src/vxd_vesa.c": "602d933cfed8fba4c66ebe72c0b0072b0abd7c1727b0836a9175a136f7c69dbd",
+    "src/vxd_wram.c": "bd81e54a3bab46041d9f23c87a058ef68cd180b35a060b3f6fdc6314f4ee3ba8",
+    "src/vxprobe.c": "c0b5456b3ee67e9068aad77214a5be053cb7870b1d44d7f940741fce5b561ab3",
     "src/vxstate.c": "7a484ecbf364f6fad58ce0416746d2f7d7df0fca4c2693e77b06e9b9810f803c",
     "src/winhack.h": "27df0e0a223fb66d7fd4fbfa85d52d597d79b49fd0ef87c333f1bbc1f5b932e0",
-    "src/wram.h": "63e60087dfdc55f06cc2de72755eb6388e475c28012fcf7d12577fd3a938d04a",
+    "src/wram.h": "51657d9dc1ece3e40bf1f6338c4a851c9b80f37ceb950c57ca9a4e4922b18f66",
     "src/xpdump.c": "1c378b9e5c799d5b1b726dd3ad7ea677a4f629404794a639c429e4288caf57ee",
-    "build.py": "f5f453372e7c807db90e538d9c3dcd247116d4ecc4317ce4f98953763e1bbc8e"
+    "src/xpspec.c": "0cf8c12771282f9c903df38440b5e183a67eceeb30a32824a5bedab7433f3a3d",
+    "build.py": "024657be1d11ca9ee43f0962fa34eabe65dad229e3a319e67e1f69318a8a1516"
   }
 }

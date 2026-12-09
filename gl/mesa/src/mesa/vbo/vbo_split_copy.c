@@ -153,6 +153,10 @@ static void flush( struct copy_context *copy )
     */
    copy->dstib.count = copy->dstelt_nr;
 
+   {
+      extern unsigned long _tnl_vx855_bufgen;
+      _tnl_vx855_bufgen++; /* VXGL .817 (second audit E-H3): the buffer is refilled for each piece */
+   }
    copy->draw( copy->ctx,
 	       copy->dstarray_ptr,
 	       copy->dstprim,

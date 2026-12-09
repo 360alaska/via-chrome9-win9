@@ -60,7 +60,6 @@ void __cdecl Destroy_Semaphore(ULONG SemHandle);
 void __cdecl Wait_Semaphore(ULONG semHandle, ULONG flags);
 void __cdecl Signal_Semaphore(ULONG SemHandle);
 void __cdecl *Map_Flat(BYTE SegOffset, BYTE OffOfset);
-void __cdecl Install_IO_Handler(DWORD port, DWORD callback);
 void __cdecl vx_demand_info(DWORD *d); /* .525 */
 
 DWORD __cdecl _PageReserve(ULONG page, ULONG npages, ULONG flags);
@@ -88,7 +87,6 @@ void Release_Time_Slice();
 void __cdecl _BuildDescriptorDWORDs(ULONG DESCBase, ULONG DESCLimit, ULONG DESCType, ULONG DESCSize, ULONG flags, DWORD *outDescHigh, DWORD *outDescLow);
 void __cdecl _Allocate_LDT_Selector(ULONG vm, ULONG DescHigh, ULONG DescLow, ULONG Count, ULONG flags, DWORD *outFirstSelector, DWORD *outSelectorTable);
 void __cdecl _Allocate_GDT_Selector(ULONG DescHigh, ULONG DescLow, ULONG flags, DWORD *outFirstSelector, DWORD *outSelectorTable);
-ULONG __cdecl _SetDescriptor(ULONG selector, ULONG vm, DWORD DescDWORD1, DWORD DescDWORD2, ULONG flags);
 
 void Hook_V86_Int_Chain(DWORD int_num, DWORD HookProc);
 

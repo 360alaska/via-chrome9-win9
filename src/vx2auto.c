@@ -963,13 +963,13 @@ static int desk_set(DWORD w,DWORD h,DWORD b) {
 static int ctrlq(DWORD in,DWORD *out) {DWORD got=0; return DeviceIoControl(dev,VX_IOCTL_2D_CTRL,&in,4,out,16,&got,NULL)&&got==16;}
 /* scan line counter sanity scan: sample as fast as the driver call allows, check that it behaves like a line counter. Information only. */
 static void scan_test(void) {
- static BYTE seen[4096]; DWORD r[VXF_REPLY_DWORDS],n,valid=0,blank=0,unav=0,oor=0,decr=0,last=0,minl=0xFFFFFFFFUL,maxl=0,height=0,gate=0,distinct=0,first[10],nf=0,i; int have=0,failed=0; double t0,t1,frames;
+ static BYTE seen[4096]; DWORD r[VXF_REPLY_DWORDS],n,valid=0,blank=0,unav=0,oor=0,decr=0,last=0,minl=0xFFFFFFFFUL,maxl=0,height=0,distinct=0,first[10],nf=0,i; int have=0,failed=0; double t0,t1,frames;
  logline("\nstep: scan line counter (register window offset 0x1290), information only\n");
  t0=now();
  for(n=0;n<2000&&!aborted;n++) {
   DWORD st,line;
   if(!flipctl(VXF_SCAN,0,0,r)||r[VXF_R_RESULT]!=VXF_OK) {failed=1; break;}
-  height=r[VXF_S_HEIGHT]; gate=r[VXF_S_GATE]; st=r[VXF_S_STATUS];
+  height=r[VXF_S_HEIGHT]; st=r[VXF_S_STATUS];
   if(nf<10) first[nf++]=r[VXF_S_RAW];
   if(st==1) {
    valid++; line=r[VXF_S_LINE]; if(have&&line<last) decr++; last=line; have=1;
@@ -983,8 +983,8 @@ static void scan_test(void) {
  logline("  lines seen %lu..%lu of %lu, %lu distinct, %lu steps backwards (one per frame is expected)\n",valid?minl:0,maxl,height,distinct,decr);
  logline("  first raw register values:"); for(i=0;i<nf;i++) logline(" %08lX",first[i]); logline("\n");
  if(!valid&&unav==n) logline("  verdict: UNAVAILABLE (the register window did not read); GetScanLine stays off\n");
- else if(valid>=200&&maxl-minl>=height*3/4&&distinct>=height/4&&(double)decr<=frames+3.0) logline("  verdict: SANE, the counter behaves like a scan line; set SCANLINE=1 under HKLM\\Software\\VX85598 to offer GetScanLine (gate is %s)\n",gate?"ON":"off");
- else logline("  verdict: NOT SANE, the counter does not behave like a scan line; leave SCANLINE=0 (gate is %s)\n",gate?"ON":"off");
+ else if(valid>=200&&maxl-minl>=height*3/4&&distinct>=height/4&&(double)decr<=frames+3.0) logline("  verdict: SANE, the counter behaves like a scan line (GetScanLine is offered while it answers)\n");
+ else logline("  verdict: NOT SANE, the counter does not behave like a scan line\n");
 }
 static void desktop_phase(DWORD desk_w,DWORD desk_h,DWORD desk_b) {
  static const DWORD sz[3][2]={{640,480},{800,600},{1024,768}};

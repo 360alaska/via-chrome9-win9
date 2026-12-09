@@ -6,7 +6,7 @@ import struct,json
 from harness16 import Frontend
 from engine import GPU,pack,ARENA
 from validate import ROOT,u16,u32
-from unicorn import UC_HOOK_CODE
+from unicorn import UC_HOOK_CODE,UC_HOOK_MEM_READ
 from unicorn.x86_const import *
 class Dummy:
  def call(self,n,args=()):assert n=='VESA_init_hw';return 1
@@ -47,10 +47,15 @@ class GDI(Frontend):
   if op==0x1133:
    self.binding=(u.reg_read(UC_X86_REG_ESI),u.reg_read(UC_X86_REG_EDI));u.reg_write(UC_X86_REG_ECX,1);return
   if op==0x1134:
-   p=u.reg_read(UC_X86_REG_ESI);n=u.reg_read(UC_X86_REG_ECX);assert n==1136,n;self.sreqs=getattr(self,'sreqs',[])+[list(struct.unpack('<284I',u.mem_read(p,n)))]
+   p=u.reg_read(UC_X86_REG_ESI);n=u.reg_read(UC_X86_REG_ECX)
+   if n&0x80000000:n&=0x7FFFFFFF;p={self.sel['data']:0x20000,self.sel['stack']:0x50000,self.sel['argument']:0x30000}[p>>16]+(p&0xFFFF) # .900H (S228)
+   assert n==1136,n;self.sreqs=getattr(self,'sreqs',[])+[list(struct.unpack('<284I',u.mem_read(p,n)))]
    u.reg_write(UC_X86_REG_ECX,self.sreply);return
   if op!=0x1132:return super().api(u,a,z,_)
-  p=u.reg_read(UC_X86_REG_ESI);n=u.reg_read(UC_X86_REG_ECX);assert n==372;self.nsub=getattr(self,'nsub',0)+1
+  p=u.reg_read(UC_X86_REG_ESI);n=u.reg_read(UC_X86_REG_ECX)
+  if n&0x80000000: # .900H (S228): the request's selector:offset, the VxD maps the selector's base (as GetSegBase answers above)
+   n&=0x7FFFFFFF;p={self.sel['data']:0x20000,self.sel['stack']:0x50000,self.sel['argument']:0x30000}[p>>16]+(p&0xFFFF);self.far=getattr(self,'far',0)+1
+  assert n==372;self.nsub=getattr(self,'nsub',0)+1
   self.last=list(struct.unpack('<93I',u.mem_read(p,n)));self.reqs=getattr(self,'reqs',[])+[self.last]
   result=self.gpu.submit(self.last) if self.reply is None else self.reply
   u.reg_write(UC_X86_REG_ECX,result)
@@ -121,6 +126,53 @@ class GDI(Frontend):
   try:return self.call('DibToDevice',args,incoming_ds=self.sel['stack'])
   finally:self.dib_argc=None
 
+# .806B: the screen behind a selector, for the paths the driver draws itself (dibcall.c: CPU lines, CPU DIBs). The harness's PDEVICE
+# (0x30000) gets a pitch, a bits selector and offset; the frame buffer is 1 MB at FBLIN. The VxD's cursor is the one in use (mouse_vxd),
+# so DIBENG's access calls are not made; the VxD's exclusion calls (OP 1112 / 110D) are recorded in acc. feat = the GDI options word the
+# VxD publishes in FBHDA rem3 (bits 31:16) with the cursor state 'CU' | 1 (direct, not drawn) in rem4: in this harness those two dwords
+# lie under the test brush at 0x30200, so they are set only for calls that take no brush (Output's lines).
+FBLIN=0x200000;FBSEL=80
+import random,sys as _sys
+_sys.path.insert(0,str(ROOT/'tests'/'gdi_dib'))
+import refdib
+class GDIFB(GDI):
+ def __init__(self,bpp=32,feat=None):
+  super().__init__(bpp);u=self.u;self.acc=[];self.order=[];self.settled=0;self.flags=0x8000|(0x40 if bpp==16 else 0);self.pitch=self.gpu.pitch
+  u.mem_map(FBLIN,0x100000)
+  u.mem_write(0x80000+FBSEL,struct.pack('<HHBBBB',0xffff,FBLIN&0xffff,(FBLIN>>16)&255,0x92,0x8f,FBLIN>>24));u.reg_write(UC_X86_REG_GDTR,(0,0x80000,FBSEL+7,0))
+  u.mem_write(0x3000e,struct.pack('<I',self.pitch));u.mem_write(0x30016,struct.pack('<IH',0,FBSEL));u.mem_write(0x3001c,struct.pack('<H',self.flags))
+  u.mem_write(0x20000+self.sym['_mouse_vxd'][1],struct.pack('<H',1))
+  if feat is not None:u.mem_write(0x30200,struct.pack('<HHHH',0,feat,1,0x4355))
+  self.watch=False;u.hook_add(UC_HOOK_MEM_READ,self.rd,None,0x33000,0x3ffff) # (from the start: a hook added after a page was first read does not see every read of it)
+  self.paint(1)
+ def rd(self,u,access,address,size,value,_):
+  if self.watch:self.order.append(address)
+ def interrupt(self,u,num,_):
+  super().interrupt(u,num,_);u.reg_write(UC_X86_REG_GDTR,(0,0x80000,FBSEL+7,0)) # (the DPMI stub above sets the table's end for its one selector)
+ def api(self,u,a,z,_):
+  op=u.reg_read(UC_X86_REG_EDX)&65535
+  if op==0x1136:self.settled+=1;return # OP_VX_COMPLETE (v10.425)
+  if op in (0x1112,0x110D):
+   self.order.append('x');self.acc.append((op,)+((u.reg_read(UC_X86_REG_EBX),u.reg_read(UC_X86_REG_ECX),u.reg_read(UC_X86_REG_ESI),u.reg_read(UC_X86_REG_EDI)) if op==0x1112 else ()));u.reg_write(UC_X86_REG_ECX,1);return
+  return super().api(u,a,z,_)
+ def paint(self,seed):
+  r=random.Random(seed);self.bg=bytes(r.getrandbits(8) for _ in range(self.pitch*48));self.u.mem_write(FBLIN,self.bg);self.acc=[];self.nsub=0;self.sreqs=[];self.fallbacks=0
+ def fb(self):return bytes(self.u.mem_read(FBLIN,self.pitch*48))
+ def bits(self,data,off=0x3000):self.u.mem_write(0x30000+off,data);return off
+def line_pixels(x0,y0,x1,y1):
+ # VX2LINE's rule (the engine's and DIBENG's): n major steps, e0 = 2m - n - (1 when Y increases); the end point is not drawn
+ ddx,ddy=x1-x0,y1-y0;adx,ady=abs(ddx),abs(ddy);ym=ady>adx;n,m=(ady,adx) if ym else (adx,ady)
+ e=2*m-n-(1 if ddy>0 else 0);sx=-1 if ddx<0 else 1;sy=-1 if ddy<0 else 1;x,y=x0,y0;out=[]
+ for _ in range(n):
+  out.append((x,y))
+  if e>=0:
+   if ym:x+=sx
+   else:y+=sy
+   e+=2*(m-n)
+  else:e+=2*m
+  if ym:y+=sy
+  else:x+=sx
+ return out
 def checks():
  cases=[]
  for bpp in (16,32):
@@ -260,167 +312,186 @@ def checks():
  block=bytes(f.u.mem_read(0x31000,328));assert block[:12]==b'VXDDRAW.DLL\0' and block[260:271]==b'DriverInit\0' and u32(block,324)==0x90000
  assert u32(f.u.mem_read(0x90000,4),0)==27492
  cases.append('DCICOMMAND allocates shared context and names the shipped callback DLL')
-# v10.90: Output (Polyline, LineTo). R2_COPYPEN, R2_BLACK, R2_NOTCOPYPEN with a solid pen go to the engine one segment at a time; anything else is passed to DIBENG untouched.
+# v10.90 / v10.507 / .804: Output (Polyline, LineTo). A solid one-pixel pen with R2_COPYPEN, R2_NOTCOPYPEN, R2_BLACK, R2_XORPEN or R2_NOT is
+# drawn by the driver: a pen-copy segment at least ACCEL_CPULINE_MAX / _MAXY long is one engine line, everything else the CPU writes
+# into the screen (here: both limits 16 pixels). Anything else goes to DIBENG untouched. Without the VxD's CPU-line option the whole
+# polyline is DIBENG's (.804: Output no longer sends segments to the engine by itself).
  for bpp in (8,16,32):
-  f=GDI(bpp);mask=(1<<bpp)-1;col={8:0xA7,16:0xF81F,32:0x123456}[bpp]
-  r=f.output([(3,4),(40,30)],pen=(0,1,bpp,0,col));assert r==1 and f.nsub==1 and f.fallbacks==0 and f.last[2]==5 and f.last[13:17]==[3,4,40,30] and f.last[17]==37 and f.last[18]==1 and f.last[23]==col and f.last[25]==0xF0 and f.last[3]==0,(bpp,f.last,r)
-  cases.append(f'{bpp}bpp Output: a solid R2_COPYPEN line is one engine line with the pen colour, the end point and the major length')
+  f=GDIFB(bpp,feat=0x8003|(1<<2)|(1<<8));mask=(1<<bpp)-1;col={8:0xA7,16:0xF81F,32:0x123456}[bpp];px=bpp//8
+  def drawn(pts,val,xor=False,clip=None):
+   b=bytearray(f.bg);cl,ct,cr,cb=clip or (0,0,64,48)
+   for k in range(len(pts)-1):
+    for x,y in line_pixels(*pts[k],*pts[k+1]):
+     if not (cl<=x<cr and ct<=y<cb):continue
+     o=y*f.pitch+x*px;v=int.from_bytes(b[o:o+px],'little');b[o:o+px]=((v^val) if xor else val).to_bytes(px,'little')
+   return bytes(b)
+  f.paint(2);r=f.output([(3,4),(40,30)],pen=(0,1,bpp,0,col));assert r==1 and f.nsub==1 and f.fallbacks==0 and f.last[2]==5 and f.last[13:17]==[3,4,40,30] and f.last[17]==37 and f.last[18]==1 and f.last[23]==col and f.last[25]==0xF0 and f.last[3]==0 and f.fb()==f.bg and f.acc==[],(bpp,f.last,r)
+  cases.append(f'{bpp}bpp Output: a long solid R2_COPYPEN segment is one engine line with the pen colour, the end point and the major length; no cursor call with the hardware cursor')
   r=f.output([(3,4),(40,30)],pen=(0,1,bpp,0,col),rop2=4);assert r==1 and f.last[23]==(~col)&mask and f.fallbacks==0;cases.append(f'{bpp}bpp Output: R2_NOTCOPYPEN draws the inverted pen colour')
   r=f.output([(3,4),(40,30)],pen=(0,1,bpp,0,col),rop2=1);assert r==1 and f.last[23]==0 and f.fallbacks==0;cases.append(f'{bpp}bpp Output: R2_BLACK draws colour 0')
-  for r2 in (2,3,5,6,7,8,9,10,11,12,14,15,16):
-   r=f.output([(3,4),(40,30)],pen=(0,1,bpp,0,col),rop2=r2);assert r==1 and f.last is None and f.nsub==0 and f.fallbacks==1,(bpp,r2)
-  cases.append(f'{bpp}bpp Output: every other raster operation (XOR, NOT, AND, OR, WHITE, ...) goes to DIBENG unchanged')
-  r=f.output([(3,4),(40,30),(10,44)],pen=(0,1,bpp,0,col));assert r==1 and f.nsub==2 and f.fallbacks==0 and [f.last[13:17]]==[[40,30,10,44]];cases.append(f'{bpp}bpp Output: a three-point polyline is two engine segments')
-  f.reply=0;r=f.output([(3,4),(40,30),(10,44)],pen=(0,1,bpp,0,col));assert r==1 and f.nsub==2 and f.fallbacks==1 and u16(f.dib_args,20)==3 and u16(f.dib_args,16)==0x640,(f.fallbacks,f.dib_args);f.reply=None;cases.append(f'{bpp}bpp Output: segments the engine declines wait and are drawn by DIBENG as one polyline from the same points')
-  r=f.output([(3,4),(40,30)],pen=(2,1,bpp,0,col));assert r==1 and f.nsub==0 and f.fallbacks==1;cases.append(f'{bpp}bpp Output: a styled pen with a background mode that is neither opaque nor transparent stays with DIBENG')
-  # v10.92: segments under 8 pixels are not offered to the VxD; consecutive ones that stay with DIBENG are one polyline
-  r=f.output([(3,4),(40,30),(43,32)],pen=(0,1,bpp,0,col));assert r==1 and f.nsub==1 and f.fallbacks==1 and u16(f.dib_args,20)==2 and u16(f.dib_args,16)==0x644,(f.nsub,f.fallbacks);cases.append(f'{bpp}bpp Output: a 3-pixel closing segment is not offered to the engine and goes to DIBENG as a two-point polyline from the right point')
-  r=f.output([(3,4),(10,6),(50,40)],pen=(0,1,bpp,0,col));assert r==1 and f.nsub==1 and f.fallbacks==1 and u16(f.dib_args,20)==2 and u16(f.dib_args,16)==0x640 and f.last[13:17]==[10,6,50,40],(f.nsub,f.fallbacks);cases.append(f'{bpp}bpp Output: a short leading segment waits and is drawn by DIBENG, the long one goes to the engine')
-  r=f.output([(3,4),(6,6),(9,9)],pen=(0,1,bpp,0,col));assert r==1 and f.nsub==0 and f.fallbacks==1 and u16(f.dib_args,20)==3;cases.append(f'{bpp}bpp Output: a polyline of short segments (an Arc or Ellipse outline) is one DIBENG call and never visits the VxD')
-  # .530: styled pens (PS_DASH .. PS_DASHDOTDOT) are DIBENG's: no request to the VxD
+  for r2,val in ((7,col),(6,mask)):
+   f.paint(3);r=f.output([(3,4),(40,30),(10,44)],pen=(0,1,bpp,0,col),rop2=r2);assert r==1 and f.nsub==0 and f.fallbacks==0 and f.fb()==drawn([(3,4),(40,30),(10,44)],val,True),(bpp,r2)
+  cases.append(f'{bpp}bpp Output: R2_XORPEN (pen XOR screen) and R2_NOT (.804: every bit inverted) are drawn by the CPU whatever the length, never by the engine')
+  for r2 in (2,3,5,8,9,10,11,12,14,15,16):
+   f.paint(4);r=f.output([(3,4),(40,30)],pen=(0,1,bpp,0,col),rop2=r2);assert r==1 and f.last is None and f.nsub==0 and f.fallbacks==1 and f.fb()==f.bg,(bpp,r2)
+  cases.append(f'{bpp}bpp Output: every other raster operation (AND, OR, WHITE, ...) goes to DIBENG unchanged')
+  r=f.output([(3,4),(40,30),(10,44)],pen=(0,1,bpp,0,col));assert r==1 and f.nsub==2 and f.fallbacks==0 and [f.last[13:17]]==[[40,30,10,44]];cases.append(f'{bpp}bpp Output: a three-point polyline of long segments is two engine lines')
+  f.paint(5);f.reply=0;r=f.output([(3,4),(40,30),(10,44)],pen=(0,1,bpp,0,col));assert r==1 and f.nsub==2 and f.fallbacks==0 and f.fb()==drawn([(3,4),(40,30),(10,44)],col),(f.nsub,f.fallbacks);f.reply=None;cases.append(f'{bpp}bpp Output: segments the engine declines are drawn by the CPU (the same pixels), not handed to DIBENG')
+  # short segments stay on the CPU; long ones in the same polyline go to the engine
+  f.paint(6);r=f.output([(3,4),(40,30),(43,32)],pen=(0,1,bpp,0,col));assert r==1 and f.nsub==1 and f.fallbacks==0 and f.last[13:17]==[3,4,40,30] and f.fb()==drawn([(40,30),(43,32)],col),(f.nsub,f.fallbacks);cases.append(f'{bpp}bpp Output: a 3-pixel closing segment is drawn by the CPU, the long one before it by the engine')
+  f.paint(7);r=f.output([(3,4),(10,6),(50,40)],pen=(0,1,bpp,0,col));assert r==1 and f.nsub==1 and f.fallbacks==0 and f.last[13:17]==[10,6,50,40] and f.fb()==drawn([(3,4),(10,6)],col),(f.nsub,f.fallbacks);cases.append(f'{bpp}bpp Output: a short leading segment is drawn by the CPU, the long one goes to the engine')
+  f.paint(8);r=f.output([(3,4),(6,6),(9,9)],pen=(0,1,bpp,0,col));assert r==1 and f.nsub==0 and f.fallbacks==0 and f.fb()==drawn([(3,4),(6,6),(9,9)],col);cases.append(f'{bpp}bpp Output: a polyline of short segments (an Arc or Ellipse outline) is drawn by the CPU in one call: no VxD call, no DIBENG call')
+  # .530: styled pens (PS_DASH .. PS_DASHDOTDOT) are DIBENG's
   for style in (1,2,3,4):
-   r=f.output([(2,5),(38,5)],pen=(style,1,bpp,0,col),bkmode=2,bkcolor=0x40ABCDEF);assert r==1 and f.nsub==0 and f.fallbacks==1,(bpp,style)
+   f.paint(9);r=f.output([(2,5),(38,5)],pen=(style,1,bpp,0,col),bkmode=2,bkcolor=0x40ABCDEF);assert r==1 and f.nsub==0 and f.fallbacks==1 and f.fb()==f.bg,(bpp,style)
   cases.append(f'{bpp}bpp Output: styled pens go to DIBENG whole')
-  f.reply=None
-  r=f.output([(3,4),(70,30)],pen=(0,1,bpp,0,col));assert r==1 and f.nsub==0 and f.fallbacks==1;cases.append(f'{bpp}bpp Output: an end point off the screen stays with DIBENG')
-  r=f.output([(3,4),(3,4)],pen=(0,1,bpp,0,col));assert r==1 and f.nsub==0 and f.fallbacks==1;cases.append(f'{bpp}bpp Output: a zero-length segment stays with DIBENG')
+  for nm,pts in (('an end point off the screen',[(3,4),(70,30)]),('a zero-length segment',[(3,4),(3,4)])):
+   f.paint(10);r=f.output(pts,pen=(0,1,bpp,0,col));assert r==1 and f.nsub==0 and f.fallbacks==1 and f.fb()==f.bg,nm;cases.append(f'{bpp}bpp Output: {nm} stays with DIBENG')
   r=f.output([(3,4),(40,30)],style=4,pen=(0,1,bpp,0,col));assert r==1 and f.nsub==0 and f.fallbacks==1;cases.append(f'{bpp}bpp Output: other styles (scan lines) are passed through')
   r=f.output([(3,4),(40,30)],pen=(0,1,bpp,0,col),clip=(10,9,35,28));assert r==1 and f.nsub==1 and f.last[3]==1 and f.last[19:23]==[10,9,35,28],f.last;cases.append(f'{bpp}bpp Output: the clip rectangle goes to the engine as a clip')
+  f.paint(11);r=f.output([(3,4),(14,12),(3,20)],pen=(0,1,bpp,0,col),clip=(5,6,12,18));assert r==1 and f.nsub==0 and f.fallbacks==0 and f.fb()==drawn([(3,4),(14,12),(3,20)],col,clip=(5,6,12,18));cases.append(f'{bpp}bpp Output: short segments that leave the clip rectangle: the CPU draws their visible run only')
   r=f.output([(3,4),(40,30)],pen=(0,1,bpp,0,col),clip=(10,9,10,28));assert r==1 and f.nsub==0 and f.fallbacks==1;cases.append(f'{bpp}bpp Output: an empty clip rectangle stays with DIBENG')
-  f.reply=3;r=f.output([(3,4),(40,30)],pen=(0,1,bpp,0,col));assert r==0 and u16(f.u.mem_read(0x20000+f.sym['_wEnabled'][1],2),0)==0;f.reply=None;cases.append(f'{bpp}bpp Output: a lost engine disables the GDI device and the line is not replayed')
-# v10.91: DIBCAP forwarders (FastBorder, Strblt, DibToDevice, StretchDIBits, ScanLR, Pixel) and the capture records. Off: a plain forward. On: the first 20 words above the return address are kept.
- f=GDI(32);far=lambda off:struct.pack('<HH',off,f.sel['argument']);wr=lambda name,v:f.u.mem_write(0x20000+f.sym[name][1],struct.pack('<H',v));rd=lambda name:u16(f.u.mem_read(0x20000+f.sym[name][1],2),0)
+  f.paint(12);fb0=f.fb();f.reply=3;r=f.output([(3,4),(40,30),(43,32)],pen=(0,1,bpp,0,col));assert r==1 and u16(f.u.mem_read(0x20000+f.sym['_wEnabled'][1],2),0)==0 and u16(f.u.mem_read(0x3001c,2),0)&0x10 and f.nsub==1 and f.fallbacks==0 and f.fb()==fb0;f.reply=None # .888 (R10-277): nothing written by the CPU after the lost answer
+  cases.append(f'{bpp}bpp Output: an engine lost during a polyline fences the device (BUSY, disabled), is not asked again, and the call ends there: no CPU write into video memory the engine may still use (.888, R10-277)')
+  # the VxD's CPU-line option off: the polyline is DIBENG's, whole (no segment goes to the engine from Output)
+  g=GDIFB(bpp,feat=0x8002);r=g.output([(3,4),(40,30),(10,44)],pen=(0,1,bpp,0,col));assert r==1 and g.nsub==0 and g.fallbacks==1 and u16(g.dib_args,20)==3 and u16(g.dib_args,16)==0x640 and g.fb()==g.bg;cases.append(f'{bpp}bpp Output with ACCEL_CPULINE off: the polyline goes to DIBENG whole, from the same points')
+  # the software cursor in the screen: the VxD's exclusion of the polyline's bounds, then its end
+  g=GDIFB(bpp,feat=0x8003|(63<<2)|(63<<8));g.u.mem_write(0x30204,struct.pack('<HH',3,0x4355));g.paint(13);r=g.output([(3,4),(20,9),(8,30)],pen=(0,1,bpp,0,col));assert r==1 and g.acc==[(0x1112,3,4,21,31),(0x110D,)] and g.fb()!=g.bg,g.acc;cases.append(f'{bpp}bpp Output with the software cursor drawn: the VxD excludes the polyline\'s bounding rectangle (right and bottom exclusive) around the CPU drawing')
+# v10.91: the forwarders (FastBorder, Strblt, DibToDevice, StretchDIBits, ScanLR, Pixel). .900A (CRITIQUE_R17B_897 S166): the call capture
+ # deleted: each is a plain jump to DIBENG with its arguments intact, and the escape's command 4 (VXH_ARM_CALLS) is refused
+ f=GDI(32)
  args=bytes((i*7+3)&255 for i in range(40))
- for n,tag in (('FastBorder',1),('StrBlt',2),('DIBTODEVICE_FWD',3),('STRETCHDIBITS_FWD',4),('ScanLR',5),('Pixel',6)): # v10.99: StretchDIBits itself is now a hook; its capturing forwarder is StretchDIBits_fwd
-  wr('_vx_rawcap_on',0);wr('_vx_rawcap_n',0);wr('_vx_rawcap_drop',0);f.fallbacks=0;f.dib_argc=len(args);f.dib_args=None
-  assert f.call(n,args,incoming_ds=f.sel['stack'])==1 and f.fallbacks==1 and f.dib_args==args and rd('_vx_rawcap_n')==0,n
-  wr('_vx_rawcap_on',1);f.fallbacks=0;f.dib_args=None
-  assert f.call(n,args,incoming_ds=f.sel['stack'])==1 and f.fallbacks==1 and f.dib_args==args and rd('_vx_rawcap_n')==1,n
-  slot=bytes(f.u.mem_read(0x20000+f.sym['_vx_rawcap_buf'][1],42));assert u16(slot,0)==tag and slot[2:42]==args,(n,slot)
-  cases.append(f'{n} is forwarded to DIBENG with its arguments intact and, when capture is on, recorded as tag {tag} with the first 20 stack words; every register is restored')
- wr('_vx_rawcap_n',0);wr('_vx_rawcap_drop',0)
- for i in range(18):f.call('FastBorder',args,incoming_ds=f.sel['stack'])
- assert rd('_vx_rawcap_n')==16 and rd('_vx_rawcap_drop')==2;cases.append('the raw capture keeps 16 slots and counts the calls it drops')
- # through the escape: arm, an Output call that goes to DIBENG, a FastBorder call, read
- wr('_vx_rawcap_on',0);wr('_vx_rawcap_n',0);wr('_vx_rawcap_drop',0)
+ for n in ('FastBorder','StrBlt','DIBTODEVICE_FWD','STRETCHDIBITS_FWD','ScanLR','Pixel'):
+  f.fallbacks=0;f.dib_argc=len(args);f.dib_args=None
+  assert f.call(n,args,incoming_ds=f.sel['stack'])==1 and f.fallbacks==1 and f.dib_args==args,n
+  cases.append(f'{n} is forwarded to DIBENG with its arguments intact (.900A: a plain jump, the capture gone)')
+ assert '_vx_rawcap_on' not in f.sym and '_vx_rawcap_buf' not in f.sym;cases.append('the call capture\'s words are gone from the DRV (.900A, S166)')
  ptr=lambda off:struct.pack('<HH',off,f.sel['argument'])
  def esc(cmd):
   f.u.mem_write(0x30800,struct.pack('<IIII',16,0x31485856,cmd,0));f.u.mem_write(0x31000,bytes(4400))
   return f.call('Control',ptr(0x1000)+ptr(0x800)+struct.pack('<H',0x8F72)+ptr(0),incoming_ds=f.sel['stack'])
- REC=120;HDR=24
- esc(4)
- f.output([(3,4),(40,30)],pen=(2,0x11,32,0x55,0xABCDEF),rop2=7);f.dib_argc=len(args);f.call('FastBorder',args,incoming_ds=f.sel['stack'])
- sz=esc(3);reply=bytes(f.u.mem_read(0x31000,HDR+32*REC));cnt=u32(reply,12)
- assert sz==HDR+32*REC and cnt==2,(sz,cnt)
- r0=struct.unpack('<30I',reply[HDR:HDR+REC]);r1=struct.unpack('<30I',reply[HDR+REC:HDR+2*REC])
- assert r0[1]==0x5054554F and r0[3:5]==(3,4) and r0[5]==2 and r0[6]==18 and r0[7]==(2|(0x11<<16)) and r0[8]==32 and r0[10]==0 and r0[17]==(4<<16|3) and r0[12]==0x55 and r0[11]==0xABCDEF and r0[15]==7 and r0[25]==1,r0
- assert r1[1]==0x44524246 and struct.pack('<10I',*r1[7:17])==args,(r1[1],)
- cases.append('the capture escape returns an Output call that went to DIBENG (style, point count, first point, pen fields, Rop2) and the raw FastBorder arguments')
- esc(2);f.call('FastBorder',args,incoming_ds=f.sel['stack']);assert rd('_vx_rawcap_n')==0;cases.append('the capture escape stop switches the raw capture off')
+ assert esc(4)==0;cases.append('the escape refuses VXH_ARM_CALLS (4): no capture to arm (.900A)')
 
- # v10.99: the StretchDIBits hook. Request fields, the conditions that keep a call with DIBENG, the return value and a lost engine.
- f=GDI(16);rdw=lambda n:u16(f.u.mem_read(0x20000+f.sym[n][1],2),0);wrw=lambda n,v:f.u.mem_write(0x20000+f.sym[n][1],struct.pack('<H',v))
- SB=0x30000+0x1100
- def got(r,**kw):
-  assert r==kw['sh'] and f.fallbacks==0 and len(f.sreqs)==1,(r,f.fallbacks,len(f.sreqs));return f.sreqs[0]
- W,H=21,13;stride24=((W*3+3)//4)*4
- r=f.sdibits(24,W,H,False,(10,8,42,26),(0,0,21,13));q=got(r,sh=13)
- assert q[8:12]==[10,8,2,2] and q[12:16]==[0,0,21,13] and q[16:20]==[10,8,52,34] and q[20]==SB and q[21]==stride24 and q[22:26]==[24,13,0,stride24*13],q
- assert q[4:8]==[0,f.gpu.pitch,64,48] and q[:4]==[1136,0x10000,0,16],q[:8]
- cases.append('StretchDIBits 2x 24-bit bottom-up: the engine request carries the destination origin, factors 2 and 2, the whole source rectangle, the visible rectangle, the DIB bits linear address, stride, depth, height and byte length; the call returns the number of source scan lines and DIBENG is not called')
- r=f.sdibits(32,W,H,True,(10,8,63,39),(0,0,21,13));q=got(r,sh=13);assert q[8:12]==[10,8,3,3] and q[22]==32 and q[21]==W*4 and q[24]==1 and q[16:20]==[10,8,64,47],q
- cases.append('StretchDIBits 3x 32-bit top-down: factor 3, stride W*4, top-down flag, visible rectangle clamped to the 64x48 screen')
- r=f.sdibits(16,W,H,False,(10,8,20,14),(3,2,10,7));q=got(r,sh=7);assert q[8:12]==[10,8,2,2] and q[12:16]==[3,H-2-7,10,7] and q[22]==16 and q[21]==((W*2+3)//4)*4,q
- cases.append('StretchDIBits 555 source rectangle 3,2 10x7 2x: the source rows are counted from the bottom (start row 13-2-7 = 4), whatever the direction of the DIB')
- r=f.sdibits(24,W,H,True,(10,8,20,14),(3,2,10,7));assert r==1 and f.fallbacks==1 and f.sreqs==[],(r,f.fallbacks,len(f.sreqs));f.fallbacks=0;cases.append('StretchDIBits top-down DIB with a source rectangle (or a partial bitmap: StartScan/cLines reach the DDI as such a rectangle): stays with DIBENG, only whole top-down bitmaps are taken')
- r=f.sdibits(24,W,H,False,(10,8,20,14),(3,2,10,7),clip=(15,10,22,16));q=got(r,sh=7);assert q[16:20]==[15,10,22,16],q;cases.append('StretchDIBits: the clip rectangle narrows the visible rectangle (right and bottom exclusive)')
- r=f.sdibits(24,W,H,False,(10,8,20,14),(3,2,10,7),clip=(0,0,500,500));q=got(r,sh=7);assert q[16:20]==[10,8,30,22],q;cases.append('StretchDIBits: a clip rectangle larger than the destination changes nothing')
- r=f.sdibits(24,W,H,False,(2,2,16,10),(0,0,8,5));q=got(r,sh=5);assert q[8:12]==[2,2,2,2],q;cases.append('StretchDIBits 2x on a small source')
- r=f.sdibits(24,W,H,False,(2,2,3,10),(0,0,1,5));q=got(r,sh=5);assert q[8:12]==[2,2,3,2],q;cases.append('StretchDIBits anisotropic 3x2: the factors go through unchanged for the VxD to class')
- pal40=[(i*0x010203+0x0A0B0C)&0xFFFFFF for i in range(40)]
- f16=f;f=GDI(32);f.sreply=1 # v10.104: palette sources go to the VxD only for the 32bpp screen
- r=f.sdibits(8,W,H,False,(10,8,42,26),(0,0,21,13),clrused=40,pal=pal40);q=got(r,sh=13)
- assert q[22]==8 and q[21]==((W+3)//4)*4 and q[26]==40 and q[27:67]==pal40 and q[67:283]==[0]*216 and q[25]==q[21]*13,q[20:30]
- cases.append('StretchDIBits 8-bit source: the request carries the colour table (biClrUsed 40 entries as 0x00RRGGBB dwords, the other 216 zero), pal_n 40, stride and byte length for 8 bits a pixel')
- pal256=[(i*0x010101)&0xFFFFFF for i in range(256)]
- f.u.mem_write(0x31028,struct.pack('<256I',*pal256))
- r=f.sdibits(8,W,H,False,(10,8,42,26),(0,0,21,13),clrused=0,pal=pal256,bitsoff=0x1800);q=got(r,sh=13);assert q[26]==256 and q[27:283]==pal256,q[26];cases.append('StretchDIBits 8-bit source with biClrUsed 0: all 256 colour table entries are passed')
- r=f.sdibits(8,W,H,True,(10,8,42,26),(0,0,21,13),clrused=40,pal=pal40);q=got(r,sh=13);assert q[24]==1 and q[26]==40,q;cases.append('StretchDIBits 8-bit top-down whole bitmap is taken')
+ # .804 / .806B: the StretchDIBits and DibToDevice hooks. SRCCOPY at 1:1 or a whole-number enlargement into the 16 and 32 bpp screen is
+ # converted by the driver's CPU straight into the screen (dibcall.c vx_cpu_dib); nothing is sent to the VxD's converter (OP 1134) any
+ # more. Each drawn case: the return value, no DIBENG call, no VxD drawing request, the VxD's cursor exclusion of exactly the visible
+ # rectangle, and every byte of the screen against the measured rules (tests/gdi_dib/refdib.py).
+ rng=random.Random(806);W,H=21,13
+ def src_bits(bt,w=W,h=H):return bytes(rng.getrandbits(8) for _ in range(((w*bt+31)//32)*4*h))
+ def want(f,bt,w,h,topdown,dest,src,clip,data,pal=(),fmt16=1,rle=None):
+  dx,dy,dw,dh=dest;sx,sy,sw,sh=src;e=bytearray(f.bg)
+  v=refdib.draw(e,f.pitch,f.gpu.bpp,64,48,dict(W=w,H=-h if topdown else h,bt=bt,fmt16=fmt16,pal=list(pal),bits=data,stride=((w*bt+31)//32)*4,rle=rle),dx,dy,dw//sw,dh//sh,sx,sy,sw,sh,clip)
+  return bytes(e),v
+ def sdraw(f,bt,topdown,dest,src,clip=None,w=W,h=H,fmt16=1,**kw):
+  data=kw.pop('data',None) or src_bits(bt,w,h);f.paint(rng.getrandbits(16));f.bits(data)
+  e,v=want(f,bt,w,h,topdown,dest,src,clip,data,kw.get('pal') or (),fmt16)
+  r=f.sdibits(bt,w,h,topdown,dest,src,clip=clip,bitsoff=0x3000,**kw)
+  assert r==src[3] and f.fallbacks==0 and f.sreqs==[] and f.nsub==0,(r,f.fallbacks,len(f.sreqs),f.nsub)
+  assert f.fb()==e,('pixels',bt,dest,src,clip,sum(a!=b for a,b in zip(f.fb(),e)))
+  assert f.acc==[(0x1112,)+v,(0x110D,)],(f.acc,v)
+ def kept(f,name,**kw):
+  f.paint(rng.getrandbits(16));f.bits(src_bits(24))
+  r=f.sdibits(bitsoff=0x3000,**kw);assert r==1 and f.fallbacks==1 and f.sreqs==[] and f.nsub==0 and f.fb()==f.bg and f.acc==[],(name,r,f.fallbacks,len(f.sreqs),f.acc);return name
+ f=GDIFB(16);rdw=lambda n:u16(f.u.mem_read(0x20000+f.sym[n][1],2),0);wrw=lambda n,v:f.u.mem_write(0x20000+f.sym[n][1],struct.pack('<H',v))
+ sdraw(f,24,False,(10,8,42,26),(0,0,21,13));cases.append('StretchDIBits 2x 24-bit bottom-up into 16bpp: drawn by the CPU (5-6-5 truncation), every source pixel 2x2, the visible rectangle excluded from the cursor; the call returns the number of source scan lines; DIBENG and the VxD are not called')
+ sdraw(f,32,True,(10,8,63,39),(0,0,21,13));cases.append('StretchDIBits 3x 32-bit top-down: rows from the top of the buffer, the picture clamped to the 64x48 screen')
+ sdraw(f,16,False,(10,8,20,14),(3,2,10,7));cases.append('StretchDIBits 555 source rectangle 3,2 10x7 2x: the source rows are counted from the bottom (start row 13-2-7 = 4); enlarged, green keeps its low bit')
+ kept(f,'top-down with a source rectangle',bits=24,W=W,H=H,topdown=True,dest=(10,8,20,14),src=(3,2,10,7));cases.append('StretchDIBits top-down DIB with a source rectangle (or a partial bitmap: StartScan/cLines reach the DDI as such a rectangle): stays with DIBENG, only whole top-down bitmaps are taken')
+ sdraw(f,24,False,(10,8,20,14),(3,2,10,7),clip=(15,10,22,16));cases.append('StretchDIBits: the clip rectangle narrows what is drawn and what is read (right and bottom exclusive)')
+ sdraw(f,24,False,(10,8,20,14),(3,2,10,7),clip=(0,0,500,500));cases.append('StretchDIBits: a clip rectangle larger than the destination changes nothing')
+ sdraw(f,24,False,(2,2,16,10),(0,0,8,5));cases.append('StretchDIBits 2x on a small source')
+ sdraw(f,24,False,(2,2,3,10),(0,0,1,5));cases.append('StretchDIBits anisotropic 3x2')
+ sdraw(f,24,False,(10,8,21,13),(0,0,21,13));cases.append('StretchDIBits 1:1 (a top-down bitmap reaches the driver this way)')
+ kept(f,'1:1 top-down with a source rectangle',bits=24,W=21,H=13,topdown=True,dest=(10,8,10,7),src=(3,2,10,7));cases.append('StretchDIBits 1:1 top-down with a source rectangle stays with DIBENG')
+ sdraw(f,24,False,(-4,8,42,26),(0,0,21,13));cases.append('StretchDIBits with a negative destination x: drawn from the screen\'s edge, the first source pixel cut')
+ sdraw(f,24,False,(10,-6,42,26),(0,0,21,13),clip=(0,0,500,500));cases.append('StretchDIBits with a negative destination y likewise')
+ sdraw(f,16,False,(10,8,21,13),(0,0,21,13));cases.append('StretchDIBits 555 1:1 into 16bpp: green\'s new low bit is 0')
+ sdraw(f,16,False,(10,8,21,13),(0,0,21,13),compression=3,masks=(0x7C00,0x03E0,0x001F));cases.append('.804: a 5-5-5 BI_BITFIELDS source is the 5-5-5 source')
+ sdraw(f,32,False,(10,8,21,13),(0,0,21,13),compression=3,masks=(0xFF0000,0xFF00,0xFF));cases.append('.804: a 32-bit BI_BITFIELDS source with the 8-8-8 masks is the 32-bit source')
+ pal40=[(i*0x010203+0x0A0B0C)&0xFFFFFF for i in range(40)];pal16=[(i*0x111111)&0xFFFFFF for i in range(16)];pal2=[0x102030,0xE0D0C0];pal256=[(i*0x010101)&0xFFFFFF for i in range(256)]
  base8=dict(bits=8,W=W,H=H,dest=(10,8,42,26),src=(0,0,21,13),clrused=40,pal=pal40)
- for nm,kw in (('a translation table (index colours)',dict(trans=True)),('biClrUsed over 256',dict(clrused=300)),('a compression code that is neither RLE8 nor 0 (BITFIELDS)',dict(compression=3)),('RLE8 without biSizeImage',dict(compression=1)),('RLE4 compression on an 8-bit bitmap',dict(compression=2,sizeimage=100)),('RLE8 top-down',dict(compression=1,sizeimage=100,topdown=True))):
-  d=dict(base8);d.update(kw);r=f.sdibits(**d);assert r==1 and f.fallbacks==1 and f.sreqs==[],(nm,r,f.fallbacks,len(f.sreqs));cases.append('StretchDIBits 8-bit source with '+nm+': stays with DIBENG')
- # v10.104: 1-bit, 4-bit and RLE sources (32bpp screen)
- pal16=[(i*0x111111)&0xFFFFFF for i in range(16)]
- r=f.sdibits(4,W,H,False,(10,8,42,26),(0,0,21,13),clrused=0,pal=pal16);q=got(r,sh=13);st4=((W*4+31)//32)*4
- assert q[22]==4 and q[21]==st4 and q[25]==st4*13 and q[26]==16 and q[27:43]==pal16 and q[43:283]==[0]*240 and q[2]==0 and q[283]==0,(q[20:27],q[283]);cases.append('StretchDIBits 4-bit source at 32bpp: src_bits 4, stride in bytes of 4 bits a pixel, 16 colour table entries (biClrUsed 0 = all), the rest zero')
- r=f.sdibits(4,W,H,False,(10,8,42,26),(0,0,21,13),clrused=9,pal=pal16[:9]);q=got(r,sh=13);assert q[26]==9 and q[27:36]==pal16[:9] and q[36:283]==[0]*247;cases.append('StretchDIBits 4-bit source with biClrUsed 9: nine table entries')
- pal2=[0x102030,0xE0D0C0]
- r=f.sdibits(1,W,H,False,(10,8,42,26),(0,0,21,13),clrused=0,pal=pal2);q=got(r,sh=13);st1=((W+31)//32)*4;assert q[22]==1 and q[21]==st1 and q[25]==st1*13 and q[26]==2 and q[27:29]==pal2 and q[29:283]==[0]*254,(q[20:27]);cases.append('StretchDIBits 1-bit source at 32bpp: src_bits 1, stride 4 bytes, two table entries')
- r=f.sdibits(1,W,H,True,(10,8,42,26),(0,0,21,13),clrused=2,pal=pal2);q=got(r,sh=13);assert q[24]==1 and q[26]==2;cases.append('StretchDIBits 1-bit top-down whole bitmap is taken')
- r=f.sdibits(4,W,H,True,(10,8,20,14),(3,2,10,7),clrused=16,pal=pal16);assert r==1 and f.fallbacks==1 and f.sreqs==[];f.fallbacks=0;cases.append('StretchDIBits 4-bit top-down with a source rectangle stays with DIBENG (as every top-down sub-rectangle)')
- r=f.sdibits(8,W,H,False,(10,8,42,26),(0,0,21,13),clrused=40,pal=pal40,compression=1,sizeimage=777);q=got(r,sh=13)
- assert q[2]==4 and q[22]==8 and q[21]==W and q[283]==W and q[25]==777 and q[23]==H and q[24]==0 and q[26]==40 and q[27:67]==pal40,(q[:3],q[20:27],q[283]);cases.append('StretchDIBits RLE8 source at 32bpp: flag 4, src_stride = src_width = the width, src_bytes = biSizeImage, the colour table of the header')
- r=f.sdibits(4,W,H,False,(10,8,42,26),(0,0,21,13),clrused=16,pal=pal16,compression=2,sizeimage=333);q=got(r,sh=13);assert q[2]==4 and q[22]==4 and q[21]==W and q[283]==W and q[25]==333 and q[26]==16;cases.append('StretchDIBits RLE4 source at 32bpp: flag 4, src_bits 4, width and stream length as for RLE8')
- for nm,kw in (('4-bit with biClrUsed 17',dict(bits=4,clrused=17,pal=pal16)),('1-bit with biClrUsed 3',dict(bits=1,clrused=3,pal=pal2)),('1-bit with a translation table',dict(bits=1,clrused=2,pal=pal2,trans=True)),('4-bit RLE8 mismatch',dict(bits=4,clrused=16,pal=pal16,compression=1,sizeimage=50)),('1-bit with any compression',dict(bits=1,clrused=2,pal=pal2,compression=1,sizeimage=50)),
-  ('RLE8 bigger than the decode buffer (4096 x 100)',dict(bits=8,W=4096,H=100,clrused=40,pal=pal40,compression=1,sizeimage=900,dest=(10,8,8192,200),src=(0,0,4096,100))),('RLE8 with a stream over 16 MB',dict(compression=1,sizeimage=0x1000001,clrused=40,pal=pal40,bits=8))):
-  d=dict(base8);d.update(kw);r=f.sdibits(**d);assert r==1 and f.fallbacks==1 and f.sreqs==[],(nm,r,f.fallbacks,len(f.sreqs));cases.append('StretchDIBits '+nm+': stays with DIBENG')
- f=f16
  for nm,kw in (('8-bit',dict(bits=8,clrused=40,pal=pal40)),('4-bit',dict(bits=4,clrused=16,pal=pal16)),('1-bit',dict(bits=1,clrused=2,pal=pal2)),('RLE8',dict(bits=8,clrused=40,pal=pal40,compression=1,sizeimage=500)),('RLE4',dict(bits=4,clrused=16,pal=pal16,compression=2,sizeimage=500))):
-  d=dict(base8);d.update(kw);r=f.sdibits(**d);assert r==1 and f.fallbacks==1 and f.sreqs==[],(nm,r,f.fallbacks,len(f.sreqs));cases.append(f'StretchDIBits {nm} source at 16bpp: not sent to the VxD (DIBENG draws palette sources as fast)')
- # conditions that keep the call with DIBENG
- def declined(name,**kw):
-  r=f.sdibits(**kw);assert r==1 and f.fallbacks==1 and f.sreqs==[],(name,r,f.fallbacks,len(f.sreqs));return name
+  d=dict(base8);d.update(kw);kept(f,nm,**d);cases.append(f'StretchDIBits {nm} source at 16bpp: left to DIBENG (it draws palette sources as fast, with its own rounding)')
+ kept(f,'565 onto 565',bits=16,W=W,H=H,dest=(10,8,21,13),src=(0,0,21,13),compression=3);cases.append('StretchDIBits 5-6-5 source at 16bpp (the screen\'s own format): left to DIBENG')
  base=dict(bits=24,W=W,H=H,dest=(10,8,42,26),src=(0,0,21,13))
- names=[declined('fGet set (read the screen into a DIB)',**{**base,'fGet':1}),declined('ROP other than SRCCOPY',**{**base,'rop':0x00EE0086}),
-  declined('destination not a multiple of the source (21 -> 40)',**{**base,'dest':(10,8,40,26)}),declined('destination height not a multiple',**{**base,'dest':(10,8,42,25)}),
-  declined('negative destination width (mirror)',**{**base,'dest':(10,8,-42,26)}),declined('negative destination height (mirror)',**{**base,'dest':(10,8,42,-26)}),
-  declined('BI_BITFIELDS / compressed source',**{**base,'compression':3}),declined('4-bit source',**{**base,'bits':4}),declined('two planes',**{**base,'planes':2}),declined('source rectangle past the right edge',**{**base,'src':(5,0,21,13)}),
-  declined('source rectangle past the top',**{**base,'src':(0,3,21,13)}),declined('empty source width',**{**base,'src':(0,0,0,13),'dest':(10,8,0,26)}),declined('no bits',**{**base,'usebits':False}),declined('no info',**{**base,'useinfo':False}),
-  declined('clip leaves nothing',**{**base,'clip':(60,0,70,20)}),declined('destination entirely off the right edge',**{**base,'dest':(64,8,42,26)}),declined('not the screen device',**{**base,'sdev':0x10})]
- cases.append('StretchDIBits stays with DIBENG when: '+', '.join(names))
- for flag,why in ((0x8000,'no VRAM flag'),(0x0010,'BUSY flag')):
-  old=u16(f.u.mem_read(0x3001c,2),0);f.u.mem_write(0x3001c,struct.pack('<H',0 if why=='no VRAM flag' else old|0x0010))
-  declined(why,**base);f.u.mem_write(0x3001c,struct.pack('<H',old))
- cases.append('StretchDIBits stays with DIBENG when the device is not in video memory or is flagged busy')
- wrw('_wEnabled',0);declined('GDI acceleration off',**base);wrw('_wEnabled',1);r=f.sdibits(**base);assert len(f.sreqs)==1;cases.append('StretchDIBits stays with DIBENG when acceleration is disabled (wEnabled 0), and works again when it is back')
- f.sreply=0;r=f.sdibits(**base);assert r==1 and f.fallbacks==1 and len(f.sreqs)==1;cases.append('StretchDIBits: when the VxD declines (class not enabled, size, 3D busy...) the call is forwarded to DIBENG with its arguments, return value from DIBENG')
- f.sreply=3;r=f.sdibits(**base);assert r==0 and f.fallbacks==0 and rdw('_wEnabled')==0 and u16(f.u.mem_read(0x3001c,2),0)&0x0010,(r,rdw('_wEnabled'));f.sreply=1;wrw('_wEnabled',1);f.u.mem_write(0x3001c,struct.pack('<H',0x8000))
- cases.append('StretchDIBits: a lost engine answer disables the GDI device, sets BUSY, and the call is not handed to DIBENG (v10.330, review #73)')
-
- # v10.100: 1:1 and negative origins in the StretchDIBits hook, DibToDevice, the 32bpp screen, 565 sources.
- f=GDI(16);f.sreply=1;stride24=((21*3+3)//4)*4
- r=f.sdibits(24,21,13,False,(10,8,21,13),(0,0,21,13));q=got(r,sh=13);assert q[8:12]==[10,8,1,1] and q[12:16]==[0,0,21,13] and q[16:20]==[10,8,31,21],q
- cases.append('StretchDIBits 1:1 (a top-down bitmap reaches the driver this way) is sent to the VxD with factors 1 and 1')
- r=f.sdibits(24,21,13,True,(10,8,10,7),(3,2,10,7));assert r==1 and f.fallbacks==1 and f.sreqs==[],(r,f.fallbacks);cases.append('StretchDIBits 1:1 top-down with a source rectangle stays with DIBENG')
- r=f.sdibits(24,21,13,False,(-4,8,42,26),(0,0,21,13));q=got(r,sh=13);assert q[8]==0xFFFFFFFC and q[9]==8 and q[16:20]==[0,8,38,34],q;cases.append('StretchDIBits with a negative destination x: the signed origin goes to the VxD and the visible rectangle starts at 0')
- r=f.sdibits(24,21,13,False,(10,-6,42,26),(0,0,21,13),clip=(0,0,500,500));q=got(r,sh=13);assert q[9]==0xFFFFFFFA and q[17]==0 and q[19]==20,q;cases.append('StretchDIBits with a negative destination y likewise')
- def dgot(r,cs):
-  assert r==cs and f.fallbacks==0 and len(f.sreqs)==1,(r,f.fallbacks,len(f.sreqs));return f.sreqs[0]
- r=f.dtd(24,21,13,10,8,0,None,(12,9,30,20));q=dgot(r,13)
- assert q[:4]==[1136,0x10000,0,16] and q[8:12]==[10,8,1,1] and q[12:16]==[0,0,21,13] and q[16:20]==[12,9,30,20] and q[20]==0x30000+0x1100 and q[21]==stride24 and q[22:26]==[24,13,0,stride24*13],q
- cases.append('DibToDevice (SetDIBitsToDevice and bottom-up 1:1 StretchDIBits): the whole bitmap at X,Y with the clip rectangle as the visible rectangle goes to the VxD as a 1:1 request; the call returns cScans')
- r=f.dtd(24,21,13,0xFFFD,8,0,None,(0,9,30,20));q=dgot(r,13);assert q[8]==0xFFFFFFFD and q[16:20]==[0,9,18,20],q;cases.append('DibToDevice with a negative X (a source rectangle drawn at the left edge): signed origin, visible rectangle from the clip')
- r=f.dtd(24,21,13,10,8,0,None,None);q=dgot(r,13);assert q[16:20]==[10,8,31,21],q;cases.append('DibToDevice without a clip rectangle: the picture clamped to the screen')
- r=f.dtd(16,21,13,50,40,0,None,None);q=dgot(r,13);assert q[16:20]==[50,40,64,48],q;cases.append('DibToDevice running off the screen: clamped to 64x48')
+ names=[kept(f,'fGet set (read the screen into a DIB)',**{**base,'fGet':1}),kept(f,'ROP other than SRCCOPY (a 24-bit source is not the screen\'s format)',**{**base,'rop':0x00EE0086}),
+  kept(f,'destination not a multiple of the source (21 -> 40)',**{**base,'dest':(10,8,40,26)}),kept(f,'destination height not a multiple',**{**base,'dest':(10,8,42,25)}),
+  kept(f,'negative destination width (mirror)',**{**base,'dest':(10,8,-42,26)}),kept(f,'negative destination height (mirror)',**{**base,'dest':(10,8,42,-26)}),
+  kept(f,'24-bit BI_BITFIELDS',**{**base,'compression':3}),kept(f,'16-bit BI_BITFIELDS with masks that are neither 5-5-5 nor 5-6-5',**{**base,'bits':16,'compression':3,'masks':(0x001F,0x07E0,0xF800)}),
+  kept(f,'32-bit BI_BITFIELDS with other masks',**{**base,'bits':32,'compression':3,'masks':(0xFF,0xFF00,0xFF0000)}),kept(f,'two planes',**{**base,'planes':2}),kept(f,'a header size under 40',**{**base,'hsize':12}),
+  kept(f,'source rectangle past the right edge',**{**base,'src':(5,0,21,13)}),kept(f,'source rectangle past the top',**{**base,'src':(0,3,21,13)}),kept(f,'empty source width',**{**base,'src':(0,0,0,13),'dest':(10,8,0,26)}),
+  kept(f,'no bits',**{**base,'usebits':False}),kept(f,'no info',**{**base,'useinfo':False}),kept(f,'clip leaves nothing',**{**base,'clip':(60,0,70,20)}),kept(f,'destination entirely off the right edge',**{**base,'dest':(64,8,42,26)}),
+  kept(f,'not the screen device',**{**base,'sdev':0x10}),kept(f,'a bitmap 4097 wide',**{**base,'W':4097,'src':(0,0,21,13)})]
+ cases.append('StretchDIBits stays with DIBENG, the screen and the cursor untouched, when: '+', '.join(names))
+ for why,fl in (('no VRAM flag',f.flags&~0x8000),('BUSY flag',f.flags|0x10),('a 16bpp screen that is not 5-6-5',0x8000)):
+  f.u.mem_write(0x3001c,struct.pack('<H',fl));kept(f,why,**base);f.u.mem_write(0x3001c,struct.pack('<H',f.flags))
+ cases.append('StretchDIBits stays with DIBENG when the device is not in video memory, is flagged busy, or is a 5-5-5 screen')
+ for why,at,v in (('no bits selector',0x3001a,struct.pack('<H',0)),('a pitch of 0',0x3000e,struct.pack('<I',0)),('a bottom-up screen (negative pitch)',0x3000e,struct.pack('<i',-f.pitch))):
+  old=bytes(f.u.mem_read(at,len(v)));f.u.mem_write(at,v);kept(f,why,**base);f.u.mem_write(at,old)
+ cases.append('.804B: StretchDIBits stays with DIBENG when the screen has no bits selector or no positive pitch')
+ wrw('_wEnabled',0);kept(f,'GDI acceleration off',**base);wrw('_wEnabled',1);sdraw(f,24,False,(10,8,42,26),(0,0,21,13));cases.append('StretchDIBits stays with DIBENG when the driver is disabled (wEnabled 0), and is drawn again when it is back')
+ f.settled=0;wrw('_wEnabled',0x8001);sdraw(f,24,False,(10,8,42,26),(0,0,21,13));wrw('_wEnabled',1);assert f.settled==1;cases.append('StretchDIBits with the VxD\'s asynchronous-command bit set in wEnabled (v10.425) is still drawn (the command is settled first: OP 1136)')
+ # the path mask (escape 0x8F72 command 6): the CPU DIB bit off sends the call to DIBENG; Enable sets every bit again (enable.c)
+ mk=f.u.mem_read(0x20000+f.sym['_vx_dib_mask'][1],4);assert u32(mk,0)==0x000FF,hex(u32(mk,0));f.u.mem_write(0x20000+f.sym['_vx_dib_mask'][1],struct.pack('<I',0x000FF&~0x40));kept(f,'CPU DIB path switched off',**base);f.u.mem_write(0x20000+f.sym['_vx_dib_mask'][1],struct.pack('<I',0x000FF)); # .900H: a DWORD, S225-S231 0x800-0x20000; # .900: S160-S162 0x700; .899: S146 fixed on (bit 8 gone); .894: S146 is bit 8 (VXL_ALL 0x1FF)
+ sdraw(f,24,False,(10,8,42,26),(0,0,21,13))
+ cases.append('.804: the live path mask: with bit 64 clear StretchDIBits goes to DIBENG, with it set again it is drawn')
+ # DibToDevice (SetDIBitsToDevice and bottom-up 1:1 StretchDIBits)
+ def ddraw(f,bt,x,y,clip,w=21,h=13,fmt16=1,pal=None,**kw):
+  data=src_bits(bt,w,h);f.paint(rng.getrandbits(16));f.u.mem_write(0x31100,data)
+  if pal:f.u.mem_write(0x31028,struct.pack('<%dI'%len(pal),*pal))
+  sx=x-0x10000 if x>32767 else x;e,v=want(f,bt,w,h,False,(sx,y,w,h),(0,0,w,h),clip,data,pal or (),fmt16)
+  if pal:kw['masks']=tuple((list(pal)+[0,0,0])[:3]) # (dtd writes three dwords after the header: the table's first entries)
+  r=f.dtd(bt,w,h,x,y,0,None,clip,**kw);assert r==h and f.fallbacks==0 and f.sreqs==[] and f.fb()==e and f.acc==[(0x1112,)+v,(0x110D,)],(r,f.fallbacks,f.acc,v)
+ ddraw(f,24,10,8,(12,9,30,20));cases.append('DibToDevice: the whole bottom-up bitmap at X,Y, the clip rectangle doing the cropping: drawn by the CPU; the call returns cScans')
+ ddraw(f,24,0xFFFD,8,(0,9,30,20));cases.append('DibToDevice with a negative X (a source rectangle drawn at the left edge)')
+ ddraw(f,24,10,8,None);cases.append('DibToDevice without a clip rectangle: the picture clamped to the screen')
+ ddraw(f,16,50,40,None);cases.append('DibToDevice running off the screen: clamped to 64x48')
  def dkept(name,**kw):
-  r=f.dtd(**kw);assert r==1 and f.fallbacks==1 and f.sreqs==[],(name,r,f.fallbacks,len(f.sreqs));return name
- names=[dkept('iScan not 0',iscan=2),dkept('cScans not the height',cscans=5),dkept('top-down bitmap',topdown=True),dkept('BITFIELDS 24-bit',compression=3),dkept('4-bit',bits=4),dkept('no bits',usebits=False),dkept('no info',useinfo=False),dkept('565 BITFIELDS into a 16bpp screen',bits=16,compression=3),dkept('clip leaves nothing',clip=(40,0,50,9))]
+  f.paint(rng.getrandbits(16));r=f.dtd(**kw);assert r==1 and f.fallbacks==1 and f.sreqs==[] and f.fb()==f.bg and f.acc==[],(name,r,f.fallbacks,len(f.sreqs));return name
+ names=[dkept('iScan not 0',iscan=2),dkept('cScans not the height',cscans=5),dkept('cScans 0',cscans=0),dkept('top-down bitmap',topdown=True),dkept('BITFIELDS 24-bit',compression=3),dkept('4-bit at 16bpp',bits=4),dkept('no bits',usebits=False),dkept('no info',useinfo=False),dkept('565 BITFIELDS into a 16bpp screen',bits=16,compression=3),dkept('clip leaves nothing',clip=(40,0,50,9))]
  cases.append('DibToDevice stays with DIBENG when: '+', '.join(names))
- f.sreply=0;r=f.dtd();assert r==1 and f.fallbacks==1 and len(f.sreqs)==1;f.sreply=1;cases.append('DibToDevice: when the VxD declines the call is forwarded to DIBENG with its arguments and DIBENG answers')
- f.sreply=3;r=f.dtd();assert r==0 and f.fallbacks==0 and rdw('_wEnabled')==0 and u16(f.u.mem_read(0x3001c,2),0)&0x0010;f.sreply=1;wrw('_wEnabled',1);f.u.mem_write(0x3001c,struct.pack('<H',0x8000));cases.append('DibToDevice: a lost engine disables the GDI device, sets BUSY and the call is not handed to DIBENG (v10.330, review #74)')
- g=GDI(32);g.sreply=1
- r=g.sdibits(24,21,13,False,(10,8,42,26),(0,0,21,13));assert r==13 and len(g.sreqs)==1 and g.sreqs[0][3]==32 and g.sreqs[0][22]==24 and g.sreqs[0][2]==0 and g.fallbacks==0;cases.append('StretchDIBits at a 32bpp desktop: the request carries bpp 32')
- r=g.sdibits(16,21,13,False,(10,8,42,26),(0,0,21,13),compression=3);q=g.sreqs[0];assert r==13 and q[2]==2 and q[3]==32 and q[22]==16;cases.append('StretchDIBits at 32bpp with a 5-6-5 BITFIELDS source: flagged as 565')
- r=g.sdibits(16,21,13,False,(10,8,42,26),(0,0,21,13),compression=3,masks=(0x7C00,0x03E0,0x001F));assert r==1 and g.fallbacks==1 and g.sreqs==[];cases.append('StretchDIBits at 32bpp with BITFIELDS masks other than 5-6-5 stays with DIBENG')
- r=g.dtd(16,21,13,10,8,0,None,(12,9,30,20),compression=3);assert r==13 and g.sreqs[0][2]==2 and g.sreqs[0][3]==32;cases.append('DibToDevice at 32bpp with a 565 bitmap goes to the VxD flagged as 565')
- # .532 (review of .530, B4): a V4 (108) or V5 (124) header carries its masks inside it at 40: those decide, not the bytes after the header
+ # the 32bpp screen: 5-5-5, 5-6-5, 24-bit, palette and RLE sources (32-bit sources are DIBENG's: as fast)
+ g=GDIFB(32)
+ sdraw(g,24,False,(10,8,42,26),(0,0,21,13));cases.append('StretchDIBits 24-bit into 32bpp: the three bytes, the top byte 0')
+ sdraw(g,16,False,(10,8,42,26),(0,0,21,13));cases.append('StretchDIBits 5-5-5 into 32bpp: each 5-bit value v becomes (v<<3)|(7 when odd)')
+ sdraw(g,16,False,(10,8,42,26),(0,0,21,13),compression=3,fmt16=2);cases.append('StretchDIBits 5-6-5 BITFIELDS into 32bpp: green (v<<2)|(3 when odd)')
+ sdraw(g,16,False,(10,8,42,26),(0,0,21,13),compression=3,masks=(0x7C00,0x03E0,0x001F));cases.append('.804: StretchDIBits at 32bpp with 5-5-5 BITFIELDS masks is drawn as 5-5-5 (.803 left it to DIBENG)')
+ kept(g,'odd masks',bits=16,W=21,H=13,dest=(10,8,42,26),src=(0,0,21,13),compression=3,masks=(0xF800,0x07C0,0x003F));cases.append('StretchDIBits at 32bpp with BITFIELDS masks that are neither 5-5-5 nor 5-6-5 stays with DIBENG')
+ kept(g,'32 onto 32',bits=32,W=21,H=13,dest=(10,8,42,26),src=(0,0,21,13));cases.append('StretchDIBits 32-bit into 32bpp stays with DIBENG (as fast there)')
+ # .532: a V4 (108) or V5 (124) header carries its masks inside it at 40: those decide, not the bytes after the header
  for hs in (108,124):
-  r=g.sdibits(16,21,13,False,(10,8,42,26),(0,0,21,13),compression=3,hsize=hs,tail=(0x7C00,0x03E0,0x001F));q=g.sreqs[0];assert r==13 and q[2]==2 and g.fallbacks==0,(hs,r)
-  r=g.sdibits(16,21,13,False,(10,8,42,26),(0,0,21,13),compression=3,hsize=hs,masks=(0x7C00,0x03E0,0x001F),tail=(0xF800,0x07E0,0x001F));assert r==1 and g.fallbacks==1 and g.sreqs==[],(hs,r)
- r=g.sdibits(16,21,13,False,(10,8,42,26),(0,0,21,13),compression=3,hsize=44);assert r==1 and g.fallbacks==1 and g.sreqs==[];cases.append('.532: StretchDIBits with a V4 or V5 BITFIELDS header reads the masks inside the header (5-6-5 there: the VxD; the bytes after it do not count); a header size between 40 and 52 stays with DIBENG')
+  sdraw(g,16,False,(10,8,42,26),(0,0,21,13),compression=3,hsize=hs,tail=(0x7C00,0x03E0,0x001F),fmt16=2)
+  sdraw(g,16,False,(10,8,42,26),(0,0,21,13),compression=3,hsize=hs,masks=(0x7C00,0x03E0,0x001F),tail=(0xF800,0x07E0,0x001F),fmt16=1)
+ kept(g,'header 44',bits=16,W=21,H=13,dest=(10,8,42,26),src=(0,0,21,13),compression=3,hsize=44);cases.append('.532: a V4 or V5 BITFIELDS header\'s masks are the ones inside the header (the bytes after it do not count); a header size between 40 and 52 stays with DIBENG')
+ sdraw(g,8,False,(10,8,42,26),(0,0,21,13),clrused=40,pal=pal40);cases.append('StretchDIBits 8-bit into 32bpp: the colour table of the header (biClrUsed 40 entries); an index past the table is 0')
+ sdraw(g,8,False,(10,8,42,26),(0,0,21,13),clrused=0,pal=pal256);cases.append('StretchDIBits 8-bit with biClrUsed 0: all 256 entries')
+ sdraw(g,8,True,(10,8,42,26),(0,0,21,13),clrused=40,pal=pal40);cases.append('StretchDIBits 8-bit top-down whole bitmap is taken')
+ sdraw(g,4,False,(10,8,42,26),(0,0,21,13),clrused=0,pal=pal16);sdraw(g,4,False,(11,8,57,26),(1,0,19,13),clrused=9,pal=pal16[:9]);cases.append('StretchDIBits 4-bit into 32bpp (16 entries, and biClrUsed 9 from an odd first column)')
+ sdraw(g,1,False,(10,8,42,26),(0,0,21,13),clrused=0,pal=pal2);sdraw(g,1,True,(10,8,21,13),(0,0,21,13),clrused=2,pal=pal2);sdraw(g,1,False,(9,8,18,26),(3,0,18,13),clrused=2,pal=pal2);cases.append('StretchDIBits 1-bit into 32bpp: bottom-up, top-down whole, and from a column inside a byte')
+ kept(g,'4-bit top-down rect',bits=4,W=W,H=H,topdown=True,dest=(10,8,20,14),src=(3,2,10,7),clrused=16,pal=pal16);cases.append('StretchDIBits 4-bit top-down with a source rectangle stays with DIBENG (as every top-down sub-rectangle)')
+ for bt,comp,pal in ((8,1,pal40+[0]*216),(4,2,pal16)):
+  for dest,src,clip in (((10,8,21,13),(0,0,21,13),None),((10,8,42,26),(0,0,21,13),(15,3,50,30)),((5,4,30,21),(2,3,10,7),None)):
+   rows=[[rng.randrange(40 if bt==8 else 16) for _ in range(W)] for _ in range(H)];st=refdib.rle_encode(rows,W,bt,rng);dec=refdib.rle_decode(st,W,H,bt);assert dec
+   g.paint(rng.getrandbits(16));g.bits(st);e=bytearray(g.bg);v=refdib.draw(e,g.pitch,32,64,48,dict(W=W,H=H,bt=bt,pal=pal,bits=b'',stride=0,rle=dec),dest[0],dest[1],dest[2]//src[2],dest[3]//src[3],src[0],src[1],src[2],src[3],clip)
+   r=g.sdibits(bt,W,H,False,dest,src,clip=clip,bitsoff=0x3000,clrused=40 if bt==8 else 16,pal=pal[:40] if bt==8 else pal,compression=comp,sizeimage=len(st));assert r==src[3] and g.fallbacks==0 and g.sreqs==[] and g.fb()==bytes(e) and g.acc==[(0x1112,)+v,(0x110D,)],(bt,dest,r,g.fallbacks)
+  cases.append(f'StretchDIBits RLE{bt} into 32bpp: a stream that covers every pixel once is decoded a row at a time and drawn (1:1, 2x clipped, a source rectangle)')
+  bad=bytearray(st);bad[-1]=2;bad+=b'\x01\x01\x00\x01' # the end-of-bitmap made a delta
+  for nm,stream,size in (('a delta',bytes(bad),len(bad)),('no end-of-bitmap',st[:-2],len(st)-2),('biSizeImage 0',st,0),('a stream over 64 KB',st,0x10000),('a short row',bytes([3,1,0,0])+st,len(st)+4)):
+   g.paint(rng.getrandbits(16));g.bits(stream);r=g.sdibits(bt,W,H,False,(10,8,21,13),(0,0,21,13),bitsoff=0x3000,clrused=16,pal=pal16,compression=comp,sizeimage=size);assert r==1 and g.fallbacks==1 and g.fb()==g.bg and g.acc==[],(bt,nm,r,g.fallbacks)
+  cases.append(f'StretchDIBits RLE{bt}: a stream with a delta, without its end, with a short row, without or over the size limit is checked whole first and left to DIBENG with nothing drawn')
+ for nm,kw in (('a translation table (index colours)',dict(trans=True)),('biClrUsed over 256',dict(clrused=300)),('BITFIELDS on an 8-bit bitmap',dict(compression=3)),('RLE8 without biSizeImage',dict(compression=1)),('RLE4 compression on an 8-bit bitmap',dict(compression=2,sizeimage=100)),('RLE8 top-down',dict(compression=1,sizeimage=100,topdown=True)),
+  ('4-bit with biClrUsed 17',dict(bits=4,clrused=17,pal=pal16)),('1-bit with biClrUsed 3',dict(bits=1,clrused=3,pal=pal2)),('1-bit with a translation table',dict(bits=1,clrused=2,pal=pal2,trans=True)),('4-bit RLE8 mismatch',dict(bits=4,clrused=16,pal=pal16,compression=1,sizeimage=50)),('1-bit with any compression',dict(bits=1,clrused=2,pal=pal2,compression=1,sizeimage=50))):
+  d=dict(base8);d.update(kw);kept(g,nm,**d);cases.append('StretchDIBits palette source with '+nm+': stays with DIBENG')
+ ddraw(g,16,10,8,(12,9,30,20),compression=3,fmt16=2);cases.append('DibToDevice at 32bpp with a 5-6-5 bitmap is drawn as 5-6-5')
  for nb in (1,4):
-  r=g.dtd(nb,21,13,10,8,0,None,(12,9,30,20));q=g.sreqs[0];assert r==13 and q[22]==nb and q[26]==(2 if nb==1 else 16) and q[8:12]==[10,8,1,1] and q[21]==((21*nb+31)//32)*4,(nb,r,q[20:27]);cases.append(f'DibToDevice of a {nb}-bit bitmap at 32bpp goes to the VxD 1:1 with its colour table size')
- r=f.dtd(4,21,13,10,8,0,None,(12,9,30,20));assert r==1 and f.fallbacks==1 and f.sreqs==[];cases.append('DibToDevice of a 4-bit bitmap at 16bpp stays with DIBENG')
+  ddraw(g,nb,10,8,(12,9,30,20),pal=pal2 if nb==1 else pal16);cases.append(f'DibToDevice of a {nb}-bit bitmap at 32bpp is drawn 1:1 from its colour table')
+ f.paint(1);r=f.dtd(4,21,13,10,8,0,None,(12,9,30,20));assert r==1 and f.fallbacks==1 and f.sreqs==[] and f.fb()==f.bg;cases.append('DibToDevice of a 4-bit bitmap at 16bpp stays with DIBENG')
+ # the source read before the screen is taken (.806, .806B): a bitmap over 64 KB behind a 64 KB selector goes through the scratch selector
+ # (DPMI 0, 7, 8), and its rows are touched every 4 KB before the cursor is excluded
+ data=src_bits(24,60,40);g.paint(77);g.bits(data);e,v=want(g,24,60,40,False,(2,3,60,40),(0,0,60,40),None,data);g.order=[];g.watch=True
+ r=g.sdibits(24,60,40,False,(2,3,60,40),(0,0,60,40),bitsoff=0x3000);g.watch=False;assert r==40 and g.fb()==e and g.acc==[(0x1112,)+v,(0x110D,)]
+ span=((60*3+3)//4*4)*40;assert g.order[:4]==[0x33000,0x34000,0x33000+span-1,'x'] and g.order[-1]=='x' and len(g.order)>60*40,[hex(a) if a!='x' else a for a in g.order[:5]]
+ cases.append('.806B: the source rows are read (first byte, a byte every 4 KB, the last byte) before the cursor is excluded and the first pixel is written')
  return cases
 if __name__=='__main__':
  c=checks();(ROOT/'verification'/'FRONTEND.json').write_text(json.dumps({'passed':len(c),'cases':c,'scope':__doc__},indent=2)+'\n');print(f'{len(c)} compiled-Win16 checks passed')

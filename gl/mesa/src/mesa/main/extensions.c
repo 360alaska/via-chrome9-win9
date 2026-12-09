@@ -201,7 +201,7 @@ _mesa_enable_sw_extensions(GLcontext *ctx)
    ctx->Extensions.ARB_shading_language_100 = GL_TRUE;
 #endif
 #if FEATURE_ARB_shading_language_120
-   ctx->Extensions.ARB_shading_language_120 = GL_TRUE;
+   ctx->Extensions.ARB_shading_language_120 = GL_FALSE; /* not quite done */
 #endif
    ctx->Extensions.ARB_shadow = GL_TRUE;
    ctx->Extensions.ARB_texture_border_clamp = GL_TRUE;
@@ -415,7 +415,7 @@ _mesa_enable_2_1_extensions(GLcontext *ctx)
    ctx->Extensions.EXT_texture_sRGB = GL_TRUE;
 #endif
 #ifdef FEATURE_ARB_shading_language_120
-   ctx->Extensions.ARB_shading_language_120 = GL_TRUE;
+   ctx->Extensions.ARB_shading_language_120 = GL_FALSE; /* not quite done */
 #endif
 }
 
@@ -511,6 +511,19 @@ _mesa_init_extensions( GLcontext *ctx )
 }
 
 
+/* .867 (VXGL, NOTE_GLCOMPAT, the owner's decision: a permanent setting beside logging and NOEDIDHIGHRES): GLCOMPAT, a year (registry
+ * DWORD HKLM\\Software\\VX85598 GLCOMPAT, or the environment variable of that name for one program). 0 or missing: the string as it was;
+ * a year: GL_EXTENSIONS lists only extensions first shipped in that year or earlier (1 to 1994: 1999, the safe setting for old programs, .869 by the owner's decision; 2010 or later everything). Only
+ * the string: the context's flags, wglGetProcAddress, GL_VERSION and the WGL string are unchanged. Old programs copy the list into
+ * small buffers (3D ExerciZer, March 1999: past about 1,364 characters it writes over its own globals; 1999's list is 1,322). Years:
+ * the note's table (first shipped; round up when unsure); five entries it lacked given years by that rule. The list stays under
+ * 4,096 characters (the Quake 1 / 2 console's MAXPRINTMSG). vxgl_glcompat_n / _len: the last string's names and characters */
+unsigned vxgl_glcompat,vxgl_glcompat_n,vxgl_glcompat_len;
+void (*vxgl_glcompat_log)(unsigned year,unsigned n,unsigned len); /* the ICD's logging line, set at attach (none on the host) */
+#include "../../../../vxgl_extyear.h"
+unsigned _vxgl_ext_year(const char *name) {unsigned k;for(k=0;k<VXGL_EXT_YEARS;k++)if(!_mesa_strcmp(vxgl_ext_year[k].name,name))return vxgl_ext_year[k].year;return 9999U;} /* 9999: no year (never listed under a cutoff) */
+static int ext_listed(const char *name) {unsigned y=vxgl_glcompat;if(!y||y>=2010U)return 1;if(y<1995U)y=1999U; /* .869 */return _vxgl_ext_year(name)<=y;}
+
 /**
  * Construct the GL_EXTENSIONS string.  Called the first time that
  * glGetString(GL_EXTENSIONS) is called.
@@ -521,32 +534,36 @@ _mesa_make_extension_string( GLcontext *ctx )
    const GLboolean *base = (const GLboolean *) &ctx->Extensions;
    GLuint extStrLen = 0;
    GLubyte *s;
-   GLuint i;
+   GLuint i,nlisted;
+   GLubyte inc[Elements(default_extensions)]; /* .871 (CRITIQUE_R9_868_B S29): the first pass's choice kept, so the second neither looks each
+    * year up again nor can choose differently (the length and the copy from one selection) */
 
    /* first, compute length of the extension string */
    for (i = 0 ; i < Elements(default_extensions) ; i++) {
-      if (!default_extensions[i].flag_offset ||
-          *(base + default_extensions[i].flag_offset)) {
+      inc[i] = (GLubyte)((!default_extensions[i].flag_offset ||
+          *(base + default_extensions[i].flag_offset)) && ext_listed(default_extensions[i].name));
+      if (inc[i]) {
          extStrLen += (GLuint)_mesa_strlen(default_extensions[i].name) + 1;
       }
    }
-   s = (GLubyte *) _mesa_malloc(extStrLen);
+   s = (GLubyte *) _mesa_malloc(extStrLen ? extStrLen : 1);
+   if (!s) return NULL; /* .870 (CRITIQUE_R9_868 R9-19) */
 
    /* second, build the extension string */
-   extStrLen = 0;
+   extStrLen = 0;nlisted = 0; /* .870 (R9-19): counted in a local, stored once (two threads' first glGetString built it at once) */
    for (i = 0 ; i < Elements(default_extensions) ; i++) {
-      if (!default_extensions[i].flag_offset ||
-          *(base + default_extensions[i].flag_offset)) {
+      if (inc[i]) {
          GLuint len = (GLuint)_mesa_strlen(default_extensions[i].name);
+         nlisted++;
          _mesa_memcpy(s + extStrLen, default_extensions[i].name, len);
          extStrLen += len;
          s[extStrLen] = (GLubyte) ' ';
          extStrLen++;
       }
    }
-   ASSERT(extStrLen > 0);
-
-   s[extStrLen - 1] = 0;
+   if (extStrLen) s[extStrLen - 1] = 0; else s[0] = 0;
+   vxgl_glcompat_n = nlisted;vxgl_glcompat_len = extStrLen ? extStrLen - 1 : 0;
+   if (vxgl_glcompat_log) vxgl_glcompat_log(vxgl_glcompat, nlisted, extStrLen ? extStrLen - 1 : 0);
 
    return s;
 }

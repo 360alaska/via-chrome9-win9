@@ -148,53 +148,53 @@
 static const char *scene_name[NSCENE]={"one colour","quad strips","arrays","lit, one normal","lit, normals","lit, fog","lit quad strips","triangles","quads","fans, polygons","positional, EXP","clipped, lit","three lights","list, positional","list, clipped","list, 3 lights","list, quads","list, half out","list, culled","q2 world","q3 arrays","smooth, culled"};
 static const struct {const char *name,*env;} cfg[NCFG]={
  {"default","ACCEL_OPENGL_SWAPINTERVAL=0"}, /* v1.3: HWFLATSTRIP 1 by default since v10.483 */
- {"nohwstrip","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_HWFLATSTRIP=0"}, /* v10.482's default: flat strips whose colours differ as triangles */
- {"noemit","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_EMIT=0"},
- {"nofastint","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_FASTINT=0"}, /* v1.3: the compiler's float-to-integer call in lighting and fog */
- {"norsqrt","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_RSQRT=0"}, /* v1.4: the x87's square roots and divisions in lighting */
- {"nolightfast","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_LIGHTFAST=0"}, /* v1.5: Mesa's general lighting loop */
- {"noclipstrip","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_CLIPSTRIP=0"}, /* v1.5: a clipped strip a triangle at a time (Mesa's clipping table) */
- {"nossepass","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SSEPASS=0"}, /* v1.7: display lists through Mesa's stages (the x87's arithmetic) */
- {"nosseimm","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SSEIMM=0"}, /* v1.8: draws not from a list through Mesa's stages */
- {"nosseoutside","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SSEOUTSIDE=0"}, /* v1.9: a draw whole outside lit by the pass all the same (v10.488) */
- {"nossebox","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SSEBOX=0"}, /* v2.0: a draw whole outside found from its vertices only (v10.489) */
- {"nosseshine","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SSESHINE=0"}, /* v2.0: the specular lookup a lane at a time on the x87 (v10.489) */
- {"nossepack","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SSEPACK=0"}, /* v2.0: the colour and fog bytes a lane at a time (v10.489) */
- {"nocullrun","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_CULLRUN=0"}, /* v2.0: with culling on, each strip triangle through strip_fast (v10.489) */
- {"nossecache","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SSECACHE=0"}, /* v2.1: the pass's set-up made every draw (v10.491) */
- {"nossemask","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SSEMASK=0"}, /* v2.1: the lighting's lane compares a lane at a time (v10.491) */
- {"flatcopy","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_FLATNOCOPY=0"}, /* v2.1: a flat strip's colours moved in a copy (v10.491) */
- {"nossetight","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SSETIGHT=0"}, /* v2.2: the clip masks a lane at a time (v10.493) */
- {"nocullrun2","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_CULLRUN2=0"}, /* v2.2: a culling run's start through strip_culled (v10.493) */
- {"nofastbind","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_FASTBIND=0"}, /* v2.2: Mesa's import of the float arrays (v10.493) */
- {"nossefuse","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SSEFUSE=0"}, /* v2.3: the pass's kernels one at a time (v10.495) */
- {"nosseaccept","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SSEACCEPT=0"}, /* v2.3: the clip compares in a draw the box has inside (v10.495) */
- {"nossebox2","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SSEBOX2=0"}, /* v2.3: the box's eight corners (v10.490's test; no inside, so no SSEACCEPT) */
- {"nossepartial","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SSEPARTIAL=0"}, /* v2.3: a lit set-up made whole when only the tracked material changed (v10.495) */
- {"nolistbind","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_LISTBIND=0"}, /* v2.3: a list's 32 arrays copied every draw (v10.495) */
- {"nosseimmbox","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SSEIMMBOX=0"}, /* v2.4: a draw not from a list without a box (v10.496; v2.5: by SSE since v10.497) */
- {"nossesnap2","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SSESNAP2=0"}, /* v2.5: the strip path's snapw a vertex (v10.497) */
- {"nosseoutfast","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SSEOUTFAST=0"}, /* v2.5: the whole-outside test through the store (v10.497) */
- {"nosseearly","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SSEEARLY=0"}, /* v2.5: a draw the pass leaves copied first (v10.497) */
- {"notrilist","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_TRILIST=0"}, /* v2.8: GL_TRIANGLES a triangle at a time through Mesa's template (v10.500) */
- {"nocvacache","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_CVACACHE=0"}, /* v2.8: a locked range transformed again for each draw (v10.500) */
- {"nofastvtx","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_FASTVTX=0"}, /* v2.8: glVertex's copy as Mesa's loop (v10.500) */
- {"nostoresnap","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_STORESNAP=0"}, /* v2.8: the grid words by snapw a vertex a triangle (v10.500) */
- {"noglapione","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_GLAPIONE=0"}, /* v2.8: per-thread dispatch kept after the second thread's context (v10.500) */
- {"noubcolor","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_UBCOLOR=0"}, /* v2.9: byte colour arrays made floats and back (v10.501) */
- {"noprepack","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_PREPACK=0"}, /* v2.9: the packets' vertices as arrays (v10.501) */
- {"nofastindex","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_FASTINDEX=0"}, /* v2.9: Mesa's index scan and a block a rebase (v10.501) */
+ {"nohwstrip (gone: ACCEL_OPENGL_HWFLATSTRIP no longer read, .816)",0}, /* v10.482's default: flat strips whose colours differ as triangles */
+ {"noemit (gone: ACCEL_OPENGL_EMIT no longer read, .816)",0},
+ {"nofastint (gone: ACCEL_OPENGL_FASTINT no longer read, .816)",0}, /* v1.3: the compiler's float-to-integer call in lighting and fog */
+ {"norsqrt (gone: ACCEL_OPENGL_RSQRT no longer read, .816)",0}, /* v1.4: the x87's square roots and divisions in lighting */
+ {"nolightfast (gone: ACCEL_OPENGL_LIGHTFAST no longer read, .816)",0}, /* v1.5: Mesa's general lighting loop */
+ {"noclipstrip (gone: ACCEL_OPENGL_CLIPSTRIP no longer read, .816)",0}, /* v1.5: a clipped strip a triangle at a time (Mesa's clipping table) */
+ {"nossepass (gone: ACCEL_OPENGL_SSEPASS no longer read, .816)",0}, /* v1.7: display lists through Mesa's stages (the x87's arithmetic) */
+ {"nosseimm (gone: ACCEL_OPENGL_SSEIMM no longer read, .816)",0}, /* v1.8: draws not from a list through Mesa's stages */
+ {"nosseoutside (gone: ACCEL_OPENGL_SSEOUTSIDE not read since .816; the switch folded in .884)",0}, /* v1.9: a draw whole outside lit by the pass all the same (v10.488) */
+ {"nossebox (gone: ACCEL_OPENGL_SSEBOX no longer read, .816)",0}, /* v2.0: a draw whole outside found from its vertices only (v10.489) */
+ {"nosseshine (gone: ACCEL_OPENGL_SSESHINE no longer read, .816)",0}, /* v2.0: the specular lookup a lane at a time on the x87 (v10.489) */
+ {"nossepack (gone: ACCEL_OPENGL_SSEPACK no longer read, .816)",0}, /* v2.0: the colour and fog bytes a lane at a time (v10.489) */
+ {"nocullrun (gone: ACCEL_OPENGL_CULLRUN no longer read, .816)",0}, /* v2.0: with culling on, each strip triangle through strip_fast (v10.489) */
+ {"nossecache (gone: ACCEL_OPENGL_SSECACHE no longer read, .816)",0}, /* v2.1: the pass's set-up made every draw (v10.491) */
+ {"nossemask (gone: ACCEL_OPENGL_SSEMASK no longer read, .816)",0}, /* v2.1: the lighting's lane compares a lane at a time (v10.491) */
+ {"flatcopy (gone: ACCEL_OPENGL_FLATNOCOPY no longer read, .816)",0}, /* v2.1: a flat strip's colours moved in a copy (v10.491) */
+ {"nossetight (gone: ACCEL_OPENGL_SSETIGHT no longer read, .816)",0}, /* v2.2: the clip masks a lane at a time (v10.493) */
+ {"nocullrun2 (gone: ACCEL_OPENGL_CULLRUN2 no longer read, .816)",0}, /* v2.2: a culling run's start through strip_culled (v10.493) */
+ {"nofastbind (gone: ACCEL_OPENGL_FASTBIND no longer read, .816)",0}, /* v2.2: Mesa's import of the float arrays (v10.493) */
+ {"nossefuse (gone: ACCEL_OPENGL_SSEFUSE no longer read, .816)",0}, /* v2.3: the pass's kernels one at a time (v10.495) */
+ {"nosseaccept (gone: ACCEL_OPENGL_SSEACCEPT no longer read, .816)",0}, /* v2.3: the clip compares in a draw the box has inside (v10.495) */
+ {"nossebox2 (gone: ACCEL_OPENGL_SSEBOX2 no longer read, .816)",0}, /* v2.3: the box's eight corners (v10.490's test; no inside, so no SSEACCEPT) */
+ {"nossepartial (gone: ACCEL_OPENGL_SSEPARTIAL no longer read, .816)",0}, /* v2.3: a lit set-up made whole when only the tracked material changed (v10.495) */
+ {"nolistbind (gone: ACCEL_OPENGL_LISTBIND no longer read, .816)",0}, /* v2.3: a list's 32 arrays copied every draw (v10.495) */
+ {"nosseimmbox (gone: ACCEL_OPENGL_SSEIMMBOX no longer read, .816)",0}, /* v2.4: a draw not from a list without a box (v10.496; v2.5: by SSE since v10.497) */
+ {"nossesnap2 (gone: ACCEL_OPENGL_SSESNAP2 no longer read, .816)",0}, /* v2.5: the strip path's snapw a vertex (v10.497) */
+ {"nosseoutfast (gone: ACCEL_OPENGL_SSEOUTFAST no longer read, .816)",0}, /* v2.5: the whole-outside test through the store (v10.497) */
+ {"nosseearly (gone: ACCEL_OPENGL_SSEEARLY no longer read, .816)",0}, /* v2.5: a draw the pass leaves copied first (v10.497) */
+ {"notrilist (gone: ACCEL_OPENGL_TRILIST no longer read, .816)",0}, /* v2.8: GL_TRIANGLES a triangle at a time through Mesa's template (v10.500) */
+ {"nocvacache (gone: ACCEL_OPENGL_CVACACHE no longer read, .816)",0}, /* v2.8: a locked range transformed again for each draw (v10.500) */
+ {"nofastvtx (gone: ACCEL_OPENGL_FASTVTX no longer read, .816)",0}, /* v2.8: glVertex's copy as Mesa's loop (v10.500) */
+ {"nostoresnap (gone: ACCEL_OPENGL_STORESNAP no longer read, .816)",0}, /* v2.8: the grid words by snapw a vertex a triangle (v10.500) */
+ {"noglapione (gone: ACCEL_OPENGL_GLAPIONE no longer read, .816)",0}, /* v2.8: per-thread dispatch kept after the second thread's context (v10.500) */
+ {"noubcolor (gone: ACCEL_OPENGL_UBCOLOR no longer read, .816)",0}, /* v2.9: byte colour arrays made floats and back (v10.501) */
+ {"noprepack (gone: ACCEL_OPENGL_PREPACK no longer read, .816)",0}, /* v2.9: the packets' vertices as arrays (v10.501) */
+ {"nofastindex (gone: ACCEL_OPENGL_FASTINDEX no longer read, .816)",0}, /* v2.9: Mesa's index scan and a block a rebase (v10.501) */
  {"(unused)",0}, /* v3.5: slot 37 free (v2.9-v3.3 indexed, v3.4 noimmsoa: both removed from the driver) */
- {"nogllist","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_GLLIST=0"}, /* v3.1: a triangle-list run's triangles each through primitive() (.503) */
- {"noglwords","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_GLWORDS=0"}, /* v3.1: the prepacked words by fast_vertex_pre (.503) */
- {"nosse2","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SSE2=0"}, /* v3.1: the pass's colour words a lane at a time (.503) */
- {"nossedefer","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SSEDEFER=0"}, /* v3.1: every group lit (.503) */
- {"glwords1","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_GLWORDS=1"}, /* v3.2: the recipe only, no fixed layouts (.505) */
- {"noglfan","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_GLFAN=0"}, /* v3.2: a polygon's strips each through vx_d3d_gl_strip (.505) */
- {"nosserange","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SSERANGE=0"}, /* v3.2: the pass's range checks a lane at a time (.505) */
- {"noplan","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_PLAN=0"}, /* v3.3: each draw's triangle checks made again (.506) */
- {"nominmax2","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_MINMAX2=0"}, /* v3.3: the index scan in C (.506) */
- {"template","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_FLATSTRIP=0;ACCEL_OPENGL_FLATBATCH=0;ACCEL_OPENGL_HWFLAT=0;ACCEL_OPENGL_CLIPSTRIP=0"},
+ {"nogllist (gone: ACCEL_OPENGL_GLLIST no longer read, .816)",0}, /* v3.1: a triangle-list run's triangles each through primitive() (.503) */
+ {"noglwords (gone: ACCEL_OPENGL_GLWORDS no longer read, .816)",0}, /* v3.1: the prepacked words by fast_vertex_pre (.503) */
+ {"nosse2 (gone: ACCEL_OPENGL_SSE2 no longer read, .816)",0}, /* v3.1: the pass's colour words a lane at a time (.503) */
+ {"nossedefer (gone: ACCEL_OPENGL_SSEDEFER no longer read, .816)",0}, /* v3.1: every group lit (.503) */
+ {"glwords1 (gone: ACCEL_OPENGL_GLWORDS no longer read, .816)",0}, /* v3.2: the recipe only, no fixed layouts (.505) */
+ {"noglfan (gone: ACCEL_OPENGL_GLFAN no longer read, .816)",0}, /* v3.2: a polygon's strips each through vx_d3d_gl_strip (.505) */
+ {"nosserange (gone: ACCEL_OPENGL_SSERANGE no longer read, .816)",0}, /* v3.2: the pass's range checks a lane at a time (.505) */
+ {"noplan (gone: ACCEL_OPENGL_PLAN no longer read, .816)",0}, /* v3.3: each draw's triangle checks made again (.506) */
+ {"nominmax2 (gone: ACCEL_OPENGL_MINMAX2 no longer read, .816)",0}, /* v3.3: the index scan in C (.506) */
+ {"template (gone: ACCEL_OPENGL_FLATSTRIP,ACCEL_OPENGL_FLATBATCH,ACCEL_OPENGL_HWFLAT,ACCEL_OPENGL_CLIPSTRIP no longer read, .816)",0},
  {"software","ACCEL_OPENGL_SWAPINTERVAL=0;VXGL_HW=0"},
  {"default2","ACCEL_OPENGL_SWAPINTERVAL=0"}}; /* v1.4: the default again, last */
 static const char *env_keys[]={"ACCEL_OPENGL_SWAPINTERVAL","ACCEL_OPENGL_FLATSTRIP","ACCEL_OPENGL_FLATBATCH","ACCEL_OPENGL_EMIT","ACCEL_OPENGL_HWFLAT","ACCEL_OPENGL_HWFLATSTRIP","ACCEL_OPENGL_FASTINT","ACCEL_OPENGL_RSQRT","ACCEL_OPENGL_LIGHTFAST","ACCEL_OPENGL_CLIPINT","ACCEL_OPENGL_CLIPSTRIP","ACCEL_OPENGL_SSEPASS","ACCEL_OPENGL_SSEIMM","ACCEL_OPENGL_SSEUNLIT","ACCEL_OPENGL_SSEOUTSIDE","ACCEL_OPENGL_SSEBOX","ACCEL_OPENGL_SSESHINE","ACCEL_OPENGL_SSEPACK","ACCEL_OPENGL_SSESNAP","ACCEL_OPENGL_CULLRUN","ACCEL_OPENGL_SSECACHE","ACCEL_OPENGL_SSEMASK","ACCEL_OPENGL_FLATNOCOPY","ACCEL_OPENGL_SSETIGHT","ACCEL_OPENGL_CULLRUN2","ACCEL_OPENGL_FASTBIND","ACCEL_OPENGL_SSEFUSE","ACCEL_OPENGL_SSEACCEPT","ACCEL_OPENGL_SSEBOX2","ACCEL_OPENGL_SSEPARTIAL","ACCEL_OPENGL_LISTBIND","ACCEL_OPENGL_SSEIMMBOX","ACCEL_OPENGL_SSESNAP2","ACCEL_OPENGL_SSEOUTFAST","ACCEL_OPENGL_SSEEARLY","ACCEL_OPENGL_ALIGNHEAP","ACCEL_OPENGL_TRILIST","ACCEL_OPENGL_CVACACHE","ACCEL_OPENGL_FASTVTX","ACCEL_OPENGL_STORESNAP","ACCEL_OPENGL_GLAPIONE","ACCEL_OPENGL_UBCOLOR","ACCEL_OPENGL_PREPACK","ACCEL_OPENGL_FASTINDEX","ACCEL_OPENGL_INDEXED","ACCEL_OPENGL_GLLIST","ACCEL_OPENGL_GLWORDS","ACCEL_OPENGL_SSE2","ACCEL_OPENGL_SSEDEFER","ACCEL_OPENGL_GLFAN","ACCEL_OPENGL_SSERANGE","VXFLAT_PAD","VXGL_LOG","VXGL_SAMPLE","VXGL_FRAMELOG","VXGL_HW",0};
@@ -337,6 +337,7 @@ static int child(int ci,int frames) {
  if(!pf){fprintf(logf,"%s: no ICD pixel format\n",cfg[ci].name);return 1;}
  DescribePixelFormat(dc,pf,sizeof(p),&p);if(!SetPixelFormat(dc,pf,&p)){fprintf(logf,"%s: SetPixelFormat failed\n",cfg[ci].name);return 1;}
  rc=wglCreateContext(dc);if(!rc||!wglMakeCurrent(dc,rc)){fprintf(logf,"%s: no context\n",cfg[ci].name);return 1;}
+ {PROC si_=wglGetProcAddress("wglSwapIntervalEXT");if(si_)((BOOL (WINAPI*)(int))si_)(0);} /* .883: interval 0 for our own timings (the ICD's default is adaptive now: CRITIQUE_882_RESULTS A5) */
  flat_stats=(flat_fn)GetProcAddress(GetModuleHandleA("VXGL.DLL"),"VXGL_FlatStats10");stats10=stats8=flat_stats!=0;
  if(!flat_stats){flat_stats=(flat_fn)GetProcAddress(GetModuleHandleA("VXGL.DLL"),"VXGL_FlatStats8");stats8=flat_stats!=0;}
  if(!flat_stats)flat_stats=(flat_fn)GetProcAddress(GetModuleHandleA("VXGL.DLL"),"VXGL_FlatStats6");
@@ -419,7 +420,7 @@ int main(int argc,char **argv) {
   /* v2.6 (board, v2.5: a frame 20-50 ms long every 200 swaps, VXGL.LOG's frame report): the ICD's log, sampler and frame log off for the children
    * (VXFLAT log keeps the machine's settings) */
   SetEnvironmentVariableA("ACCEL_OPENGL_TSCPROF","1"); /* v3.3: the ICD's cycle counts in every child (the same cost in every configuration) */
-  if(!keeplog){SetEnvironmentVariableA("VXGL_LOG","0");SetEnvironmentVariableA("VXGL_SAMPLE","0");SetEnvironmentVariableA("VXGL_FRAMELOG","0");}
+  if(!keeplog){SetEnvironmentVariableA("VXGL_LOG","0");SetEnvironmentVariableA("VXGL_FRAMELOG","0");}
   strcpy(env,cfg[ci].env);for(e=strtok(env,";");e;e=strtok(0,";")){char *q=strchr(e,'=');if(q){*q=0;SetEnvironmentVariableA(e,q+1);}}
   sprintf(cmd,"\"%s\" /child %d %d",self,ci,ci==CSOFT?(frames<20?frames:20):frames);memset(&si,0,sizeof(si));si.cb=sizeof(si);
   if(CreateProcessA(0,cmd,0,0,FALSE,0,0,0,&si,&pi)){WaitForSingleObject(pi.hProcess,INFINITE);CloseHandle(pi.hProcess);CloseHandle(pi.hThread);}}

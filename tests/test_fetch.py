@@ -6,7 +6,6 @@ from test_core import Contract,lib,IO,READ,WRITE,TIME,U,cmd,ALLF,Packet,SUBMITN,
 class Indexed(Contract):
  pass
 for _m in [m for m in dir(Contract) if m.startswith('test_')]:setattr(Indexed,_m,None)
-STRIPS=512
 class Indexed(Indexed):
  def _trace_fb(self,p):
   tr=[];fb={}
@@ -55,23 +54,29 @@ class Indexed(Indexed):
   return out
  @staticmethod
  def _vs(p):
-  """.523: the words a vertex in pre_w: 8 for an indexed packet whose run says VX3DN_IX_V8, else 10"""
-  return 8 if p.pre_on==2 and p.bursts.n and p.bursts.b[0]&0x04000000 else 10
+  """the words a vertex in pre_w: 10 (.848: the 8-word form deleted)"""
+  return 10
  @staticmethod
  def _w10(p):
   """.523: the packet's vertices as the 10-word form (an 8-word vertex's texture B u v a copy of its u v, as the HAL writes the 10 words)"""
-  s=Indexed._vs(p);out=[]
-  for v in range(p.vertex_count):
-   w=[p.pre_w[v*s+k] for k in range(8)];out+=w+([w[6],w[7]] if s==8 else [p.pre_w[v*s+8],p.pre_w[v*s+9]])
-  return out
+  return [p.pre_w[k] for k in range(p.vertex_count*10)]
  @staticmethod
  def _words(p):
   """the packet's triangles as their vertices' words, in drawing order (a list packet: its vertices; an indexed one: by its indices)"""
   if p.pre_on==2:
    ix=struct.unpack_from('<%dH'%(p.bursts.b[0]&0xFFFF),bytes(p.vertices));w=Indexed._w10(p)
-   return [w[i*10+k] for i in ix for k in range(10)]
-  assert all((b>>16)==0 for b in p.bursts.b[:p.bursts.n]),'a list packet'
-  return [p.pre_w[k] for k in range(p.vertex_count*10)]
+   return Indexed._canon([w[i*10+k] for i in ix for k in range(10)])
+  # .892 (CRITIQUE_R16B_890 R10-353: strips always on): a list packet's strip runs as their triangles (k, k+1, k+2), list runs as they are
+  out=[];base=0
+  for b in (list(p.bursts.b[:p.bursts.n]) or [p.vertex_count]):
+   t,c=b>>16,b&0xFFFF
+   for v in (range(base,base+c) if t==0 else [base+k+j for k in range(c-2) for j in range(3)]):out+=[p.pre_w[v*10+k] for k in range(10)]
+   base+=c
+  return Indexed._canon(out)
+ @staticmethod
+ def _canon(w):
+  """.892: each triangle's three vertices in a fixed order (a strip run starts its triangles at another vertex; the engine does not cull)"""
+  return [x for t in range(0,len(w),30) for v in sorted(tuple(w[t+j*10:t+j*10+10]) for j in range(3)) for x in v]
  def _mesh(self,rnd,n,outside=0):
   out=b''
   for k in range(n):
@@ -85,7 +90,7 @@ class Indexed(Indexed):
   finally:ix.value=0
   return [Packet.from_buffer_copy(bytes(p)) for p in self.calls]
  def test_hal_indexed_same_triangles(self):
-  feat=U.in_dll(lib,'vx_d3d_feat');pre=U.in_dll(lib,'vx_d3d_prepack');feat.value=ALLF&~STRIPS;pre.value=1
+  pre=U.in_dll(lib,'vx_d3d_prepack');pre.value=1
   stat=(U*4).in_dll(lib,'vx_d3d_ix');rnd=random.Random(470)
   try:
    self._stages([(7,4,2,0,2,2,0,0)],spec=1);total=0
@@ -99,14 +104,14 @@ class Indexed(Indexed):
      self.assertEqual(lib.vx3dn_validate(C.byref(p),C.byref(self.info)),0)
      if p.pre_on!=2:continue
      ni=p.bursts.b[0]&0xFFFF;ix=struct.unpack_from('<%dH'%ni,bytes(p.vertices))
-     self.assertEqual((p.bursts.n,(p.bursts.b[0]>>16)&0xFF),(1,2));self.assertEqual(p.bursts.b[0]&0x04000000,0x04000000,".523: one unit, the 8-word form");self.assertTrue(ni%3==0 and 3<=ni<=1920 and 1<=p.vertex_count<=512) # .559: 512 (.529: 384) by index
+     self.assertEqual((p.bursts.n,(p.bursts.b[0]>>16)&0xFF),(1,2));self.assertEqual(p.bursts.b[0]&0x04000000,0,".848: the 8-word form deleted");self.assertTrue(ni%3==0 and 3<=ni<=1920 and 1<=p.vertex_count<=512) # .559: 512 (.529: 384) by index
      # .529: the pass-through (cull none) takes a run's whole span of source vertices, at most 32 more than its triangles use (a span of a
      # random mesh now fits 384); the per-triangle loop takes only the vertices it uses
      used=set(ix);self.assertTrue(used<=set(range(p.vertex_count)),'every index inside the packet');self.assertLessEqual(p.vertex_count-len(used),32*max(1,ni//3),'unused vertices only from the pass-through spans')
      if self.context.state.rs[22]!=1:self.assertEqual(sorted(used),list(range(p.vertex_count)),'every vertex used, none twice in the packet')
     total+=stat[0]-s0
    self.assertGreater(total,5000)
-  finally:pre.value=0;feat.value=ALLF&~128
+  finally:pre.value=0
  @staticmethod
  def _area(w,a,b,c):
   f=lambda i,k:struct.unpack('<f',struct.pack('<I',w[i*10+k]))[0]
@@ -133,8 +138,8 @@ class Indexed(Indexed):
   """.515 (ACCEL_D3D_IXPASS) and .529 (384 vertices an indexed packet; .533: always, the 192 form gone): with the pass-through on or off the
   engine draws exactly the triangles the HAL's own cull kept, in the same order, for every cull mode, random and grid meshes (both
   windings), every packet valid; some packets past 192 vertices; the pass-through takes the grid meshes"""
-  feat=U.in_dll(lib,'vx_d3d_feat');pre=U.in_dll(lib,'vx_d3d_prepack');xp=U.in_dll(lib,'vx_d3d_ixpass')
-  px=(U*6).in_dll(lib,'vx_d3d_px');feat.value=ALLF&~STRIPS;pre.value=1;rnd=random.Random(529)
+  pre=U.in_dll(lib,'vx_d3d_prepack');xp=U.in_dll(lib,'vx_d3d_ixpass')
+  px=(U*6).in_dll(lib,'vx_d3d_px');pre.value=1;rnd=random.Random(529)
   try:
    self._stages([(7,4,2,0,2,2,0,0)],spec=1);passed=0;big=0
    for trial in range(60):
@@ -159,11 +164,11 @@ class Indexed(Indexed):
      self.assertEqual(self._drawn(got),ref,('the same triangles drawn',trial,mode,v,x))
      passed+=px[0]-p0
    self.assertGreater(passed,2000,'the pass-through took the grids');self.assertGreater(big,10,'packets past 192 vertices')
-  finally:xp.value=1;pre.value=0;feat.value=ALLF&~128;self.context.state.rs[22]=3
+  finally:xp.value=1;pre.value=0;self.context.state.rs[22]=3
  def test_384_vertex_limits(self):
   """.529: the validation takes an indexed packet of up to 384 vertices and refuses 385, the old cull bits (24, 25), and more than 192
   vertices with the arrays of 192 (a layout or third coordinates); a packet that is not indexed keeps 192"""
-  feat=U.in_dll(lib,'vx_d3d_feat');pre=U.in_dll(lib,'vx_d3d_prepack');feat.value=ALLF&~STRIPS;pre.value=1;rnd=random.Random(5290)
+  pre=U.in_dll(lib,'vx_d3d_prepack');pre.value=1;rnd=random.Random(5290)
   try:
    self._stages([(7,4,2,0,2,2,0,0)],spec=1);gw=20;gh=19;vb=self._grid(rnd,gw,gh);tris=[]
    for y in range(gh-1):
@@ -179,17 +184,17 @@ class Indexed(Indexed):
     self.assertNotEqual(bad(setb),0,hex(bit))
    self.assertNotEqual(bad(lambda q:setattr(q.stages,'layout',2)),0)
    self.assertNotEqual(bad(lambda q:setattr(q,'pre_on',1)),0,'past 192 only by index')
-  finally:pre.value=0;feat.value=ALLF&~128;self.context.state.rs[22]=3
+  finally:pre.value=0;self.context.state.rs[22]=3
  def test_emitter_by_index_and_expanded(self):
-  feat=U.in_dll(lib,'vx_d3d_feat');pre=U.in_dll(lib,'vx_d3d_prepack');feat.value=ALLF&~STRIPS;pre.value=1
+  pre=U.in_dll(lib,'vx_d3d_prepack');pre.value=1
   base=U.in_dll(lib,'vx3dn_va_base');byts=U.in_dll(lib,'vx3dn_va_bytes');st=(U*6).in_dll(lib,'vx3dn_ix_stat');rnd=random.Random(4701)
   try:
-   self._stages([(7,4,2,0,2,2,0,0)],spec=1);seen=0;v8seen=0
+   self._stages([(7,4,2,0,2,2,0,0)],spec=1);seen=0
    for trial in range(10):
     n=60;vb=self._mesh(rnd,n);tris=[tuple(rnd.sample(range(n),3)) for _ in range(rnd.choice((2,16,64,300)))]
     for p in self._run(self._itl(tris),vb,1):
      if p.pre_on!=2:continue
-     seen+=1;nv=p.vertex_count;ni=p.bursts.b[0]&0xFFFF;ix=list(struct.unpack_from('<%dH'%ni,bytes(p.vertices)));vs=self._vs(p);words=[p.pre_w[k] for k in range(nv*vs)];v8seen+=vs==8 # .523
+     seen+=1;nv=p.vertex_count;ni=p.bursts.b[0]&0xFFFF;ix=list(struct.unpack_from('<%dH'%ni,bytes(p.vertices)));vs=self._vs(p);words=[p.pre_w[k] for k in range(nv*vs)]
      # by index: the vertices uploaded once, from a 256-byte-aligned slot, the data words the indices, in bursts of at most 48
      base.value=0x400000;byts.value=0x80000;s0=st[0];rc,tr,fb=self._trace_fb(p);byts.value=0
      self.assertEqual((rc,st[0]),(0,s0+1))
@@ -201,9 +206,9 @@ class Indexed(Indexed):
      b=[v for a,v in regs if a==0x24];self.assertEqual(sum(b),ni);self.assertTrue(all(x<=960 and x%3==0 for x in b)) # .555: up to 480 data words
      # no slot (no vertex area): the indices expanded into inline list bursts, the same words as the triangles' vertices
      s1=st[1];rc,tr,fb=self._trace_fb(p);self.assertEqual((rc,fb,st[1]),(0,{},s1+1))
-     w10=self._w10(p);self.assertEqual(self._data(tr),[w10[i*10+k] for i in ix for k in range(10)]) # .523: an 8-word packet expanded to 10 words
-   self.assertGreaterEqual(seen,10);self.assertGreaterEqual(v8seen,10,'.523: the 8-word form (ACCEL_D3D_V8 on, one texture unit)')
-  finally:pre.value=0;feat.value=ALLF&~128;byts.value=0
+     w10=self._w10(p);self.assertEqual(self._data(tr),[w10[i*10+k] for i in ix for k in range(10)])
+   self.assertGreaterEqual(seen,10)
+  finally:pre.value=0;byts.value=0
  def test_culled_pass_through(self):
   """.567 (.572: always on; the comparison is against the per-triangle loop, the pass-through off): an indexed list and a clipper's fan with CULLMODE clockwise or counter-clockwise through the pass-through,
   the triangles filtered by ix_list's own area rule: with it on or off the same triangles drawn, in the same order, with the same
@@ -211,8 +216,8 @@ class Indexed(Indexed):
   when many are culled), grids all one winding (runs with nothing kept open no packet), random meshes, a vertex outside the viewport
   (the run goes to the loop), the list command with an index base and the one of 8 bytes a triangle (3). Fans: one winding (drawn or
   left out whole), a folded one (the loop)."""
-  feat=U.in_dll(lib,'vx_d3d_feat');pre=U.in_dll(lib,'vx_d3d_prepack');cp=(U*6).in_dll(lib,'vx_d3d_cp')
-  fan=(U*3).in_dll(lib,'vx_d3d_fan');feat.value=ALLF&~STRIPS;pre.value=1;rnd=random.Random(567);c0=list(cp);tri_n=0;nothing=0
+  pre=U.in_dll(lib,'vx_d3d_prepack');cp=(U*6).in_dll(lib,'vx_d3d_cp')
+  fan=(U*3).in_dll(lib,'vx_d3d_fan');pre.value=1;rnd=random.Random(567);c0=list(cp);tri_n=0;nothing=0
   xp=U.in_dll(lib,'vx_d3d_ixpass');xp0=xp.value;xp.value=1 # as the driver runs
   off=(U*4).in_dll(lib,'vx_d3d_off');off0=off[0]
   def both(cmds,vb):
@@ -272,13 +277,13 @@ class Indexed(Indexed):
      else:left+=1
    self.assertGreater(fan[0]-f0,80,'fans of one winding passed through');self.assertGreater(fan[2]-f2,5,'folded fans by the loop')
    self.assertGreater(drawn,30);self.assertGreater(left,30)
-  finally:xp.value=xp0;pre.value=0;feat.value=ALLF&~128;self.context.state.rs[22]=3
+  finally:xp.value=xp0;pre.value=0;self.context.state.rs[22]=3
  def test_strips_and_fans_pass_through(self):
   """.555: an indexed strip (20) drawn as the indexed list it is, and the clipper's fan with its vertices in the command (23) passed
   through as one span: the same triangles, in the same order, with the same vertex words as the per-triangle path draws (the HAL with
   indexed packets off: plain lists). A strip triangle with an index twice is left out by both. A fan with a vertex outside the viewport
   still takes the loop (the clipper); a fan with no area is sent and its packet passes the validation"""
-  feat=U.in_dll(lib,'vx_d3d_feat');pre=U.in_dll(lib,'vx_d3d_prepack');feat.value=ALLF&~STRIPS;pre.value=1
+  pre=U.in_dll(lib,'vx_d3d_prepack');pre.value=1
   ixs=(U*4).in_dll(lib,'vx_d3d_ixs');fan=(U*3).in_dll(lib,'vx_d3d_fan');px=(U*6).in_dll(lib,'vx_d3d_px');rnd=random.Random(555)
   ixp=U.in_dll(lib,'vx_d3d_ixpass');ixp0=ixp.value # the driver runs with it 1 (the list's spans); 0 here keeps ix_list's own loop covered
   words=lambda ps:sum((self._words(p) for p in ps),[])
@@ -351,13 +356,13 @@ class Indexed(Indexed):
      if bad is None:self.assertEqual(rc,(0,0))
      else:self.assertEqual(rc[0],INVALID,('strip index past the data',bad,on));self.assertFalse(self.calls)
    a,b,on=both(lead+cmd(23,2,struct.pack('<I',0)+inline[:32]*4),vb);self.assertEqual(fan[0],f0+1);self.assertEqual(len(b)-len(a),2*30)
-  finally:pre.value=0;feat.value=ALLF&~128;ixp.value=ixp0
+  finally:pre.value=0;ixp.value=ixp0
  def test_index_bursts_xp_form(self):
   """.555 (.554's ACCEL_D3D_IX16 mode 3, always): one head for up to 480 data words, 04/20 = 1 and two 16-bit indices a data word (the
   low half first). The engine model reads the packet's indices in order from the packet's vertex slot, each burst whole triangles,
   base, stride and bound sent before each head, 04/20-22 and 2C zero after; with texture runs and through the VxD's direct sink each
   index is drawn with the texture registers and vertex words the inline expansion (no vertex area) draws it with"""
-  feat=U.in_dll(lib,'vx_d3d_feat');pre=U.in_dll(lib,'vx_d3d_prepack');feat.value=ALLF&~STRIPS;pre.value=1
+  pre=U.in_dll(lib,'vx_d3d_prepack');pre.value=1
   base=U.in_dll(lib,'vx3dn_va_base');byts=U.in_dll(lib,'vx3dn_va_bytes');rnd=random.Random(554)
   def model(tr):
    """the index bursts as the engine takes them: [(04/20, count, [indices], data words, the 04 registers at the head)]"""
@@ -426,38 +431,9 @@ class Indexed(Indexed):
    self.assertTrue(d==ref,'every index with the inline expansion\'s texture registers and vertex words')
    self.assertTrue(self._draw_model(tr2,fb2)==ref and norm(tr2)==norm(tr),'the direct sink sends the io\'s stream');sunk+=dn
    self.assertGreater(sunk,3*204//2,'the sink took the index words')
-  finally:feat.value=ALLF;pre.value=0;byts.value=0;U.in_dll(lib,'vx_d3d_texruns').value=0;self.services.submit_n=SUBMITN(0);self.take=None;self.nresult=0
- def test_v8_layout_follows(self):
-  """.523: an 8-word packet drawn from the vertex area writes the 8-word layout (04/00 A80008, 04/03 000908, 04/25 F6C000) after its
-  set-up and the 32-byte stride; a second one whose set-up is skipped (vertices only) writes no layout (the engine has it); a list packet
-  whose set-up would be skipped while the engine has the 8-word layout gets its whole set-up (the 10-word layout, 04/00 A8000A); with
-  ACCEL_D3D_V8 off the HAL makes 10-word packets"""
-  feat=U.in_dll(lib,'vx_d3d_feat');pre=U.in_dll(lib,'vx_d3d_prepack');v8=U.in_dll(lib,'vx_d3d_v8');feat.value=ALLF&~STRIPS;pre.value=1
-  base=U.in_dll(lib,'vx3dn_va_base');byts=U.in_dll(lib,'vx3dn_va_bytes');vo=U.in_dll(lib,'vx3dn_vertices_only');lay=U.in_dll(lib,'vx3dn_lay8');full=U.in_dll(lib,'vx3dn_v8_full')
-  rnd=random.Random(523)
-  def regs4(tr):
-   out=[];bank=None
-   for r,v in tr:
-    if r==0x43C:bank=v>>16
-    elif r==0x440 and bank==4:out.append((v>>24,v&0xFFFFFF))
-   return out
-  try:
-   self._stages([(7,4,2,0,2,2,0,0)],spec=1);vb=self._mesh(rnd,40);tris=[tuple(rnd.sample(range(40),3)) for _ in range(30)]
-   ip=[p for p in self._run(self._itl(tris),vb,1) if p.pre_on==2][0];self.assertEqual(self._vs(ip),8)
-   lp=[p for p in self._run(self._itl(tris),vb,0)][0];self.assertEqual(lp.pre_on,1)
-   base.value=0x400000;byts.value=0x80000;lay.value=0xFF
-   rc,tr,fb=self._trace_fb(ip);g=regs4(tr);self.assertEqual(rc,0)
-   self.assertIn((0x00,0xA80008),g);self.assertIn((0x03,0x000908),g);self.assertIn((0x25,0xF6C000),g);self.assertEqual(lay.value,1)
-   k8=[i for i,x in enumerate(g) if x==(0x00,0xA80008)][-1];k10=[i for i,x in enumerate(g) if x[0]==0 and x[1]!=0xA80008]
-   self.assertTrue(all(i<k8 for i in k10),'the 8-word layout after the set-up\'s')
-   self.assertEqual(len(fb),ip.vertex_count*8,'8 words a vertex in the area')
-   vo.value=1;rc,tr,fb=self._trace_fb(ip);vo.value=0;g=regs4(tr);self.assertEqual(rc,0);self.assertFalse([x for x in g if x[0]==0],'vertices only, the engine has the layout: none written')
-   f0=full.value;vo.value=1;rc,tr,fb=self._trace_fb(lp);vo.value=0;g=regs4(tr);self.assertEqual(rc,0)
-   self.assertIn((0x00,0xA8000A),g);self.assertEqual(full.value,f0+1);self.assertEqual(lay.value,0)
-   v8.value=0;q=[p for p in self._run(self._itl(tris),vb,1) if p.pre_on==2][0];self.assertEqual(self._vs(q),10)
-  finally:v8.value=1;pre.value=0;feat.value=ALLF&~128;byts.value=0;vo.value=0
+  finally:pre.value=0;byts.value=0;U.in_dll(lib,'vx_d3d_texruns').value=0;self.services.submit_n=SUBMITN(0);self.take=None;self.nresult=0
  def test_validation_refuses_bad_indexed(self):
-  feat=U.in_dll(lib,'vx_d3d_feat');pre=U.in_dll(lib,'vx_d3d_prepack');feat.value=ALLF&~STRIPS;pre.value=1;rnd=random.Random(4702)
+  pre=U.in_dll(lib,'vx_d3d_prepack');pre.value=1;rnd=random.Random(4702)
   try:
    self._stages([(7,4,2,0,2,2,0,0)],spec=1)
    ps=[p for p in self._run(self._itl([tuple(rnd.sample(range(30),3)) for _ in range(20)]),self._mesh(rnd,30),1) if p.pre_on==2]
@@ -475,15 +451,13 @@ class Indexed(Indexed):
    self.assertNotEqual(bad(badvert),0,'a bad vertex')
    def listrun(q):q.pre_on=1 # a list packet whose run says indexed
    self.assertNotEqual(bad(listrun),0,'an indexed run in a list packet')
-   # .523: the 8-word mark only on its form: on a two-unit packet refused; an 8-word packet's bad vertex found at its stride
-   self.assertEqual(self._vs(p),8,'the HAL marked it (one unit, ACCEL_D3D_V8 on)')
-   def twounits(q):q.stages.units=2
-   self.assertNotEqual(bad(twounits),0,'.523: V8 on a two-unit packet')
-   def nov8(q):q.bursts.b[0]&=~0x04000000
+   # .848 (REVIEW_847A 8h): the 8-word form deleted: its bit (26) in the run's word is refused
+   def v8bit(q):q.bursts.b[0]|=0x04000000
+   self.assertNotEqual(bad(v8bit),0,'.848: bit 26 refused')
    self.assertEqual(bad(lambda q:None),0)
-   def badu(q):q.pre_w[(q.vertex_count-1)*8+6]=0x7F800000 # u infinite in the last vertex (8 words a vertex)
-   self.assertNotEqual(bad(badu),0,'.523: an 8-word vertex checked at stride 8')
-  finally:pre.value=0;feat.value=ALLF&~128
+   def badu(q):q.pre_w[(q.vertex_count-1)*10+6]=0x7F800000 # u infinite in the last vertex
+   self.assertNotEqual(bad(badu),0,'a vertex checked at stride 10')
+  finally:pre.value=0
  def _draw_model(self,tr,fb):
   """.528: what each index (or inline vertex) is drawn with: unit 0's texture registers 02/00 (base), 02/20 (size), 02/22, 02/30 (format)
   and the sampler's 30-32 as the words leave them, and the vertex's 8 words (from the vertex area by index, or inline)"""
@@ -510,7 +484,7 @@ class Indexed(Indexed):
   open over the texture stage state, through the queue); every index drawn with the same texture registers and vertex words as with one
   packet a texture, from the vertex area and inline; the validation's run checks; a busy answer puts back the state of the batch's first
   draws, so the retry from its first command draws as made"""
-  feat=U.in_dll(lib,'vx_d3d_feat');pre=U.in_dll(lib,'vx_d3d_prepack');trn=U.in_dll(lib,'vx_d3d_texruns');feat.value=ALLF&~STRIPS;pre.value=1
+  pre=U.in_dll(lib,'vx_d3d_prepack');trn=U.in_dll(lib,'vx_d3d_texruns');pre.value=1
   base=U.in_dll(lib,'vx3dn_va_base');byts=U.in_dll(lib,'vx3dn_va_bytes');rnd=random.Random(528);self.take=None;self.nresult=0
   def submit_n(_,p,n,done):
    arr=C.cast(p,C.POINTER(Packet));k=n if self.take is None else min(n,self.take)
@@ -559,12 +533,12 @@ class Indexed(Indexed):
    self.take=None;self.nresult=0;self.assertEqual(len(self._run(stream[err:],vb,1)),1)
    self.assertEqual(bytes(self.calls[0])[:C.sizeof(Packet)],bytes(p)[:C.sizeof(Packet)])
   finally:
-   pre.value=0;feat.value=ALLF&~128;byts.value=0;trn.value=0;self.services.submit_n=SUBMITN(0);self._reset_stages();self.take=None;self.nresult=0
+   pre.value=0;byts.value=0;trn.value=0;self.services.submit_n=SUBMITN(0);self._reset_stages();self.take=None;self.nresult=0
  def test_refusal_line(self):
   # .527: every BAD_PACKET from the validation notes its source line (vx3dn_bad_line, VX3DN_BAD_HERE) for the VxD's refusal record: good
   # packets pass and leave it; each spoiled one is refused at a line of vx_native3d_hw.c that returns VX3DN_BAD_HERE, the vertex tests'
   # line for a spoiled vertex word
-  feat=U.in_dll(lib,'vx_d3d_feat');pre=U.in_dll(lib,'vx_d3d_prepack');feat.value=ALLF&~STRIPS;pre.value=1;rnd=random.Random(527)
+  pre=U.in_dll(lib,'vx_d3d_prepack');pre.value=1;rnd=random.Random(527)
   ln=U.in_dll(lib,'vx3dn_bad_line');src=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','src','vx_native3d_hw.c')).read().split('\n')
   n_bad=0;lines=set()
   try:
@@ -583,7 +557,7 @@ class Indexed(Indexed):
      if lib.vx3dn_validate(C.byref(q),C.byref(self.info))==0:continue
      n_bad+=1;self.assertTrue(0<ln.value<=len(src),ln.value);self.assertIn('VX3DN_BAD_HERE',src[ln.value-1]);lines.add(ln.value)
    self.assertGreater(n_bad,20)
-  finally:pre.value=0;feat.value=ALLF&~128;self._reset_stages()
+  finally:pre.value=0;self._reset_stages()
 from test_core import rs
 class IndexedList(Indexed):
  """v10.472: ix_list, the indexed list token's loop: the same triangles in the same order as the plain list path, for cull modes, the
@@ -610,7 +584,7 @@ class IndexedList(Indexed):
   return used
  def _t26(self,tris,base=0):return cmd(26,len(tris),struct.pack('<H',base)+b''.join(struct.pack('<3H',*t) for t in tris))
  def test_ixlist_matches_the_list_path(self):
-  feat=U.in_dll(lib,'vx_d3d_feat');pre=U.in_dll(lib,'vx_d3d_prepack');feat.value=ALLF&~STRIPS;pre.value=1;rnd=random.Random(472)
+  pre=U.in_dll(lib,'vx_d3d_prepack');pre.value=1;rnd=random.Random(472)
   try:
    self._stages([(7,4,2,0,2,2,0,0)],spec=1)
    n=300;vb=self._mesh(rnd,n);tris=[tuple(rnd.sample(range(n),3)) for _ in range(900)]
@@ -631,15 +605,15 @@ class IndexedList(Indexed):
    used=self._both(rs((22,1))+self._t26(tt),big);self.assertTrue(used[0]>=1199 and used[1]==0,used)
    # an index past the vertex data: the token fails before drawing, as with the switch off
    self._both(rs((22,1))+self._t26(tris[:50])+self._t26([(0,1,n+5)]),vb,expect_rc=(0x80070057,lib_off(rs((22,1))+self._t26(tris[:50]))))
-  finally:pre.value=0;feat.value=ALLF&~128
+  finally:pre.value=0
 class PathCounts(IndexedList):
  """v10.473: vx_d3d_tk, the triangles by draw command and path: an indexed list with INDEXED on goes to the loop (the first triangle
  builds the template on the per-triangle path), culled ones counted; with INDEXED off counted as kept out; an index past the data as kept
  out for it; a plain list and a strip counted by their commands"""
  test_ixlist_matches_the_list_path=None;test_hal_indexed_same_triangles=None;test_emitter_by_index_and_expanded=None;test_validation_refuses_bad_indexed=None
  def test_path_counts(self):
-  feat=U.in_dll(lib,'vx_d3d_feat');pre=U.in_dll(lib,'vx_d3d_prepack');ix=U.in_dll(lib,'vx_d3d_indexed');tk=(U*16).in_dll(lib,'vx_d3d_tk')
-  feat.value=ALLF&~STRIPS;pre.value=1;rnd=random.Random(4731)
+  pre=U.in_dll(lib,'vx_d3d_prepack');ix=U.in_dll(lib,'vx_d3d_indexed');tk=(U*16).in_dll(lib,'vx_d3d_tk')
+  pre.value=1;rnd=random.Random(4731)
   def run(cmds,vb,on,rc=(0,0)):
    for k in range(16):tk[k]=0
    ix.value=on
@@ -658,6 +632,6 @@ class PathCounts(IndexedList):
    self.assertEqual((t[6],t[13]),(11,1),t)
    t=run(rs((22,1))+cmd(3,len(tris),b''.join(struct.pack('<4H',*x,0) for x in tris)),vb,1);self.assertEqual((t[0],t[8]+t[11]),(300,300),t)
    t=run(rs((22,1))+cmd(18,5,struct.pack('<H',0))+cmd(19,4,struct.pack('<H',20)),vb,1);self.assertEqual((t[1],t[2],t[8]),(5,4,0),t)
-  finally:pre.value=0;feat.value=ALLF&~128
+  finally:pre.value=0
 def lib_off(prefix):return len(prefix)
 if __name__=='__main__':unittest.main()

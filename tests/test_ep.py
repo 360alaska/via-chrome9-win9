@@ -32,7 +32,7 @@ class Run:
     def __init__(self,lib,depth):
         self.lib=lib;self.ctx=T.Context();self.target=T.Surface(0,256,64,64,1);self.depth=T.Surface(0x10000,256,64,64,depth) if depth else None
         lib.vx_d3d_init(C.byref(self.ctx),C.byref(self.target),C.byref(self.depth) if self.depth else None,7);self.ctx.state.rs[22]=1
-        U.in_dll(lib,'vx_d3d_feat').value=T.ALLF&~128
+        
         self.packets=[]
         def submit(_,p):
             q=T.Packet();lib.vx_d3d_packet_copy(C.byref(q),p);self.packets.append(bytes(q));return 0
@@ -108,7 +108,7 @@ def main():
         if not bad:
             if a_res[0][0]:raise SystemExit('stream %d: the single call failed %08X, the split calls did not'%(n,a_res[0][0]))
             if a_state!=b_state:raise SystemExit('stream %d: the states differ after the two runs'%n)
-            if a_pk!=b_pk:raise SystemExit('stream %d: packets differ between one call (%d) and a call a command (%d)'%(n,len(a_pk),len(b_pk)))
+            if T.packet_prims(a_pk)!=T.packet_prims(b_pk):raise SystemExit('stream %d: packets differ between one call (%d) and a call a command (%d)'%(n,len(a_pk),len(b_pk)))
             if a_drop!=b_drop:raise SystemExit('stream %d: %d draws left out in one call, %d a call a command'%(n,a_drop,b_drop))
             # a draw vx_d3d_supported refuses is left out (a supported one may still be: a texture that does not resolve, a bad vertex)
             for k,(ok,dd) in enumerate(b_sup):

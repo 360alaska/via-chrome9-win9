@@ -129,6 +129,7 @@ struct vbo_save_context {
    GLuint wrap_count;
    GLuint replay_flags;
    const struct vbo_save_vertex_list *vx855_node; /* VX855 v10.487: the list drawn now (vbo_save_draw.c), for the ICD's SSE pass */
+   GLuint vx855_carry; /* VX855 .802: 1 when the last of the carried-over vertices (copied) was not sent by the node before (an odd triangle strip, _save_copy_vertices) */
    GLuint vx855_bound, vx855_over; /* VX855 v10.495: the arrays hold the current values but for the slots in vx855_over (the last node's), without a program (LISTBIND) */
 
    struct _mesa_prim *prim;

@@ -41,6 +41,7 @@
 
 
 
+extern unsigned long _tnl_vx855_bufgen; /* VXGL .817 (t_vb_vertex.c) */
 static GLubyte *get_space(GLcontext *ctx, GLuint bytes)
 {
    TNLcontext *tnl = TNL_CONTEXT(ctx);
@@ -106,6 +107,8 @@ static void _tnl_import_array( GLcontext *ctx,
       const GLuint sz = input->Size;
       GLubyte *buf = get_space(ctx, count * sz * sizeof(GLfloat));
       GLfloat *fptr = (GLfloat *)buf;
+      if (attrib == _TNL_ATTRIB_POS)
+         _tnl_vx855_bufgen++; /* VXGL .817 (E-H3): converted positions, maybe at the last draw's address */
 
       switch (input->Type) {
       case GL_BYTE: 
@@ -176,7 +179,7 @@ static GLboolean *_tnl_import_edgeflag( GLcontext *ctx,
 }
 
 
-int _tnl_vx855_fastbind = 1; /* VX855 v10.493: ACCEL_OPENGL_FASTBIND */
+/* VX855 v10.493: ACCEL_OPENGL_FASTBIND (.894 R10-368a: fixed on, the variable gone) */
 /* VX855 v10.501 (ACCEL_OPENGL_UBCOLOR): a colour array of four GL_UNSIGNED_BYTE (normalized) left as bytes when the driver says nothing but
  * the vertex emit will read it (_tnl_vx855_ub_ok: no lighting, no software fallback, no program); the emit moves the bytes as they are
  * (t_vertex_generic.c). Anything that needs the floats after all calls _tnl_vx855_ub_float first, which converts them as _tnl_import_array
@@ -271,7 +274,7 @@ static void bind_inputs( GLcontext *ctx,
 	 _tnl_vx855_ub_stat[0]++;
       }
       else
-      if (_tnl_vx855_fastbind && inputs[i]->Type == GL_FLOAT) {
+      if (inputs[i]->Type == GL_FLOAT) {
 	 GLvector4f *v = &tnl->tmp_inputs[i];
 	 const GLuint stride = inputs[i]->StrideB, sz = inputs[i]->Size;
 	 VB->AttribPtr[i] = v;
@@ -408,7 +411,6 @@ static void unmap_vbos( GLcontext *ctx,
  * first one's transformed, lit and built vertices for the rest while nothing changes (the first draw of a lock stays narrow: a lock drawn
  * from once costs no more than before). _tnl_vx855_lw_draw: set while such a draw runs. _tnl_vx855_lw_stat: [0] draws given the lock */
 int _tnl_vx855_lockdraw = 1;
-int _tnl_vx855_lw_draw;
 unsigned long _tnl_vx855_lw_stat[4];
 extern unsigned long _mesa_vx855_lockgen;
 extern int _vbo_vx855_arraydraw;
@@ -428,7 +430,8 @@ void _tnl_draw_prims( GLcontext *ctx,
    TNLcontext *tnl = TNL_CONTEXT(ctx);
    const GLuint TEST_SPLIT = 0;
    const GLint max = TEST_SPLIT ? 8 : tnl->vb.Size - MAX_CLIPPED_VERTICES;
-   static int nest; /* VX855 .672: inside a rebase or a split (their arrays and indices are already moved): no lock-wide draw again */
+   /* VX855 .672: tnl->vx855_nest, inside a rebase or a split (their arrays and indices are already moved): no lock-wide draw again
+    * (.837B, a review of .837: the context's, as L14 made the other two; a static shared by threads was raised and lowered unlocked) */
 
    if (0)
    {
@@ -441,16 +444,16 @@ void _tnl_draw_prims( GLcontext *ctx,
 		      prim[i].count);
    }
 
-   if (_tnl_vx855_lockdraw && ib && !nest && !_tnl_vx855_lw_draw && ctx->Array.LockCount && _vbo_vx855_arraydraw &&
-       ctx->RenderMode == GL_RENDER) { /* VX855 .672 */
-      static unsigned long gen; static GLuint draws; static const GLcontext *gc;
+   if (_tnl_vx855_lockdraw && ib && !tnl->vx855_nest && !TNL_CONTEXT(ctx)->vx855_lw_draw && ctx->Array.LockCount && _vbo_vx855_arraydraw &&
+       ctx->RenderMode == GL_RENDER) { /* VX855 .672; VXGL .837 (L14): the flag and the lock's draw count per context */
+      TNLcontext *tc = TNL_CONTEXT(ctx);
       const GLuint lc = ctx->Array.LockCount; /* (a lock always starts at 0: _mesa_LockArraysEXT takes no other) */
-      if (gen != _mesa_vx855_lockgen || gc != ctx) { gen = _mesa_vx855_lockgen; gc = ctx; draws = 0; }
-      if (max_index < lc && lc <= (GLuint)max && ++draws >= 2) {
+      if (tc->vx855_lw_gen != _mesa_vx855_lockgen) { tc->vx855_lw_gen = _mesa_vx855_lockgen; tc->vx855_lw_draws = 0; }
+      if (max_index < lc && lc <= (GLuint)max && ++tc->vx855_lw_draws >= 2) {
 	 _tnl_vx855_lw_stat[0]++;
-	 _tnl_vx855_lw_draw = 1;
+	 tc->vx855_lw_draw = 1;
 	 _tnl_draw_prims( ctx, arrays, prim, nr_prims, ib, 0, lc - 1 );
-	 _tnl_vx855_lw_draw = 0;
+	 tc->vx855_lw_draw = 0;
 	 return;
       }
    }
@@ -458,11 +461,11 @@ void _tnl_draw_prims( GLcontext *ctx,
    if (min_index) {
       /* We always translate away calls with min_index != 0. 
        */
-      nest++;
+      tnl->vx855_nest++;
       vbo_rebase_prims( ctx, arrays, prim, nr_prims, ib, 
 			min_index, max_index,
 			_tnl_draw_prims );
-      nest--;
+      tnl->vx855_nest--;
       return;
    }
    else if (max_index > max) {
@@ -478,12 +481,12 @@ void _tnl_draw_prims( GLcontext *ctx,
       /* This will split the buffers one way or another and
        * recursively call back into this function.
        */
-      nest++;
+      tnl->vx855_nest++;
       vbo_split_prims( ctx, arrays, prim, nr_prims, ib, 
 		       0, max_index,
 		       _tnl_draw_prims,
 		       &limits );
-      nest--;
+      tnl->vx855_nest--;
    }
    else {
       /* May need to map a vertex buffer object for every attribute plus

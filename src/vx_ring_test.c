@@ -1,4 +1,4 @@
-/* VXRING v2.9 (driver .619: VXRING vblank, the wait word of register 6C in a fetched stream; needs .619's VxD). VXRING v2.8 (driver v10.398: VXRING pair; v2.7 v10.397: VXRING bisect; v2.6 v10.396: the replay log written through at each step, its parts on their own; v2.5 v10.395: the replay in the game's mode, with disk or memory load; v2.4 v10.394: the live replays; v2.3 v10.393: VXRING replay; v2.2 v10.383; v2.1 v10.381; v2.0 v10.380; v1.9 v10.379; v1.8 v10.377; v1.7 v10.376; v1.6 v10.375; v1.5 v10.373; v1.4 v10.227): the VX855 command-fetcher probe (cookbook 16.17). MIT, 2026.
+/* VXRING v3.0 (driver .816: the replay, bisect and pair modes deleted with the VxD's tape put-back; the usage lines for them below are history). VXRING v2.9 (driver .619: VXRING vblank, the wait word of register 6C in a fetched stream; needs .619's VxD). VXRING v2.8 (driver v10.398: VXRING pair; v2.7 v10.397: VXRING bisect; v2.6 v10.396: the replay log written through at each step, its parts on their own; v2.5 v10.395: the replay in the game's mode, with disk or memory load; v2.4 v10.394: the live replays; v2.3 v10.393: VXRING replay; v2.2 v10.383; v2.1 v10.381; v2.0 v10.380; v1.9 v10.379; v1.8 v10.377; v1.7 v10.376; v1.6 v10.375; v1.5 v10.373; v1.4 v10.227): the VX855 command-fetcher probe (cookbook 16.17). MIT, 2026.
  * Usage:  VXRING          read only: sequencer registers, MMIO 0x400-0x5FC, the GPU page table's location and entries
  *         VXRING fill     also the fetch tests: one 2D fill of a 64x32 offscreen rectangle sent through the fetcher from a buffer in
  *                         video memory, in XP's one-shot form (register 60 bit 0 clear, then set) and XP's ring form (bit 0 set, then clear)
@@ -161,154 +161,7 @@ static int ring(vx_ring_req *q,vx_ring_reply *r) {
  if(!DeviceIoControl(vxd,VX_IOCTL_RING,q,sizeof(*q),r,sizeof(*r),&got,0)||got!=sizeof(*r)){fprintf(logf,"   the VxD does not take VX_IOCTL_RING (error %lu)\n",(unsigned long)GetLastError());return 0;}
  return 1;
 }
-/* v2.3: the replay (op 11) */
-static int tape_io(DWORD op,vx_tape *t) {DWORD got=0;static unsigned char in[4+sizeof(vx_tape)];
- if(op==0)return DeviceIoControl(vxd,VX_IOCTL_TAPE,&op,4,t,sizeof(*t),&got,0)&&got==sizeof(*t);
- memcpy(in,&op,4);memcpy(in+4,t,sizeof(*t));return DeviceIoControl(vxd,VX_IOCTL_TAPE,in,sizeof(in),0,0,&got,0);}
-static vx_tape t;
-static int replay_load(const char *file) {
- unsigned j;FILE *tf;
- memset(&t,0,sizeof(t));
- if(!tape_io(0,&t)){fprintf(logf,"   the VxD does not take VX_IOCTL_TAPE (error %lu)\n",(unsigned long)GetLastError());return 0;}
- if(t.captured==1){if((tf=fopen("RINGTAPE.BIN","wb"))!=NULL){fwrite(&t,sizeof(t),1,tf);fclose(tf);fprintf(logf,"   the tape kept at this boot's first ring hang saved as RINGTAPE.BIN\n");}}
- else {if((tf=fopen(file,"rb"))==NULL||fread(&t,1,sizeof(t),tf)<(size_t)((char*)&t.nev-(char*)&t)){ /* v2.5: an older, shorter tape too */fprintf(logf,"   no tape kept this boot (no ring hang yet) and %s not readable\n",file);if(tf)fclose(tf);return 0;}fclose(tf);
-  if(!tape_io(1,&t)){fprintf(logf,"   %s refused by the VxD (error %lu: another command-block offset, or not a tape)\n",file,(unsigned long)GetLastError());return 0;}
-  fprintf(logf,"   %s put back (no tape kept this boot)\n",file);}
- fprintf(logf,"   tape: %lu words from %08lX, %lu groups (%lu kicked in that ring), %lu bpp, at the hang status %08lX 440 %lu fence %04lX, %lu ms after boot; %s%s%s\n",(unsigned long)t.words,(unsigned long)t.start,
-  (unsigned long)t.ngroups,(unsigned long)t.ring_kicks,(unsigned long)t.bpp,(unsigned long)t.status,(unsigned long)t.r440,(unsigned long)t.fence,(unsigned long)t.boot_ms,
-  (t.flags&4)?"fenced":"no fences",(t.flags&2)?"; not from the ring's first group (the engine's state before it not known)":"",(t.flags&1)?"; groups left out (too long)":"");
- for(j=0;j<t.ngroups;j++)fprintf(logf,"     group %2u: fence %04lX, %08lX-%08lX, %lu words\n",j,(unsigned long)t.group[j][3],(unsigned long)t.group[j][0],(unsigned long)t.group[j][1]+0x10,(unsigned long)t.group[j][2]);
- if(t.nev){static const char *en[18]={"?","kick (fence number)","ring start","park","kick from a park","VX3DN_busy (a draw in flight)","VX3DN_poll retired","single submit (op)","batch (packets)",
-  "ring stop","fence late","2D registers put back","flip (offset / 4 KB)","2D submit (op, 0x100 DirectDraw)","cursor move","Lock or CPU access","engine idle","first-start probe (at / 256)"};
-  fprintf(logf,"   the driver's last %lu events before the hang (microseconds before it, at 1000 TSC cycles a microsecond):\n",(unsigned long)t.nev);
-  for(j=0;j<t.nev;j++){DWORD ty=t.ev[j][1]&255,ar=t.ev[j][1]>>8;fprintf(logf,"     -%9.1f  %s %lX\n",(double)(t.ev_tsc_hang-t.ev[j][0])/1000.0,ty<18?en[ty]:"?",(unsigned long)ar);}}
- fprintf(logf,"   (the replay draws over whatever is at the game's surfaces' offsets: the screen may show garbage until it is repainted)\n");logsync();
- return 1;
-}
-/* v2.5 (v10.395): the load threads: unbuffered reads of a 16 MB file (disk traffic and its interrupts), or 4 MB memory copies */
-static volatile int load_stop;static volatile DWORD load_n;
-static DWORD WINAPI disk_load(LPVOID f) {HANDLE h;static char *buf;DWORD got;
- h=CreateFileA((const char*)f,GENERIC_READ,0,0,OPEN_EXISTING,FILE_FLAG_NO_BUFFERING,0);if(h==INVALID_HANDLE_VALUE)return 0;
- if(!buf)buf=(char*)VirtualAlloc(0,65536,MEM_COMMIT,PAGE_READWRITE);if(!buf){CloseHandle(h);return 0;}
- while(!load_stop){if(!ReadFile(h,buf,65536,&got,0)||got<65536)SetFilePointer(h,0,0,FILE_BEGIN);load_n++;}
- CloseHandle(h);return 0;}
-static DWORD WINAPI mem_load(LPVOID f) {static char *a,*b;(void)f;
- if(!a){a=(char*)VirtualAlloc(0,4<<20,MEM_COMMIT,PAGE_READWRITE);b=(char*)VirtualAlloc(0,4<<20,MEM_COMMIT,PAGE_READWRITE);}if(!a||!b)return 0;
- while(!load_stop){memcpy(a,b,4<<20);memcpy(b,a,4<<20);load_n++;}return 0;}
-static void replay_form(DWORD flags,const char *what,int split,DWORD blin,DWORD bbytes,DWORD tlin,DWORD tpitch) {
- static vx_ring_reply r;vx_ring_req q;unsigned j,n,calls=split?50:1;DWORD runs=0,hangs=0,first=0xFFFFFFFFUL,st=0,r440=0,fn=0,msmax=0,groups=0,cyc=0,bits[2]={0,0};
- for(n=0;n<calls;n++){
-  memset(&q,0,sizeof(q));q.cb=sizeof(q);q.abi=VX_RING_ABI;q.op=11;q.flags=flags|0x80000000UL|((split?1UL:50UL)<<16); /* v2.6: from the first group that sends the whole state */
-  q.buf_linear=blin;q.buf_bytes=bbytes;q.tgt_linear=tlin;q.tgt_pitch=tpitch;q.width=64;q.height=32;q.color=0x0000FF00UL;
-  if(split){fprintf(logf,"%s%u",n?" ":"   ",n);if(n==calls-1||n%25==24)fprintf(logf,"\n");logsync();}
-  if(!ring(&q,&r))return;
-  if(r.rp_hangs&&split){fprintf(logf,"[HUNG st %08lX 440 %lu fence %04lX]",(unsigned long)r.rp_status,(unsigned long)r.rp_440,(unsigned long)r.rp_fence);logsync();}
-  if(r.result==1){fprintf(logf,"== %s: refused (no tape, or the command block moved)\n",what);return;}
-  if(r.rp_hangs&&first==0xFFFFFFFFUL){first=runs+r.rp_first;st=r.rp_status;r440=r.rp_440;fn=r.rp_fence;}
-  for(j=0;j<50;j++)if(r.rp_bits[j>>5]>>(j&31)&1){DWORD at=runs+j;if(at<64)bits[at>>5]|=1UL<<(at&31);}
-  runs+=r.rp_runs;hangs+=r.rp_hangs;if(r.rp_ms_max>msmax)msmax=r.rp_ms_max;groups=r.rp_groups;cyc=r.rp_cyc_us;
-  if(r.result==3&&!r.reset_ok){fprintf(logf,"== %s: the engine did not come back: stopped\n",what);return;}
-  if(split&&hangs>=3){fprintf(logf,"\n   3 hangs: the rest of this form left out\n");break;} /* v2.6: each hang holds the system for about 100 ms and a reset */
- }
- fprintf(logf,"== %s: %lu runs, %lu HUNG%s",what,(unsigned long)runs,(unsigned long)hangs,hangs?"":" (none)");
- if(hangs){fprintf(logf,"; first at run %lu: status %08lX, 440 %lu, fence %04lX; hung runs:",(unsigned long)first,(unsigned long)st,(unsigned long)r440,(unsigned long)fn);for(j=0;j<64&&j<runs;j++)if(bits[j>>5]>>(j&31)&1)fprintf(logf," %u",j);}
- fprintf(logf,"; longest to idle %lu ms; %lu groups a run; %lu cycles/us\n",(unsigned long)msmax,(unsigned long)(groups&0xFFFF),(unsigned long)cyc);
- if(groups>>16)fprintf(logf,"   (from tape group %lu, the first that sends the whole state)\n",(unsigned long)(groups>>16));logsync();
-}
-/* v2.7 (v10.397): VXRING bisect, the pair test (op 12): which group's run leaves the engine so that a later group hangs */
-static DWORD pr_blin,pr_bbytes,pr_tlin,pr_tpitch;
-static int pair(unsigned a0,unsigned a1,unsigned b0,unsigned b1,DWORD mode,unsigned n,const char *what) {
- static vx_ring_reply r;vx_ring_req q;unsigned k,hb=0,ha=0,runs=0;DWORD st=0,fv=0,ast=0,afv=0;
- for(k=0;k<n&&hb<3&&ha<3;k++){
-  memset(&q,0,sizeof(q));q.cb=sizeof(q);q.abi=VX_RING_ABI;q.op=12;q.flags=1UL<<16;q.a0=a0;q.a1=a1;q.b0=b0;q.b1=b1;q.mode=mode;
-  q.buf_linear=pr_blin;q.buf_bytes=pr_bbytes;q.tgt_linear=pr_tlin;q.tgt_pitch=pr_tpitch;q.width=64;q.height=32;q.color=0x0000FF00UL;
-  if(!ring(&q,&r))return -1;
-  if(r.result==1){fprintf(logf,"   %s: refused\n",what);logsync();return -1;}
-  runs++;if(r.rp_hangs){if(!hb){st=r.rp_status;fv=r.rp_fence;}hb++;}if(r.rp_fence_hist[0]){if(!ha){ast=r.rp_fence_hist[1];afv=r.rp_fence_hist[2];}ha++;}
-  if(r.result==3&&!r.reset_ok){fprintf(logf,"   %s: the engine did not come back: stopped\n",what);logsync();return -1;}
- }
- fprintf(logf,"   %-44s %u runs: B hung %u%s",what,runs,hb,hb?"":"   ");
- if(hb)fprintf(logf," (status %08lX, fence %04lX)",(unsigned long)st,(unsigned long)fv);
- if(ha)fprintf(logf,"; A ITSELF hung %u (status %08lX, fence %04lX)",ha,(unsigned long)ast,(unsigned long)afv);
- fprintf(logf,"\n");logsync();return (int)hb;
-}
-static void bisect(const char *file) {
- unsigned g,full[64],nf=0,last,f0;char w[80];
- if(!replay_load(file))return;
- for(g=0;g<t.ngroups;g++){DWORD a=(t.group[g][0]-t.start)/4;if(a+3<t.words&&t.w[a]==0xFE020440UL&&t.w[a+2]==0x00FE0000UL)full[nf++]=g;}
- if(!nf){fprintf(logf,"   no group of the tape sends the whole state\n");return;}
- last=t.ngroups-1;f0=full[0];
- fprintf(logf,"   groups that send the whole state:");for(g=0;g<nf;g++)fprintf(logf," %u",full[g]);fprintf(logf,"\n-- A = a range run as its own ring (its own start, kicks, wait, stop), then at once B; 6 times each (3 hangs end a test)\n");logsync();
- sprintf(w,"control: B = %u alone, an engine reset before",f0);pair(f0,f0,f0,f0,3,6,w);
- sprintf(w,"B = %u alone, no reset (after the last test)",f0);pair(f0,f0,f0,f0,2,6,w);
- sprintf(w,"A = %u-%u, B = %u",f0,last,f0);pair(f0,last,f0,f0,1,6,w);
- fprintf(logf,"-- the end of A: A = k-%u, B = %u (reset before A)\n",last,f0);logsync();
- for(g=0;g<nf;g++){sprintf(w,"A = %u-%u, B = %u",full[g],last,f0);pair(full[g],last,f0,f0,1,6,w);}
- fprintf(logf,"-- one group before: A = k alone, B = %u (reset before A)\n",f0);logsync();
- for(g=0;g<nf;g++){sprintf(w,"A = %u, B = %u",full[g],f0);pair(full[g],full[g],f0,f0,1,6,w);}
- fprintf(logf,"-- which B: A = %u-%u, B = k alone (reset before A)\n",f0,last);logsync();
- for(g=0;g<nf;g++){sprintf(w,"A = %u-%u, B = %u",f0,last,full[g]);pair(f0,last,full[g],full[g],1,6,w);}
-}
-/* v2.8 (v10.398): VXRING pair a b file...: for each tape file (put back in turn), B = group b after an engine reset (control), then
- * A = group a, then at once B = group b (6 times each): the tape variants made from one tape, each changing one thing */
-static void pairs(unsigned a,unsigned b,int nf,char **files) {
- int i;char w[96];
- for(i=0;i<nf;i++){FILE *tf=fopen(files[i],"rb");size_t n;
-  memset(&t,0,sizeof(t));
-  if(!tf||(n=fread(&t,1,sizeof(t),tf))<(size_t)((char*)&t.nev-(char*)&t)){fprintf(logf,"-- %s: not readable\n",files[i]);if(tf)fclose(tf);continue;}
-  fclose(tf);
-  if(!tape_io(1,&t)){fprintf(logf,"-- %s: refused by the VxD (error %lu)\n",files[i],(unsigned long)GetLastError());continue;}
-  fprintf(logf,"-- %s\n",files[i]);logsync();
-  sprintf(w,"control: B = %u after a reset",b);pair(b,b,b,b,3,6,w);
-  sprintf(w,"A = %u, then B = %u",a,b);pair(a,a,b,b,1,6,w);
- }
-}
-static LRESULT CALLBACK rp_proc(HWND w,UINT m,WPARAM a,LPARAM b) {return DefWindowProcA(w,m,a,b);}
-static int rp_surfaces(LPDIRECTDRAW dd,LPDIRECTDRAWSURFACE *sb,LPDIRECTDRAWSURFACE *st,DWORD *blin,DWORD *bbytes,DWORD *tlin,DWORD *tpitch) {
- DDSURFACEDESC s;*blin=*tlin=0;
- memset(&s,0,sizeof(s));s.dwSize=sizeof(s);s.dwFlags=DDSD_CAPS|DDSD_WIDTH|DDSD_HEIGHT;s.ddsCaps.dwCaps=DDSCAPS_OFFSCREENPLAIN|DDSCAPS_VIDEOMEMORY;s.dwWidth=512;s.dwHeight=64;
- if(SUCCEEDED(IDirectDraw_CreateSurface(dd,&s,sb,0))){memset(&s,0,sizeof(s));s.dwSize=sizeof(s);
-  if(SUCCEEDED(IDirectDrawSurface_Lock(*sb,0,&s,DDLOCK_WAIT,0))){*blin=(DWORD)s.lpSurface;*bbytes=(DWORD)s.lPitch*s.dwHeight;IDirectDrawSurface_Unlock(*sb,0);}}
- memset(&s,0,sizeof(s));s.dwSize=sizeof(s);s.dwFlags=DDSD_CAPS|DDSD_WIDTH|DDSD_HEIGHT;s.ddsCaps.dwCaps=DDSCAPS_OFFSCREENPLAIN|DDSCAPS_VIDEOMEMORY;s.dwWidth=64;s.dwHeight=512;
- if(SUCCEEDED(IDirectDraw_CreateSurface(dd,&s,st,0))){memset(&s,0,sizeof(s));s.dwSize=sizeof(s);
-  if(SUCCEEDED(IDirectDrawSurface_Lock(*st,0,&s,DDLOCK_WAIT,0))){*tlin=(DWORD)s.lpSurface;*tpitch=(DWORD)s.lPitch;IDirectDrawSurface_Unlock(*st,0);}}
- return *blin&&*tlin;}
-static void replay(const char *file,int only,LPDIRECTDRAW dd,DWORD blin,DWORD bbytes,DWORD tlin,DWORD tpitch) { /* only: 0 all, 1 the game's mode parts, 2 no load, 3 disk, 4 memory */
- static const DWORD form[15]={0x4000000UL,0,20,100,500,2000,0x1000000UL,0x2000000UL,0x8000000UL,0x10000000UL,0x30000000UL,0x50000000UL,0x30000000UL|2000,0x50000000UL|2000,0x50000000UL|100};
- static const char *fname[15]={"the engine idle before each kick (control)","kicks back to back (as the driver)","20 us between kicks","100 us between kicks","500 us between kicks",
-  "2000 us between kicks","status bit 0x10 clear before each kick (up to 2 ms)","one kick to the last pause (the tape as one group)","kicks back to back, the fences made no-ops",
-  "live: each group written just before its kick (as the driver), the area as it was","live, the area zeroed first","live, the area pseudo-random first",
-  "live, zeroed, 2000 us (the fetcher waits at its pause before the words are written)","live, pseudo-random, 2000 us","live, pseudo-random, 100 us"};
-
- unsigned k;HWND w=0;LPDIRECTDRAWSURFACE gb=0,gt=0;DWORD gw,gh,gbl=0,gbb=0,gtl=0,gtp=0;
- static const DWORD gform[4]={0x4000000UL,0,0x50000000UL|100,0x50000000UL};
- static const char *gname[4]={"engine idle before each kick (control)","kicks back to back","live, pseudo-random, 100 us","live, pseudo-random, back to back"};
- static const char *cname[3]={"in the game's mode","in the game's mode, disk load (unbuffered reads of VXRLOAD.BIN)","in the game's mode, memory load (4 MB copies)"};
- if(!replay_load(file))return;
- if(only<1)fprintf(logf,"-- on the desktop, each form 50 times, one call a run\n");
- if(only<1)for(k=0;k<15;k++){fprintf(logf,"   starting: %s\n",fname[k]);logsync();replay_form(form[k],fname[k],1,blin,bbytes,tlin,tpitch);}
- gw=t.mode_w?t.mode_w:640;gh=t.mode_h?t.mode_h:480;
- fprintf(logf,"-- setting the game's mode %lux%lux%lu\n",(unsigned long)gw,(unsigned long)gh,(unsigned long)(t.bpp?t.bpp:16));logsync();
- {WNDCLASSA c;memset(&c,0,sizeof(c));c.lpfnWndProc=rp_proc;c.hInstance=GetModuleHandleA(0);c.lpszClassName="VXRINGRP";RegisterClassA(&c);
-  w=CreateWindowA("VXRINGRP","VXRING replay",WS_POPUP|WS_VISIBLE,0,0,gw,gh,0,0,c.hInstance,0);}
- if(!w||FAILED(IDirectDraw_SetCooperativeLevel(dd,w,DDSCL_EXCLUSIVE|DDSCL_FULLSCREEN))||FAILED(IDirectDraw_SetDisplayMode(dd,gw,gh,t.bpp?t.bpp:16))){
-  fprintf(logf,"-- the game's mode %lux%lux%lu could not be set: the rest left out\n",(unsigned long)gw,(unsigned long)gh,(unsigned long)(t.bpp?t.bpp:16));if(w)DestroyWindow(w);return;}
- fprintf(logf,"   mode set\n");logsync();
- if(!rp_surfaces(dd,&gb,&gt,&gbl,&gbb,&gtl,&gtp)){fprintf(logf,"-- no surfaces in the game's mode\n");goto end;}
- fprintf(logf,"   surfaces: buffer %08lX, target %08lX pitch %lu\n",(unsigned long)gbl,(unsigned long)gtl,(unsigned long)gtp);logsync();
- if(only==0||only==1||only==3){fprintf(logf,"   writing VXRLOAD.BIN (16 MB)\n");logsync();}
- if(only==0||only==1||only==3){HANDLE h=CreateFileA("VXRLOAD.BIN",GENERIC_WRITE,0,0,CREATE_ALWAYS,0,0);static char z[65536];DWORD put,i;if(h!=INVALID_HANDLE_VALUE){for(i=0;i<256;i++)WriteFile(h,z,65536,&put,0);CloseHandle(h);}}
- for(k=0;k<3;k++){HANDLE th=0;DWORD tid,n0;unsigned f2;if(only>=2&&k!=only-2)continue;
-  fprintf(logf,"-- %s (%lux%lu), each form 50 times one call a run\n",cname[k],(unsigned long)gw,(unsigned long)gh);logsync();
-  load_stop=0;load_n=0;if(k==1)th=CreateThread(0,0,disk_load,(LPVOID)"VXRLOAD.BIN",0,&tid);if(k==2)th=CreateThread(0,0,mem_load,0,0,&tid);
-  if(th)Sleep(200);n0=load_n;if(k){fprintf(logf,"   load thread %s\n",th?"running":"NOT started");logsync();}
-  for(f2=0;f2<4;f2++){fprintf(logf,"   starting: %s\n",gname[f2]);logsync();replay_form(gform[f2],gname[f2],1,gbl,gbb,gtl,gtp);}
-  load_stop=1;if(th){WaitForSingleObject(th,5000);CloseHandle(th);fprintf(logf,"   the load ran %lu loops during the forms\n",(unsigned long)(load_n-n0));}}
- DeleteFileA("VXRLOAD.BIN");
-end:
- if(gt)IDirectDrawSurface_Release(gt);if(gb)IDirectDrawSurface_Release(gb);
- IDirectDraw_RestoreDisplayMode(dd);IDirectDraw_SetCooperativeLevel(dd,w,DDSCL_NORMAL);DestroyWindow(w);
-}
+/* .816 (review): the replay (op 11), bisect and pair modes deleted: the VxD refuses op 11 and no longer takes a tape back (VX_IOCTL_TAPE op 1) */
 #define TESTS 53
 static const DWORD band[TESTS]={0,0,0,0,0,1,0,0,0,2,3,4,5,6,7,8,9,10,0,2,4,6,8,10,12,14,0,2,4,6,8,10,12,14,0,3,6,8,10,12,14,0,3,6,9,12,0,3,6,9,12,0,3};
 /* v2.9 (.619): VXRING vblank. One 8x8 fill fetched one-shot with a 2D block before it that writes register 6C (the request's mode),
@@ -391,7 +244,7 @@ int main(int argc,char **argv) {
  else if(argc>1&&atoi(argv[1])>=1&&atoi(argv[1])<TESTS){run[atoi(argv[1])]=1;order[norder++]=atoi(argv[1]);}
  (void)first;(void)last;
  logf=fopen("VXRING.TXT","w");if(!logf)return 1;
- fprintf(logf,"VXRING v2.9 (driver .619): command-fetcher probe\n");logsync();
+ fprintf(logf,"VXRING v3.0 (driver .816): command-fetcher probe\n");logsync();
  vxd=CreateFileA("\\\\.\\VX85598",0,0,0,OPEN_EXISTING,0,0);
  if(vxd==INVALID_HANDLE_VALUE){fprintf(logf,"VX85598.VXD not reachable\n");fclose(logf);return 1;}
  ddlib=LoadLibraryA("DDRAW.DLL");create=ddlib?(HRESULT (WINAPI *)(GUID *,LPDIRECTDRAW *,IUnknown *))GetProcAddress(ddlib,"DirectDrawCreate"):0;
@@ -405,10 +258,7 @@ int main(int argc,char **argv) {
  }
  fprintf(logf,"DirectDraw surfaces: buffer %08lX (%lu bytes), target %08lX pitch %lu (64x512, 32-row bands)\n",(unsigned long)blin,(unsigned long)bbytes,(unsigned long)tlin,(unsigned long)tpitch);
  if(tbytes>sizeof(before))tbytes=0;
- if(argc>4&&!strcmp(argv[1],"pair")){pr_blin=blin;pr_bbytes=bbytes;pr_tlin=tlin;pr_tpitch=tpitch;if(blin&&tlin)pairs((unsigned)atoi(argv[2]),(unsigned)atoi(argv[3]),argc-4,argv+4);norder=0;}
- if(argc>1&&!strcmp(argv[1],"bisect")){pr_blin=blin;pr_bbytes=bbytes;pr_tlin=tlin;pr_tpitch=tpitch;if(blin&&tlin)bisect(argc>2?argv[2]:"RINGTAPE.BIN");else fprintf(logf,"   no surfaces\n");norder=0;}
  if(argc>1&&!strcmp(argv[1],"vblank")){if(blin&&tlin)vblank(blin,bbytes,tlin,tpitch);else fprintf(logf,"   no surfaces\n");norder=0;} /* v2.9 */
- if(argc>1&&!strcmp(argv[1],"replay")){if(blin&&tlin){int only=0;if(argc>3)only=!strcmp(argv[3],"game")?1:!strcmp(argv[3],"quiet")?2:!strcmp(argv[3],"disk")?3:!strcmp(argv[3],"mem")?4:0;replay(argc>2?argv[2]:"RINGTAPE.BIN",only,dd,blin,bbytes,tlin,tpitch);}else fprintf(logf,"   no surfaces\n");norder=0;}
  for(n=0;n<norder;n++) {
   vx_ring_req q;static vx_ring_reply r;DWORD bl=0;int snapped;
   k=order[n];

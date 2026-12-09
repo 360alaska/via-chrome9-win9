@@ -34,7 +34,6 @@ THE SOFTWARE.
 #include <string.h> /* _fmemset */
 #include <stdint.h> /* uint32_t */
 
-#include "tvout.h" /* VIDEOPARAMETERS */
 
 #include "version.h"
 #include "3d_accel.h"
@@ -147,35 +146,6 @@ const static opengl_icd_t vx855_icd = {
 };
 
 /* software OpenGL (Mesa3D softpipe/llvmpipe) */
-/* VIDEOPARAMETERS */
-static VIDEOPARAMETERS_t tvsetup = {
-  {0x02C62061UL, 0x1097, 0x11d1, 0x92, 0x0F, 0x00, 0xA0, 0x24, 0xDF, 0x15, 0x6E},
-  0, // dwOffset;
-  0, // dwCommand;
-  0, // dwFlags;
-  VP_MODE_WIN_GRAPHICS, // dwMode;
-  VP_TV_STANDARD_WIN_VGA, // dwTVStandard;
-  VP_MODE_WIN_GRAPHICS | VP_MODE_TV_PLAYBACK, // dwAvailableModes;
-  VP_TV_STANDARD_NTSC_M | VP_TV_STANDARD_NTSC_M_J | VP_TV_STANDARD_PAL_B | VP_TV_STANDARD_PAL_D | VP_TV_STANDARD_PAL_H | VP_TV_STANDARD_PAL_I | VP_TV_STANDARD_PAL_M | VP_TV_STANDARD_PAL_N |
-  VP_TV_STANDARD_SECAM_B | VP_TV_STANDARD_SECAM_D | VP_TV_STANDARD_SECAM_G | VP_TV_STANDARD_SECAM_H | VP_TV_STANDARD_SECAM_K | VP_TV_STANDARD_SECAM_K1 | VP_TV_STANDARD_SECAM_L |
-  VP_TV_STANDARD_WIN_VGA | VP_TV_STANDARD_NTSC_433 | VP_TV_STANDARD_PAL_G | VP_TV_STANDARD_PAL_60 | VP_TV_STANDARD_SECAM_L1, // dwAvailableTVStandard;
-  0, // dwFlickerFilter;
-  0, // dwOverScanX;
-  0, // dwOVerScanY;
-  1000, // dwMaxUnscaledX;
-  1000, // dwMaxUnscaledY;
-  0, // dwPositionX;
-  0, // dwPositionY;
-  100, // dwBrightness;
-  100, // dwContrast;
-  0, // dwCPType;
-  0, // dwCPCommand;
-  VP_TV_STANDARD_NTSC_M | VP_TV_STANDARD_NTSC_M_J | VP_TV_STANDARD_PAL_B | VP_TV_STANDARD_PAL_D | VP_TV_STANDARD_PAL_H | VP_TV_STANDARD_PAL_I | VP_TV_STANDARD_PAL_M | VP_TV_STANDARD_PAL_N |
-  VP_TV_STANDARD_SECAM_B | VP_TV_STANDARD_SECAM_D | VP_TV_STANDARD_SECAM_G | VP_TV_STANDARD_SECAM_H | VP_TV_STANDARD_SECAM_K | VP_TV_STANDARD_SECAM_K1 | VP_TV_STANDARD_SECAM_L |
-  VP_TV_STANDARD_NTSC_433 | VP_TV_STANDARD_PAL_G | VP_TV_STANDARD_PAL_60 | VP_TV_STANDARD_SECAM_L1, // dwCPStandard;
-  0, // dwCPKey;
-  0, // bCP_APSTriggerBits
-};
 
 #pragma code_seg( _INIT )
 
@@ -209,12 +179,13 @@ static VIDEOPARAMETERS_t tvsetup = {
  * 2024-II:
  * added VIDEOPARAMETERS support, mostly for DVD programs that want somehow
  * control TV out (usually disabled it).
+ * .885 (CRITIQUE_884 R10-206): removed again (no TV encoder on these boards).
  *
  **/
 LONG WINAPI __loadds Control(LPVOID lpDevice, UINT function,
   LPVOID lpInput, LPVOID lpOutput)
 {
-  LONG rc = -1;
+  LONG rc = 0; /* .888 (CRITIQUE_R15A_887 R10-283b): an unknown escape answers 0 (not supported), not -1 (an error), as R10-206 meant */
   
   dbg_printf("Control (16bit): %d (0x%x)\n", function, function);
   
@@ -225,7 +196,7 @@ LONG WINAPI __loadds Control(LPVOID lpDevice, UINT function,
     case QUERYESCSUPPORT:
     {
       WORD function_code = 0;
-      rc = 0; /* .728 (Fable's check of Gemini's review, #1): an unknown escape or no input answers 0, not supported (rc stayed -1: non-zero reads as supported) */
+      rc = 0; /* .728 (a second check of an outside review, #1): an unknown escape or no input answers 0, not supported (rc stayed -1: non-zero reads as supported) */
       if(!lpInput) break; /* v10.309 (review): as the other cases check it */
       function_code =  *((LPWORD)lpInput);
       switch(function_code)
@@ -237,10 +208,10 @@ LONG WINAPI __loadds Control(LPVOID lpDevice, UINT function,
         case VXGT_ESCAPE:
         case OPENGL_GETINFO:
         case OP_FBHDA_SETUP:
-        case MOUSETRAILS:
-        case VIDEOPARAMETERS:
           rc = 1;
           break;
+        /* .880 (CRITIQUE_R12_878 R10-142): MOUSETRAILS answered unsupported (the driver has no trails: the Mouse control panel offered
+         * pointer trails that never appeared) */
         case DCICOMMAND:
           rc = DD_HAL_VERSION;
           break;
@@ -373,7 +344,7 @@ LONG WINAPI __loadds Control(LPVOID lpDevice, UINT function,
   #endif
       //JH: mouse trails are disabled!
       //DIB_Control(lpDevice, MOUSETRAILS, lpInput, lpOutput);
-      rc = 1;
+      rc = 0; /* .880 (R10-142): not done, so not reported done */
       break;
     } /* MOUSETRAILS */
     case OP_FBHDA_SETUP: /* input: NULL, output: uint32  */
@@ -383,174 +354,20 @@ LONG WINAPI __loadds Control(LPVOID lpDevice, UINT function,
       lpOut[0] = hda_linear;
       dbg_printf("FBHDA request: %lX\n", hda_linear);
       
-      rc = 1;
+      rc = hda_linear ? 1 : 0; /* .888 (R10-283d): no mapping, not done */
       break;
     } /* OP_FBHDA_SETUP */
-    case VIDEOPARAMETERS:
-    {
-      VIDEOPARAMETERS_t __far *vps = ((VIDEOPARAMETERS_t __far *)lpInput);
-      rc = 0;
-      if(vps == NULL) break; /* v10.330 (review #67) */
-      
-      if(vps->dwCommand == VP_COMMAND_GET)
-      {
-        DWORD checkMask = vps->dwFlags & (VP_FLAGS_TV_MODE | VP_FLAGS_TV_STANDARD | VP_FLAGS_FLICKER | VP_FLAGS_OVERSCAN | VP_FLAGS_MAX_UNSCALED |
-        VP_FLAGS_POSITION | VP_FLAGS_BRIGHTNESS | VP_FLAGS_CONTRAST | VP_FLAGS_COPYPROTECT);
-        
-        if(checkMask == vps->dwFlags)
-        {
-          if(vps->dwFlags & VP_FLAGS_TV_MODE)
-          {
-            vps->dwMode = tvsetup.dwMode;
-            vps->dwAvailableModes = tvsetup.dwAvailableModes;
-          }
-          
-          if(vps->dwFlags & VP_FLAGS_TV_STANDARD)
-          {
-            vps->dwTVStandard = tvsetup.dwTVStandard;
-            vps->dwAvailableTVStandard = tvsetup.dwAvailableTVStandard;
-          }
-          
-          if(vps->dwFlags & VP_FLAGS_FLICKER)
-            vps->dwFlickerFilter = tvsetup.dwFlickerFilter;
-          
-          if(vps->dwFlags & VP_FLAGS_OVERSCAN)
-          {
-            vps->dwOverScanX = tvsetup.dwOverScanX;
-            vps->dwOverScanY = tvsetup.dwOverScanY;
-          }
-          
-          if(vps->dwFlags & VP_FLAGS_MAX_UNSCALED)
-          {
-            vps->dwMaxUnscaledX = tvsetup.dwMaxUnscaledX;
-            vps->dwMaxUnscaledY = tvsetup.dwMaxUnscaledY;
-          }
-          
-          if(vps->dwFlags & VP_FLAGS_POSITION)
-          {
-            vps->dwPositionX = tvsetup.dwPositionX;
-            vps->dwPositionY = tvsetup.dwPositionY;
-          }
-          
-          if(vps->dwFlags & VP_FLAGS_BRIGHTNESS)
-            vps->dwBrightness = tvsetup.dwBrightness;
-          
-          if(vps->dwFlags & VP_FLAGS_CONTRAST)
-            vps->dwContrast = tvsetup.dwContrast;
-          
-          
-          if(vps->dwFlags & VP_FLAGS_COPYPROTECT)
-          {
-            vps->dwCPType = tvsetup.dwCPType;
-            vps->dwCPStandard = tvsetup.dwCPStandard;
-            vps->bCP_APSTriggerBits = tvsetup.bCP_APSTriggerBits;
-          }
-          
-          rc = 1;
-        }
-      }
-      else if(vps->dwCommand == VP_COMMAND_SET)
-      {
-        /* v10.330 (review #136, #138, #185, #66): the whole request is checked before anything changes: only the flags SET acts on (not
-         * MAX_UNSCALED, which is read-only, nor unknown bits: 0, as GET answers them), a mode and a TV standard within the advertised masks,
-         * a copy-protection command known and its key matching; then it is committed at once. A wrong key is -1 with nothing changed.
-         * DEACTIVATE and CHANGE now do what they say (the state was assigned to itself). This is the driver's own record: no TV encoder. */
-        DWORD setMask = VP_FLAGS_TV_MODE | VP_FLAGS_TV_STANDARD | VP_FLAGS_FLICKER | VP_FLAGS_OVERSCAN |
-          VP_FLAGS_POSITION | VP_FLAGS_BRIGHTNESS | VP_FLAGS_CONTRAST | VP_FLAGS_COPYPROTECT;
-        rc = 1;
-        if(vps->dwFlags & ~setMask) rc = 0;
-        if(rc > 0 && (vps->dwFlags & VP_FLAGS_TV_MODE) && (!vps->dwMode || (vps->dwMode & ~tvsetup.dwAvailableModes))) rc = 0;
-        if(rc > 0 && (vps->dwFlags & VP_FLAGS_TV_STANDARD) && (!vps->dwTVStandard || (vps->dwTVStandard & ~tvsetup.dwAvailableTVStandard))) rc = 0;
-        if(rc > 0 && (vps->dwFlags & VP_FLAGS_COPYPROTECT))
-        {
-          switch(vps->dwCPCommand)
-          {
-            case VP_CP_CMD_ACTIVATE:
-              break;
-            case VP_CP_CMD_DEACTIVATE:
-            case VP_CP_CMD_CHANGE:
-              if(tvsetup.dwCPCommand == VP_CP_CMD_ACTIVATE && tvsetup.dwCPKey != vps->dwCPKey) rc = -1;
-              break;
-            default:
-              rc = 0;
-              break;
-          }
-        }
-        if(rc > 0)
-        {
-          if(vps->dwFlags & VP_FLAGS_TV_MODE)
-            tvsetup.dwMode = vps->dwMode;
-          
-          if(vps->dwFlags & VP_FLAGS_TV_STANDARD)
-            tvsetup.dwTVStandard = vps->dwTVStandard;
-  
-          if(vps->dwFlags & VP_FLAGS_FLICKER)
-            tvsetup.dwFlickerFilter = vps->dwFlickerFilter;
-          
-          if(vps->dwFlags & VP_FLAGS_OVERSCAN)
-          {
-            tvsetup.dwOverScanX = vps->dwOverScanX;
-            tvsetup.dwOverScanY = vps->dwOverScanY;
-          }
-  
-          if(vps->dwFlags & VP_FLAGS_POSITION)
-          {
-            tvsetup.dwPositionX = vps->dwPositionX;
-            tvsetup.dwPositionY = vps->dwPositionY;
-          }
-  
-          if(vps->dwFlags & VP_FLAGS_BRIGHTNESS)
-            tvsetup.dwBrightness = vps->dwBrightness;
-          
-          if(vps->dwFlags & VP_FLAGS_CONTRAST)
-            tvsetup.dwContrast = vps->dwContrast;
-  
-          if(vps->dwFlags & VP_FLAGS_COPYPROTECT)
-          {
-            switch(vps->dwCPCommand)
-            {
-              case VP_CP_CMD_ACTIVATE:
-                tvsetup.dwCPCommand = VP_CP_CMD_ACTIVATE;
-                tvsetup.dwCPType    = vps->dwCPType;
-                tvsetup.dwCPKey     = vps->dwCPKey;
-                tvsetup.bCP_APSTriggerBits = vps->bCP_APSTriggerBits;
-                break;
-              case VP_CP_CMD_DEACTIVATE:
-                if(tvsetup.dwCPCommand == VP_CP_CMD_ACTIVATE) tvsetup.dwCPCommand = VP_CP_CMD_DEACTIVATE;
-                break;
-              case VP_CP_CMD_CHANGE:
-                if(tvsetup.dwCPCommand == VP_CP_CMD_ACTIVATE)
-                {
-                  tvsetup.dwCPType = vps->dwCPType;
-                  tvsetup.bCP_APSTriggerBits = vps->bCP_APSTriggerBits;
-                }
-                break;
-            }
-          }
-        }
-      }
-    
-      if(rc < 0) /* return RC and don't pass to DIB */
-      {
-        return rc;
-      }
-      
-      break;
-    } /* VIDEOPARAMETERS */
+    /* .885 (CRITIQUE_884 R10-206): VIDEOPARAMETERS removed (no TV encoder: the record, SET and copy-protection ACTIVATE answered with nothing
+     * behind them, as MOUSETRAILS before, R10-142): the escape falls to the default, 0, and QUERYESCSUPPORT says unsupported */
     case QUERYDIBSUPPORT:
     {
       dbg_printf("QUERYDIBSUPPORT -> DIB\n");
       return DIB_Control(lpDevice, function, lpInput, lpOutput);
-      break;
     } /* QUERYDIBSUPPORT */
+    default:
+      dbg_printf("Control: unknown code: %d\n", function);
+      break;
   } /* switch */
- 
-# if DBGPRINT
-  if(rc < 0)
-  {
-    dbg_printf("Control: unknown code: %d\n", function);
-  }
-# endif
   /* JH: it's probably not good idea to pass unknown commands directly to DIB  */
   return rc;
 }

@@ -346,8 +346,7 @@ static void vbo_exec_fixup_vertex( GLcontext *ctx,
  */
 /* VX855 v10.500 (ACCEL_OPENGL_FASTVTX; Fable's list, Quake 2's glVertex3fv a vertex): the vertex copied into the buffer as 32-bit words
  * from pointers kept in registers, four at a time (Watcom's loop below read the size and both pointers again for every float and moved
- * each through the x87). The same words (a signalling NaN is no longer made quiet by the x87 on the way). 0: the loop as Mesa's */
-int _vbo_vx855_fastvtx = 1;
+ * each through the x87). The same words (a signalling NaN is no longer made quiet by the x87 on the way). .894 (R10-368a): the only form (Mesa's loop deleted) */
 
 #define ATTR( A, N, V0, V1, V2, V3 )				\
 do {								\
@@ -367,7 +366,7 @@ do {								\
    if ((A) == 0) {						\
       GLuint i;							\
 								\
-      if (_vbo_vx855_fastvtx) {					\
+      {								\
 	 GLuint *d_ = (GLuint *) exec->vtx.vbptr;		\
 	 const GLuint *s_ = (const GLuint *) exec->vtx.vertex;	\
 	 i = exec->vtx.vertex_size;				\
@@ -377,12 +376,6 @@ do {								\
 	    d_[2] = s_[2]; d_[3] = s_[3];			\
 	 }							\
 	 for (; i; i--) *d_++ = *s_++;				\
-      }								\
-      else {							\
-      for (i = 0; i < exec->vtx.vertex_size; i++)		\
-	 exec->vtx.vbptr[i] = exec->vtx.vertex[i];		\
-								\
-      exec->vtx.vbptr += exec->vtx.vertex_size;			\
       }								\
       exec->ctx->Driver.NeedFlush |= FLUSH_STORED_VERTICES;	\
 								\

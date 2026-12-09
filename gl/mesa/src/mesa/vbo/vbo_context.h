@@ -80,6 +80,11 @@ struct vbo_context {
     * is responsible for initiating any fallback actions required:
     */
    vbo_draw_func draw_prims;
+
+   /* VXGL .837 (the advisor's MASTER_836D L14): vbo_rebase.c's kept blocks, per context (process statics: two drawing threads shared them) */
+   void *vx_rb_block[2];
+   GLuint vx_rb_cap[2];
+   int vx_rb_busy[2];
 };
 
 

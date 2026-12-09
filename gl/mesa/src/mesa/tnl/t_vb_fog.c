@@ -57,7 +57,12 @@ static GLfloat inited = 0;
 do {									\
    GLfloat f = (GLfloat) (narg * (1.0/FOG_INCR));			\
    GLint k = vx_itrunc(f); /* VX855 v10.483 */				\
-   if (k > FOG_EXP_TABLE_SIZE-2) 					\
+   if (!(f >= 0.0F))	/* VXGL .817 (first audit M4): a negative	\
+                         * fog coordinate (or a NaN): exp of a	\
+                         * negative power, the table read before	\
+                         * its start */					\
+      result = 1.0F;							\
+   else if (k > FOG_EXP_TABLE_SIZE-2) 					\
       result = (GLfloat) EXP_FOG_MAX;					\
    else									\
       result = exp_table[k] + (f-k)*(exp_table[k+1]-exp_table[k]);	\
@@ -205,15 +210,22 @@ run_fog_stage(GLcontext *ctx, struct tnl_pipeline_stage *stage)
          /* fog coordinates = eye Z coordinates - need to copy for ABS */
 	 input = &store->fogcoord;
 
-	 if (VB->EyePtr->size < 2)
-	    _mesa_vector4f_clean_elem( VB->EyePtr, VB->Count, 2 );
-
 	 input->stride = 4 * sizeof(GLfloat);
 	 input->count = VB->EyePtr->count;
-	 coord = VB->EyePtr->start;
-	 for (i = 0 ; i < VB->EyePtr->count; i++) {
-	    input->data[i][0] = FABSF(coord[2]);
-	    STRIDE_F(coord, VB->EyePtr->stride);
+	 if (VB->EyePtr->size < 3) {
+	    /* VX855 .802: eye coordinates of two components (glVertex2 under a modelview matrix that makes no z, or the identity, where
+	     * these are the application's own array) have no z to read: it is 0. The loop below read the float after each vertex's y,
+	     * the next vertex's x or what the store held from another draw, and four bytes past the array for the last one (Mesa
+	     * guarded with size < 2, which no vertex has, and by writing a z into the vertices, which here may be the application's). */
+	    for (i = 0 ; i < VB->EyePtr->count; i++)
+	       input->data[i][0] = 0.0F;
+	 }
+	 else {
+	    coord = VB->EyePtr->start;
+	    for (i = 0 ; i < VB->EyePtr->count; i++) {
+	       input->data[i][0] = FABSF(coord[2]);
+	       STRIDE_F(coord, VB->EyePtr->stride);
+	    }
 	 }
       }
    }

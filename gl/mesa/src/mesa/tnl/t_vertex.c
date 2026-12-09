@@ -285,12 +285,6 @@ static void invalidate_funcs( struct tnl_clipspace *vtx )
    vtx->new_inputs = ~0;
 }
 
-/* VX855 v10.481: the emit chosen again (the host tests switch _tnl_vx855_emit) */
-void _tnl_vx855_reemit( GLcontext *ctx )
-{
-   invalidate_funcs( GET_VERTEX_STATE(ctx) );
-}
-
 GLuint _tnl_install_attrs( GLcontext *ctx, const struct tnl_attr_map *map,
 			   GLuint nr, const GLfloat *vp, 
 			   GLuint unpacked_size )
@@ -390,13 +384,22 @@ static void update_input_ptrs( GLcontext *ctx, GLuint start )
    const GLuint count = vtx->attr_count;
    GLuint j;
    
+   /* VX855 .802: the emit chosen again when an input's stride or size is not the one it was chosen for. Mesa asserted they were the
+    * same, on the rule that a stage's output changes only with the state or an input's size or stride; its own lighting and normal
+    * stages break it (a draw of one vertex gives a lit colour of stride 0, the next draw of the same arrays one of stride 16), and the
+    * emit then read every vertex's colour from the first (or, with the assertion compiled in as in VXGL.DLL, ended the program). */
+   if (vtx->emit != choose_emit_func) {
+      for (j = 0; j < count; j++) {
+	 const GLvector4f *vptr = VB->AttribPtr[a[j].attrib];
+	 if (a[j].inputstride != vptr->stride || a[j].inputsize != vptr->size) {
+	    vtx->emit = choose_emit_func;
+	    break;
+	 }
+      }
+   }
+
    for (j = 0; j < count; j++) {
       GLvector4f *vptr = VB->AttribPtr[a[j].attrib];
-
-      if (vtx->emit != choose_emit_func) {
-	 assert(a[j].inputstride == vptr->stride);
-	 assert(a[j].inputsize == vptr->size);
-      }
 
       a[j].inputptr = ((GLubyte *)vptr->data) + start * vptr->stride;
    }
@@ -426,18 +429,26 @@ void _tnl_build_vertices( GLcontext *ctx,
    /* VX855 v10.501: the colours still bytes (t_draw.c): the layout's byte emit, with the array's own stride for the colour; else made floats first */
    if (_tnl_vx855_ub_is_active(ctx)) {
       tnl_emit_func f;
-      if (vtx->emit == choose_emit_func) {
-         /* the layout's inputs as choose_emit_func takes them (it runs again at the next draw that emits floats) */
+      int sized = 0;
+      {
+         /* the layout's inputs as choose_emit_func takes them (it runs again at the next draw that emits floats). .837 (the advisor's
+          * MASTER_836D M4): each attribute's stride stored for every draw, not only when emit is choose_emit_func (a float-colour draw
+          * then a byte-colour one with other strides stepped the texcoords and the position by the cached stride: a wrong picture or an
+          * over-read); a size that changed takes the float path (the byte emit was built for the old sizes) */
          struct vertex_buffer *VB = &TNL_CONTEXT(ctx)->vb;
          GLuint j;
          for (j = 0; j < vtx->attr_count; j++) {
             GLvector4f *vptr = VB->AttribPtr[vtx->attr[j].attrib];
             vtx->attr[j].inputstride = vptr->stride;
-            vtx->attr[j].inputsize = vptr->size;
-            vtx->attr[j].emit = vtx->attr[j].insert[vptr->size - 1];
+            if (vtx->emit == choose_emit_func) {
+               vtx->attr[j].inputsize = vptr->size;
+               vtx->attr[j].emit = vtx->attr[j].insert[vptr->size - 1];
+            }
+            else if (vtx->attr[j].inputsize != vptr->size)
+               sized = 1;
          }
       }
-      f = _tnl_vx855_ub_emit( ctx );
+      f = sized ? 0 : _tnl_vx855_ub_emit( ctx );
       if (f) {
          GLuint keep = vtx->attr[1].inputstride;
          tnl_emit_func e = vtx->emit;

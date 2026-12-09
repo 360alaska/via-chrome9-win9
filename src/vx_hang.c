@@ -1,3 +1,4 @@
+/* VXHANG v1.5 (driver .870, REVIEW_868B 79f): the running build in the header, from the VxD (BC 75 word 1). */
 /* VXHANG v1.4 (driver .785: it starts the VxD's sampler itself (E784B's run had 0 samples: only VXD3DMON started it), so the file shows where the stopped thread is executing; the sampler is stopped when this program ends). VXHANG v1.3 (driver .784B: E783's DX8H.BAT left no VXHANG.TXT: Direct3D 8's caps were read before the first write, and that call waited on DirectDraw, held by the stopped program. The caps are read by a thread of their own now, 20 seconds in; the file says when that call has not come back). VXHANG v1.2 (driver .772: the VxD sampler's last 64 samples (where each thread was executing, while VXD3DMON's sampler runs) and the modules of every program that has Direct3D 8 loaded, so an address names its module). VXHANG v1.1 (driver .771: Direct3D 8's caps for the HAL device read once at the start; words 636-643, the callback lock's holder and the DirectDraw callback entered). VXHANG v1.0 (driver .770): a watcher for a program that stops inside the driver. A console program that prints nothing once started (nothing here needs
  * the 16-bit side, which a stuck DirectDraw call holds): once a second it reads the HAL's status words (VX_D3D_QueryPhases, the copy of
  * VXDDRAW.DLL in the system folder: its data is shared with the game's) and every two seconds writes VXHANG.TXT whole: a line a second
@@ -12,6 +13,7 @@
 #include "vx_smp.h"
 #define NW 646
 #define KEEP 240
+static DWORD vxd_build; /* v1.5 */
 static DWORD ring[KEEP][28],hist[6][NW],nline,nhist;
 static DWORD caps8[76],caps_hr=0xFFFFFFFFUL;
 /* Direct3D 8's own answer for adapter 0's HAL device (IDirect3D8::GetDeviceCaps, vtable slot 13): what a program sizes its buffers by */
@@ -69,6 +71,7 @@ int main(int argc,char **argv) {
  if(m&&v!=INVALID_HANDLE_VALUE){DWORD in[4],o[2],got=0,pe;const BYTE *b=(const BYTE*)m;pe=*(const DWORD*)(b+0x3C);
   in[0]=1;in[1]=(DWORD)b;in[2]=*(const DWORD*)(b+pe+24+56);in[3]=1;smp_on=DeviceIoControl(v,VX_IOCTL_SAMPLE,in,16,o,8,&got,0)&&got==8&&o[0]==VX_SMP_VERSION&&o[1];}
  {DWORD tid;HANDLE th=CreateThread(0,0,caps_thread,0,0,&tid);if(th)CloseHandle(th);}
+ {DWORD in2=0x75,o2[8],g2=0;memset(o2,0,sizeof(o2));if(v!=INVALID_HANDLE_VALUE&&DeviceIoControl(v,0x85500022UL,&in2,4,o2,32,&g2,0))vxd_build=o2[1];} /* v1.5 (.870, REVIEW_868B 79f): the running build, from the VxD */
  t0=GetTickCount();
  for(s=0;s<secs;s++){
   DWORD got=0,k;FILE *f;
@@ -79,7 +82,7 @@ int main(int argc,char **argv) {
   if((s&1)||s+1==secs){
    f=fopen("VXHANG.TXT","wb");
    if(f){DWORD a=nline>KEEP?nline-KEEP:0,i;
-    fprintf(f,"VXHANG v1.4 (driver .785): the sampler %s; %s; QueryPhases %s; %lu s of %lu\r\n",smp_on?"started":"NOT STARTED (IRQ 8 taken, or no answer)",m?dll:"VXDDRAW.DLL not loaded",ph?"found":"not found",s+1,secs);
+    fprintf(f,"VXHANG v1.5: the VxD's build .%lu; the sampler %s; %s; QueryPhases %s; %lu s of %lu\r\n",vxd_build,smp_on?"started":"NOT STARTED (IRQ 8 taken, or no answer)",m?dll:"VXDDRAW.DLL not loaded",ph?"found":"not found",s+1,secs);
     fprintf(f,"ms words | in-call calls place cmd-offset op|n<<8 cmds-this-call k0 split|more<<1 tn_draw range-tri call-start-tick last-answer failed err-offset submit tn_P | 636: lock-holder turned-away holder-line refused-line holder-thread since dd-callback(|100 returned) dd-entries last-lock-line lock-takes\r\n");
     for(i=a;i<nline;i++){const DWORD *r=ring[i%KEEP];fprintf(f,"%7lu %3lu |",r[0],r[1]);for(k=0;k<26;k++)fprintf(f," %lX",r[2+k]);fprintf(f,"\r\n");}
     fprintf(f,"tick now %08lX\r\n",GetTickCount());

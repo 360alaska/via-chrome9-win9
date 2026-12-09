@@ -26,7 +26,7 @@ RG=(U*9).in_dll(lib,'vx_d3d_tn_range');RON=U.in_dll(lib,'vx_d3d_tn_range_on');RW
 f2u=lambda f:struct.unpack('<I',struct.pack('<f',f))[0]
 def ctx():
  t=Contract('test_tnl');t.setUp()
- for n,v in [('vx_d3d_feat',ALLF),('vx_d3d_tnl',1),('vx_d3d_prepack',1),('vx_d3d_ixpass',1),('vx_d3d_indexed',1)]:U.in_dll(lib,n).value=v
+ for n,v in [('vx_d3d_tnl',1),('vx_d3d_prepack',1),('vx_d3d_ixpass',1),('vx_d3d_indexed',1)]:U.in_dll(lib,n).value=v
  return t
 u2f=lambda u:struct.unpack('<f',struct.pack('<I',u))[0]
 def tris(t,vp=None):

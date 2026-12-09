@@ -47,6 +47,9 @@ _mesa_PointSize( GLfloat size )
    GET_CURRENT_CONTEXT(ctx);
    ASSERT_OUTSIDE_BEGIN_END(ctx);
 
+   { union { GLfloat f; GLuint u; } nq; nq.f = size;
+     if ((nq.u & 0x7fffffffU) > 0x7f800000U)
+        size = 1.0F; } /* VXGL .845 (review of .845, 8): a NaN size (it passes the test below) as 1, on the engine and in swrast alike */
    if (size <= 0.0) {
       _mesa_error( ctx, GL_INVALID_VALUE, "glPointSize" );
       return;

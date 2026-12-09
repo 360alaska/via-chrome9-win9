@@ -107,12 +107,17 @@ class LEImage:
   self.ddb_address=self.bases[ddbobj-1]+ddboff
   ddb=self.objects[ddbobj-1]['data'][ddboff:ddboff+80]
   assert u16(ddb,6)==0x4333 and ddb[12:20].rstrip(b' \0')==b'VX85598'
-  self.symbols={}
+  self.symbols={};st={}
   for line in (MAP_PATH/'VX85598_VXD.map').read_text().splitlines():
    m=re.match(r'(\d{4}):([0-9a-fA-F]{8})[ *+]*\s+(\S+)',line)
    if m:
     objnum,off,name=int(m[1]),int(m[2],16),m[3]
     if 0<objnum<=len(self.bases):self.symbols[name]=self.bases[objnum-1]+off
+   else:
+    m=re.match(r'(\d{4}):([0-9a-fA-F]{8})s\s+(\S+)',line) # .894: a static the map names once (a test sets one: vesa_modes_cnt)
+    if m and 0<int(m[1])<=len(self.bases):st.setdefault(m[3],[]).append(self.bases[int(m[1])-1]+int(m[2],16))
+  for name,a in st.items():
+   if len(a)==1 and name not in self.symbols:self.symbols[name]=a[0]
   assert self.symbols['VXD_DDB']==self.ddb_address
   self.ddb=ddb
 

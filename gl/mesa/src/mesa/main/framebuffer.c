@@ -400,10 +400,12 @@ _mesa_update_draw_buffer_bounds(GLcontext *ctx)
       if (ctx->Scissor.Y > buffer->_Ymin) {
 	 buffer->_Ymin = ctx->Scissor.Y;
       }
-      if (ctx->Scissor.X + ctx->Scissor.Width < buffer->_Xmax) {
+      /* VX .897 (CRITIQUE_R16D_896 R10-370): the right and bottom edges added in 64 bits: glScissor(1, 1, INT_MAX, INT_MAX) overflowed
+       * the int sum to a negative edge (an empty box: nothing drawn). A sum below _Xmax / _Ymax fits in an int */
+      if ((long long)ctx->Scissor.X + ctx->Scissor.Width < buffer->_Xmax) {
 	 buffer->_Xmax = ctx->Scissor.X + ctx->Scissor.Width;
       }
-      if (ctx->Scissor.Y + ctx->Scissor.Height < buffer->_Ymax) {
+      if ((long long)ctx->Scissor.Y + ctx->Scissor.Height < buffer->_Ymax) {
 	 buffer->_Ymax = ctx->Scissor.Y + ctx->Scissor.Height;
       }
       /* finally, check for empty region */

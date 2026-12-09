@@ -46,6 +46,7 @@ typedef struct {
 
 extern WORD FixModeInfo( LPMODEDESC lpMode );
 extern int PhysicalEnable( void );
+extern int wPhysUntouched; /* .900 (R10-378) */
 extern void PhysicalDisable( void );
 extern void FAR SetRAMDAC_far( UINT bStart, UINT bCount, RGBQUAD FAR *lpPal );
 extern void ReadDisplayConfig( void );
@@ -95,7 +96,6 @@ typedef struct FBHDA FBHDA_t;
 
 extern FBHDA_t __far * hda;
 extern DWORD hda_linear;
-extern DWORD mouse_buf_lin;
 extern void __far* mouse_buf;
 extern BOOL mouse_vxd;
 
@@ -117,7 +117,7 @@ extern void CallVDD( unsigned Function );
     "call dword ptr VDDEntryPoint"  \
     "pop    ebx"                    \
     "pop    eax"                    \
-    parm [ax];
+    parm [ax] modify [cx dx si di es]; /* .885 (R10-222): the VDD entry may change them (EAX, EBX kept by the pushes) */
 
 /* DirectDraw support */
 BOOL DDCreateDriverObject(int bReset);

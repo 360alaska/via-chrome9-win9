@@ -107,7 +107,7 @@ def run(sc,fast,indexed=1):
  ON('vx_d3d_tn_dense_on').value=1 if fast else 0;ON('vx_d3d_tn_soa_on').value=1 if fast else 0
  ON('vx_d3d_tn_fastix').value=1 if fast else 0 # .680: tn_ix's block path on the fast side only (.682: the engine's cull removed)
  t=B();t.setUp()
- for n,v in [('vx_d3d_feat',T.ALLF),('vx_d3d_tnl',1),('vx_d3d_prepack',indexed),('vx_d3d_ixpass',indexed),('vx_d3d_indexed',indexed)]:ON(n).value=v
+ for n,v in [('vx_d3d_tnl',1),('vx_d3d_prepack',indexed),('vx_d3d_ixpass',indexed),('vx_d3d_indexed',indexed)]:ON(n).value=v
  t._stages([(7,4,2,0,2,2,0,0)],spec=1)
  t.calls.clear();rc=t.run_dp2(pre+draw+draw,vs,stride=st,fvf=fvf)
  for p in t.calls:

@@ -1,4 +1,6 @@
-/* VXD3DMON v10.88 (driver .768: the reworked T&L's range path, QueryPhases 601-611; the DirectX 8 DDI, 560-600). VXD3DMON v10.87 (driver .758: which code generation). VXD3DMON v10.82 (driver .756: the material-only set-up). VXD3DMON v10.81 (driver .755: why set-ups are full, how triangles come, the render-state probes). VXD3DMON v10.80 (driver .752: the cached boxes and the HAL's vertex buffers). VXD3DMON v10.79 (driver .750: the pinned-kernels line). VXD3DMON v10.78 (driver .749: the A/B lines gone). VXD3DMON v10.77 (driver .748: the A/B value line). VXD3DMON v10.76 (driver .747: the triangle-cull kernel line). VXD3DMON v10.75 (driver .746: which T&L kernels). VXD3DMON v10.74 (driver .743: which tnk_pos). VXD3DMON v10.73 (driver .742: the T&L's kept commands, culled draws' spans, the tile light test). VXD3DMON v10.72 (driver .737: HOLD, every program that draws until a key or the time limit: ALL.BAT's 3DMark step). VXD3DMON v10.71 (driver .736: the CPU clears line). VXD3DMON v10.70 (driver .733: the table-fog line, ACCEL_D3D_TFOG). VXD3DMON v10.69 (driver .729: the triangle-loop kernel's line gone with it). VXD3DMON v10.68 (driver .727: the triangle-loop kernel counts). VXD3DMON v10.67 (driver .724: the q-into-W count). VXD3DMON v10.66 (driver .723: the q = 1 plain-layout counts). VXD3DMON v10.65 (driver .722: rhw NaN / infinity named, the rhw-1 line's label). VXD3DMON v10.64 (driver .720: RECAT=G by batched primitives a second, as the per-second lines show them divided by the second's length). VXD3DMON v10.63 (driver .718: RECAT=Gs counts from the first second of 50,000 batched primitives or more (v10.64; v10.63's 1,500 engine packets a second never came), the game's own drawing, not from the start; REC over 64 said; the T&L's deferred side planes counted). VXD3DMON v10.62 (driver .706 VX800 fix: the sampler clock's NMI line). VXD3DMON v10.61 (driver .703: whole-range draws past the viewport). VXD3DMON v10.60 (driver .702: the band's draws with and without codes, mode 2). VXD3DMON v10.59 (driver .701: the T&L set-ups with and without the guard band). VXD3DMON v10.58 (driver .698: the guard band's state). VXD3DMON v10.57 (driver .695: IGA2 in the ring, late ring flips). VXD3DMON v10.56 (driver .692: the probe-fill line removed with the probes). VXD3DMON v10.55 (driver .689: where a ring flip stopped, IGA2's blank, 200h). VXD3DMON v10.54 (driver .688: the display FIFO registers written again after a reset). VXD3DMON v10.53 (driver .686: the display at the first ring hang: CR32, IGA1's line, the ring-flip arm). VXD3DMON v10.52 (driver .682: the engine cull's and the prefetch switch's lines removed). VXD3DMON v10.51 (driver .681: the T&L gather's prefetch switch shown). VXD3DMON v10.50 (driver .680: the engine's back-face cull). VXD3DMON v10.49 (driver .677: the four .676 T&L switches shown). VXD3DMON v10.48 (driver .676: culled before lighting, ACCEL_D3D_PRECULL and ACCEL_D3D_IXSKIP). VXD3DMON v10.47 (driver .675: the corners of clipped triangles lit in groups, ACCEL_D3D_PRECLIP). VXD3DMON v10.46 (driver .668: says when another program cleared the VxD's per-run counters while it watched; the third-coordinate-set draws drawn on the second set). VXD3DMON v10.45 (driver .667: the ring-flip waits that went past 100 ms on progress, and whether ring flips were given up for the boot). VXD3DMON v10.44 (driver .661: stages 1 and 2 of the last primitive left out; the HAL-by-function profile for windowed programs: the VxD ends a sampler frame at each Present to the primary when no flip came). VXD3DMON v10.43 (driver .657: the RUN program's handle closed at the end). VXD3DMON v10.42 (driver .655: RUN <command>: the program started by VXD3DMON once it has attached and cleared its counters, and
+/* VXD3DMON v11.18 (driver .900D): the S169 line gone. VXD3DMON v11.17 (driver .900C): the pink draws' line (QueryPhases 1197-1202). VXD3DMON v11.16 (driver .900B): R10-410c's count (QueryPhases 1196); the S181 line gone. VXD3DMON v11.15 (driver .900A, R10-410): the colour key's line (QueryPhases 1188, 948-950) and the 0x1000 drops by site (1189-1195); 0x1000 no longer called "cube map". VXD3DMON v11.14 (driver .900A, SPEED_MW_899): S168 / S169 / S181's counts and MON-1 to MON-6 (QueryPhases 1154-1187: the gather's near-plane triangles, lit draws by point light, the HAL's memory probes, packets a T&L draw and texture-only template changes; TEXDBG BC 9A0-9B0: the 2D idle waits by entry; this run's ring-flip waits; KERNEL32's hot lines named by export). VXD3DMON v11.13 (driver .883): the fourth speed word and the R10-188 / R10-196 counts (QueryPhases 1148-1150); the .880-.882 words gone. VXD3DMON v11.12 (driver .882): the third speed word (QueryPhases 1147). VXD3DMON v11.11 (driver .881): the second speed word (QueryPhases 1146). VXD3DMON v11.10 (driver .880): the speed items (QueryPhases 1137-1145). VXD3DMON v11.09 (driver .878): the range path's draws left to the gather (QueryPhases 1130-1136) and the T&L's vertices written once (SPD878, 1122-1129). VXD3DMON v11.08 (driver .850): the texture tombstones (QueryPhases 924-941, REVIEW_849F 33c) and QueryPhases 477 / 496. VXD3DMON v11.07 (driver .849): the texture history from 256 events, the handle wipes kept (QueryPhases 915). VXD3DMON v11.06 (driver .848): the 8-word vertex line removed (the form deleted). VXD3DMON v11.05 (driver .846): RATE= figures in ms (scaled, not a note). VXD3DMON v11.04 (driver .845): RATE=1024 / 2048 / 4096 / 8192 (the sampler's RTC rate); the .843 / .844 counters in SAMPLE runs too. VXD3DMON v11.03 (driver .844): the HAL's lines named by offset when VXDDRAW.MAP is missing (the report stopped there); the Vice City items' counters (SETRENDERTARGET skips, near and far clipping, block rejection). VXD3DMON v11.02 (driver .843): why a texture was not samplable (no slot, a slot with no description, ...) and the textures' registration history.
+ * VXD3DMON v11.01 (driver .837): the writer's ring-room waits (count, ms, share of the time between flips) in the frame lines. VXD3DMON v11.00 (driver .836): why Direct3D set-ups were rebuilt (QueryPhases 758-782). VXD3DMON v10.99 (driver .835): VXGL.DLL by function (VXGL.MAP beside it). VXD3DMON v10.98 (driver .834). VXD3DMON v10.97 (driver .833). VXD3DMON v10.96 (driver .832). VXD3DMON v10.95 (driver .831B: the give-up guard line). VXD3DMON v10.94 (driver .831: the waits carried by the drawing units' busy bits on the ring-wait line). VXD3DMON v10.92 (driver .815: the DirectX 8 calls' sizes and why each segment was sent). VXD3DMON v10.91 (driver .814: how the DirectX 8 interface's calls come, and the buffer Locks between them). VXD3DMON v10.90 (driver .813: the version it prints (v10.89 still printed v10.88), the buffer table's size (8192 from .810B), the deleted
+ * TEXBLT records and DirectX 3 callbacks off the tables line, and a program RUN started closed at the time limit). VXD3DMON v10.89 (driver .810: the texture tables, mip chain placement and the DirectX 3 callbacks, QueryPhases 612-619, 646-651). VXD3DMON v10.88 (driver .768: the reworked T&L's range path, QueryPhases 601-611; the DirectX 8 DDI, 560-600). VXD3DMON v10.87 (driver .758: which code generation). VXD3DMON v10.82 (driver .756: the material-only set-up). VXD3DMON v10.81 (driver .755: why set-ups are full, how triangles come, the render-state probes). VXD3DMON v10.80 (driver .752: the cached boxes and the HAL's vertex buffers). VXD3DMON v10.79 (driver .750: the pinned-kernels line). VXD3DMON v10.78 (driver .749: the A/B lines gone). VXD3DMON v10.77 (driver .748: the A/B value line). VXD3DMON v10.76 (driver .747: the triangle-cull kernel line). VXD3DMON v10.75 (driver .746: which T&L kernels). VXD3DMON v10.74 (driver .743: which tnk_pos). VXD3DMON v10.73 (driver .742: the T&L's kept commands, culled draws' spans, the tile light test). VXD3DMON v10.72 (driver .737: HOLD, every program that draws until a key or the time limit: ALL.BAT's 3DMark step). VXD3DMON v10.71 (driver .736: the CPU clears line). VXD3DMON v10.70 (driver .733: the table-fog line, ACCEL_D3D_TFOG). VXD3DMON v10.69 (driver .729: the triangle-loop kernel's line gone with it). VXD3DMON v10.68 (driver .727: the triangle-loop kernel counts). VXD3DMON v10.67 (driver .724: the q-into-W count). VXD3DMON v10.66 (driver .723: the q = 1 plain-layout counts). VXD3DMON v10.65 (driver .722: rhw NaN / infinity named, the rhw-1 line's label). VXD3DMON v10.64 (driver .720: RECAT=G by batched primitives a second, as the per-second lines show them divided by the second's length). VXD3DMON v10.63 (driver .718: RECAT=Gs counts from the first second of 50,000 batched primitives or more (v10.64; v10.63's 1,500 engine packets a second never came), the game's own drawing, not from the start; REC over 64 said; the T&L's deferred side planes counted). VXD3DMON v10.62 (driver .706 VX800 fix: the sampler clock's NMI line). VXD3DMON v10.61 (driver .703: whole-range draws past the viewport). VXD3DMON v10.60 (driver .702: the band's draws with and without codes, mode 2). VXD3DMON v10.59 (driver .701: the T&L set-ups with and without the guard band). VXD3DMON v10.58 (driver .698: the guard band's state). VXD3DMON v10.57 (driver .695: IGA2 in the ring, late ring flips). VXD3DMON v10.56 (driver .692: the probe-fill line removed with the probes). VXD3DMON v10.55 (driver .689: where a ring flip stopped, IGA2's blank, 200h). VXD3DMON v10.54 (driver .688: the display FIFO registers written again after a reset). VXD3DMON v10.53 (driver .686: the display at the first ring hang: CR32, IGA1's line, the ring-flip arm). VXD3DMON v10.52 (driver .682: the engine cull's and the prefetch switch's lines removed). VXD3DMON v10.51 (driver .681: the T&L gather's prefetch switch shown). VXD3DMON v10.50 (driver .680: the engine's back-face cull). VXD3DMON v10.49 (driver .677: the four .676 T&L switches shown). VXD3DMON v10.48 (driver .676: culled before lighting, ACCEL_D3D_PRECULL and ACCEL_D3D_IXSKIP). VXD3DMON v10.47 (driver .675: the corners of clipped triangles lit in groups, ACCEL_D3D_PRECLIP). VXD3DMON v10.46 (driver .668: says when another program cleared the VxD's per-run counters while it watched; the third-coordinate-set draws drawn on the second set). VXD3DMON v10.45 (driver .667: the ring-flip waits that went past 100 ms on progress, and whether ring flips were given up for the boot). VXD3DMON v10.44 (driver .661: stages 1 and 2 of the last primitive left out; the HAL-by-function profile for windowed programs: the VxD ends a sampler frame at each Present to the primary when no flip came). VXD3DMON v10.43 (driver .657: the RUN program's handle closed at the end). VXD3DMON v10.42 (driver .655: RUN <command>: the program started by VXD3DMON once it has attached and cleared its counters, and
  * watched until it ends: the order a test needs (board, .654: VXD3DMON started after VXTLP's device was drawing, one of its textures
  * stopped resolving and VXTLP hung with the machine), and no key to press after it). VXD3DMON v10.41 (driver .652: the T&L's group kernels apart; why draws go one vertex at a time). VXD3DMON v10.40 (driver .651: the T&L by part). VXD3DMON v10.39 (driver .649: target and depth surfaces destroyed while bound, unbound not lost). VXD3DMON v10.38 (driver .647: the T&L set-ups built, made again for the world matrix, kept; groups lit by point lights). VXD3DMON v10.37 (driver .646: the state-not-done line's causes). VXD3DMON v10.36 (driver .643: the T&L's vertices finished one at a time). VXD3DMON v10.35 (driver .642: the primitives drawn with an infinite z, the T&L's draws taken in order). VXD3DMON v10.34 (driver .641: the primitives left out for a bad vertex by who made the vertices, with the last vertex of each kind). VXD3DMON v10.33 (driver .612: where the fetcher stood at the first four hangs, stall_report). VXD3DMON v10.32 (driver .580: the build number). VXD3DMON v10.31 (driver .579: the build number). VXD3DMON v10.30 (driver .578: the build number). VXD3DMON v10.29 (driver .577: the build number). VXD3DMON v10.28 (driver .576: the build number). VXD3DMON v10.27 (driver .575: the build number). VXD3DMON v10.26 (driver .574: the build number). VXD3DMON v10.25 (driver .573: the build number). VXD3DMON v10.24 (driver .572: as v10.21; v10.22-v10.23's line for .570-.571's presents in the ring is gone with them). VXD3DMON v10.21 (driver .569: the wording of the .568 line). VXD3DMON v10.20 (driver .568: culled runs with a failing vertex, QueryPhases 354-355). VXD3DMON v10.19 (driver .567: culled lists and fans passed through, QueryPhases 350-353). VXD3DMON v10.18 (driver .566: indexed packets drawn after a wait for a slot, TEXDBG BC F0). VXD3DMON v10.17 (driver .564: v10.14-v10.16's lines for the template table removed with it; an indexed packet's 512 vertices). VXD3DMON v10.13 (driver .558: the test switch is gone; its word is no longer printed). VXD3DMON v10.12 (driver .557: the runs drawn by the vertices they use, QueryPhases 346-349). VXD3DMON v10.11 (driver .556: the lists taken whole, QueryPhases 344-345). VXD3DMON v10.10 (driver .555: the strips and fans passed through, QueryPhases 336-343). VXD3DMON v10.9 (driver .552: the answers kept for a state, QueryPhases 332-335; the 95th percentile frame time). VXD3DMON v10.8 (driver .551: ACCEL_D3D_HOLD removed, the hold line says so). VXD3DMON v10.7 (driver .550: the held queue's counts, QueryPhases 316-331). VXD3DMON v10.6 (driver .549: SAMPLE turns the VxD's word profiler off too). VXD3DMON v10.5 (driver .549: the VxD's own time by function and line, from VXVXD.MAP). VXD3DMON v10.4 (driver .548: sparse-run returns, the one-test checks, the T&L index snapshot, QueryPhases 312-315). VXD3DMON v10.3 (driver .547: the spans not checked again, QueryPhases 311). VXD3DMON v10.2 (driver .546: the indexed loop's off-screen drops and stops, QueryPhases 307-308). VXD3DMON v10.1 (driver .545: the pass-through span kernels line, QueryPhases 302-306). VXD3DMON v10.0 (driver .542: the HAL's 40 hottest 64-byte lines, each by its offset in VXDDRAW.DLL and its function + offset (to read
  * against the disassembly); the line report also for a program that never flips (VXTLP GRID draws to a window: all its samples). VXD3DMON v9.9 (driver .536: the driver's T&L, ACCEL_D3D_TNL: its counts, QueryPhases 290-301). VXD3DMON v9.8 (driver .534: SAMPLE, the sampler alone (the HAL's and the VxD's own timing off, so the shares are not inflated by their
@@ -100,11 +102,14 @@ static void stall_report(FILE *f) {
 }
 static double mon_mhz(void) {LARGE_INTEGER f,a,b;unsigned long c0,c1;QueryPerformanceFrequency(&f);QueryPerformanceCounter(&a);c0=mon_tsc();
  do QueryPerformanceCounter(&b);while((b.QuadPart-a.QuadPart)*1000<f.QuadPart*50);c1=mon_tsc();return (double)(c1-c0)*f.QuadPart/1e6/(double)(b.QuadPart-a.QuadPart);}
+static DWORD rf0a[8],rf0b[8];static int rf0_ok; /* v11.14 (.900A MON-5): BC 98 / 99 when the run started */
+static double mon_mhz_v=1000.0; /* v11.14: the clock for MON-3 and MON-4's times (measured at the start) */
 /* v10.53 (.686): the ring-flip and ring-clear lines, also when no flips were counted (T684's log had none of them) */
 static void ring_flip_lines(FILE *f,double mhz) {
  {DWORD a[8],b[8];if(texdbg2(0xBC,0x98,a)&&texdbg2(0xBC,0x99,b)){
   fprintf(f,"   flips in the ring (ACCEL_FLIP_RING %lu): %lu, declined %lu (last reason %lu: 1 ring not running, 2 address or engine busy, 3 clocks off, 4 no room, 5 kick); CR32 bit 0 set %lu, cleared %lu; CPU flips after ring flips %lu\n",b[7],a[2],a[3],a[7],b[4],b[5],b[6]);
-  fprintf(f,"   CPU waits for a ring flip to run: %lu, %.2f ms in all, the longest %.2f ms, ran out (100 ms) %lu; draws on the old front sent without a wait %lu\n",a[4],a[5]*256.0/mhz/1000.0,b[3]*256.0/mhz/1000.0,a[6],b[2]);}} /* v4.1 */
+  fprintf(f,"   CPU waits for a ring flip to run: %lu, %.2f ms in all, the longest %.2f ms, ran out (100 ms) %lu; draws on the old front sent without a wait %lu\n",a[4],a[5]*256.0/mhz/1000.0,b[3]*256.0/mhz/1000.0,a[6],b[2]);
+  if(rf0_ok)fprintf(f,"   (v11.14, MON-5) this run only: ring flips %lu, declined %lu; CPU waits for a ring flip to run %lu, %.2f ms in all, ran out %lu; draws on the old front sent without a wait %lu (the longest above is since the driver loaded)\n",a[2]-rf0a[2],a[3]-rf0a[3],a[4]-rf0a[4],(double)(a[5]-rf0a[5])*256.0/mhz/1000.0,a[6]-rf0a[6],b[2]-rf0b[2]);}} /* v4.1 */
  {DWORD g[8];if(texdbg2(0xBC,0x447,g)&&(g[1]&0xFFF)==0x447)fprintf(f,"   ring-flip waits past 100 ms with the engine still moving (.667: they no longer give the ring flips up): %lu; ran out (no progress for 100 ms, or 2 s): %lu; %s\n",g[2],g[3],g[4]?"RING FLIPS GIVEN UP for the rest of this boot: every flip after it by the CPU (each waits for the engine; the next clear waits for the blank)":"ring flips still on");} /* v10.45 (.667) */
  {DWORD c[8];if(texdbg2(0xBC,0x44B,c)&&c[1]==0x44B)fprintf(f,"   clears or their parts left to the CPU (a stencil plane cleared in part, a fill the 2D engine declined; .736): %lu since the boot\n",c[6]);} /* .736 */
  {DWORD c[8];if(texdbg2(0xBC,0x9A,c))fprintf(f,"   clears in the ring (ACCEL_3D_RINGCLEAR %lu): %lu, declined %lu; retires of work in flight: for a CPU access (Lock, 2D, flip) %lu, %.1f ms in all; by a clear or submit outside the ring %lu, %.1f ms in all\n",
@@ -125,6 +130,10 @@ static void frame_times(FILE *f,double mhz) {
  fprintf(f,"   draws, Locks and Blts that waited for the old front: %lu, %.2f ms in all\n",st[12],st[13]*256.0/mhz/1000.0);
  {DWORD w4[8];if(texdbg2(0xBC,0x97,w4))fprintf(f,"   depth-only draws and clears on the old front that went without the wait (ACCEL_D3D_FRONTZ %lu): %lu\n",w4[2],w4[3]);} /* v4.0 */
  ring_flip_lines(f,mhz);
+ {DWORD r[8];if(texdbg2(0xBE,12,r)&&r[1]==12&&r[7]==0x837){const double lap=r[3]*256.0/mhz/1000.0,room=r[5]*256.0/mhz/1000.0;
+  fprintf(f,"   ring-room waits (.837): before a wrap %lu (%.2f ms), after a wrap %lu (%.2f ms), the longest %.2f ms; together %.2f%% of the time between flips%s\n",
+   r[2],lap,r[4],room,r[6]*256.0/mhz/1000.0,st[15]?(lap+room)*100.0/(double)st[15]:0.0,
+   !st[15]?"":(lap+room)*100.0/(double)st[15]>=10.0?" (10% or more: a larger ring is worth building)":(lap+room)*100.0/(double)st[15]<2.0?" (under 2%: a larger ring would not pay)":" (2-10%: borderline)");}} /* v11.01 */
  fprintf(f,"   the longest frames (ms between flips; the flip's engine wait, blank wait in ms):");
  for(k=0;k<8;k++){texdbg2(0xBE,3+k,o);if(o[2])fprintf(f," %lu (%.1f, %.1f)",o[2],o[3]*256.0/mhz/1000.0,o[4]*256.0/mhz/1000.0);}
  fprintf(f,"\n");
@@ -178,12 +187,15 @@ static void mod_snap(DWORD pid) {
 }
 static int mod_of(DWORD a) {int j;for(j=0;j<nmods;j++)if(a-mods[j].base<mods[j].size)return j;return -1;}
 static vx_smp smpr;static int smp_ok; /* v8.9: SMPCLK=PIT removed (the driver's RTC clock alone) */
+static DWORD smp_rsel=6; /* v11.04 (.845, REVIEW_843B 1e): RATE=1024 (6, the default), 2048 (5), 4096 (4), 8192 (3): the RTC's rate select for the sampler */
 static void smp_start(HMODULE m) {
  DWORD in[4],o[2],got=0,pe;const BYTE *b=(const BYTE*)m;
  if(vxd==INVALID_HANDLE_VALUE||!b)return;pe=*(const DWORD*)(b+0x3C);
- in[0]=1;in[1]=(DWORD)b;in[2]=*(const DWORD*)(b+pe+24+56);in[3]=1;smp_ok=DeviceIoControl(vxd,VX_IOCTL_SAMPLE,in,16,o,8,&got,0)&&got==8&&o[0]==VX_SMP_VERSION&&o[1];
+ in[0]=1;in[1]=(DWORD)b;in[2]=*(const DWORD*)(b+pe+24+56);in[3]=1|(smp_rsel<<8); /* v11.04: RATE= */smp_ok=DeviceIoControl(vxd,VX_IOCTL_SAMPLE,in,16,o,8,&got,0)&&got==8&&o[0]==VX_SMP_VERSION&&o[1];
 }
 static void smp_stop_read(void) {DWORD in[3]={0,0,0},got=0;if(!smp_ok)return;smp_ok=DeviceIoControl(vxd,VX_IOCTL_SAMPLE,in,12,&smpr,sizeof(smpr),&got,0)&&got==sizeof(smpr)&&smpr.version==VX_SMP_VERSION;}
+/* v11.05 (.846, REVIEW_845C 2f): the ms a sample stands for (the VxD counts samples where it says ms; 1 at 1024 Hz) */
+static double smp_tick_ms(void) {const DWORD rs=(smpr.clk>>24)&15;return rs>=3&&rs<=6?1024.0/(double)(32768UL>>(rs-1)):1.0;}
 static void smp_report(FILE *f) {
  static const char *cn[VX_SMP_CATS]={"render thread in the VxD waiting for the engine","render thread in the VxD otherwise","render thread in VXDDRAW.DLL (the HAL)",
   "render thread in other 32-bit code (game, runtime)","render thread in 16-bit or V86 code","other threads, 32-bit code","other threads, 16-bit or V86 code","no render thread yet"};
@@ -194,8 +206,8 @@ static void smp_report(FILE *f) {
  fprintf(f,"Where the frame time went (the VxD's sampler on %s: %lu samples in %.1f s, one every %.2f ms; %lu ms late (interrupts off); the sampler's own time %.1f ms):\n",
   (smpr.clk&0xFF)==1?"the RTC's interrupt (IRQ 8)":"the VMM's time-outs (the counted split is not reliable: VXSMPCAL v1.0)",smpr.samples,secs,smpr.samples?secs*1000.0/smpr.samples:0.0,smpr.late_ms,smpr.tick_cycles*256.0/1000000.0);
  if((smpr.clk&0xFF)==1&&(smpr.clk&0x100)){DWORD p70=(smpr.clk>>16)&0xFF; /* v10.62 (driver .706 VX800 fix) */
-  if(p70==0xFF)fprintf(f,"   sampler clock: RTC 1024 Hz, NMI masked while sampling (port 70h not readable on this chipset; NMI enabled again at the stop)\n");
-  else fprintf(f,"   sampler clock: RTC 1024 Hz, NMI masked while sampling (port 70h was %02lX, NMI %s; put back at the stop)\n",p70,(p70&0x80)?"masked":"enabled");}
+  if(p70==0xFF)fprintf(f,"   sampler clock: RTC %lu Hz, NMI masked while sampling (port 70h not readable on this chipset; NMI enabled again at the stop)\n",(unsigned long)(32768UL>>((((smpr.clk>>24)&15)?((smpr.clk>>24)&15):6)-1)));
+  else fprintf(f,"   sampler clock: RTC %lu Hz, NMI masked while sampling (port 70h was %02lX, NMI %s; put back at the stop)\n",(unsigned long)(32768UL>>((((smpr.clk>>24)&15)?((smpr.clk>>24)&15):6)-1)),p70,(p70&0x80)?"masked":"enabled");}
  for(g=0;g<3;g++){if(!smpr.frames[g])continue;tot=0;eng=0;for(k=0;k<VX_SMP_CATS;k++){tot+=smpr.cat[g][k];eng+=smpr.eng[g][k];}if(!tot)continue;
   each=(double)smpr.frame_ms[g]/smpr.frames[g];run=smpr.cat[g][1]+smpr.cat[g][2]+smpr.cat[g][3]+smpr.cat[g][4];
   fprintf(f,"   %s: %lu, %.1f ms each; the engine busy %.0f%% of it; the render thread running %.0f%% (in the VxD waiting for the engine %.0f%%), other threads %.0f%%\n",gn[g],smpr.frames[g],each,
@@ -253,13 +265,13 @@ static void smp_report(FILE *f) {
   for(c=0;c<6;c++){int best=-1;for(j=0;j<161;j++)if(on[j][0]+on[j][1]&&on[j][0]+on[j][1]!=0xFFFFFFFEUL&&(best<0||on[j][0]+on[j][1]>on[best][0]+on[best][1]))best=j;if(best<0)break;
    fprintf(f,"      %-24s %5.1f%% / %5.1f%%\n",best==160?"(outside the modules seen)":mods[best].name,t2[0]?100.0*on[best][0]/t2[0]:0.0,t2[1]?100.0*on[best][1]/t2[1]:0.0);on[best][0]=on[best][1]=0xFFFFFFFFUL;}}
  {int k2;DWORD any=smpr.v86n[0]+smpr.v86n[1]+smpr.cs16_other;for(k2=0;k2<16;k2++)any+=smpr.cs16n[k2][0]+smpr.cs16n[k2][1];
-  if(any){fprintf(f,"   16-bit and V86 samples (all frames; ms, render thread / other threads): V86 %lu / %lu;",smpr.v86n[0],smpr.v86n[1]);
-   for(k2=0;k2<16;k2++)if(smpr.cs16[k2])fprintf(f," CS %04lX %lu / %lu;",smpr.cs16[k2],smpr.cs16n[k2][0],smpr.cs16n[k2][1]);
+  if(any){const double q=smp_tick_ms();fprintf(f,"   16-bit and V86 samples (all frames; ms, render thread / other threads): V86 %.0f / %.0f;",smpr.v86n[0]*q,smpr.v86n[1]*q);
+   for(k2=0;k2<16;k2++)if(smpr.cs16[k2])fprintf(f," CS %04lX %.0f / %.0f;",smpr.cs16[k2],smpr.cs16n[k2][0]*q,smpr.cs16n[k2][1]*q);
    fprintf(f," other selectors %lu\n",smpr.cs16_other);}} /* v5.1 */
- {static const char *bb[8]={"1","2-5","6-10","11-15","16-20","21-50","51-200","201+"};int k2; /* v5.2 */
-  fprintf(f,"   stretches with the render thread not running (all frames): %.1f s in all, %.1f s of it V86 code; by length (ms):",smpr.blk_ms/1000.0,smpr.blk_v86ms/1000.0);
+ {static const char *bb[8]={"1","2-5","6-10","11-15","16-20","21-50","51-200","201+"};int k2;const double q=smp_tick_ms(); /* v5.2; v11.05: the figures in ms at any RATE= */
+  fprintf(f,"   stretches with the render thread not running (all frames): %.1f s in all, %.1f s of it V86 code; by length (%s):",smpr.blk_ms*q/1000.0,smpr.blk_v86ms*q/1000.0,q==1.0?"ms":"samples");
   for(k2=0;k2<8;k2++)fprintf(f," %s %lu;",bb[k2],smpr.blk_hist[k2]);fprintf(f,"\n      by its last VxD call before them:");
-  for(k2=0;k2<8;k2++)if(smpr.blk_code_n[k2])fprintf(f," %08lX %lu (%.1f s);",smpr.blk_code[k2],smpr.blk_code_n[k2],smpr.blk_code_ms[k2]/1000.0);fprintf(f,"\n");
+  for(k2=0;k2<8;k2++)if(smpr.blk_code_n[k2])fprintf(f," %08lX %lu (%.1f s);",smpr.blk_code[k2],smpr.blk_code_n[k2],smpr.blk_code_ms[k2]*q/1000.0);fprintf(f,"\n");
   if(smpr.tt_full)fprintf(f,"   (calls the sampler's thread table could not hold: %lu)\n",smpr.tt_full);}
  /* gameplay frame times */
  {DWORD n=0,s=0,p[4]={0,0,0,0},want[4],i;double ms=0;
@@ -275,10 +287,15 @@ static void smp_report(FILE *f) {
 #include "vx_d3d8_fns.h"
 static struct {DWORD a;char n[48];} *hsym;static int nhsym;static long hsym_adj;static char hsym_why[160];
 static int hsym_cmp(const void *x,const void *y) {DWORD a=*(const DWORD*)x,b=*(const DWORD*)y;return a<b?-1:a>b?1:0;}
+/* v11.02 (.843, REVIEW_841K 6b): a map beside this program, then in a tools folder under it; for the VxD the build's own name
+ * VX85598_VXD.MAP after the old VXVXD.MAP (every VxD profile since .549 showed bare addresses) */
+static FILE *map_open(char *path,const char *a,const char *b) {const char *nm[2];int i,j;char *q;FILE *mf;nm[0]=a;nm[1]=b;
+ for(i=0;i<2;i++)for(j=0;j<2;j++){if(!nm[i])continue;GetModuleFileName(0,path,MAX_PATH);q=strrchr(path,'\\');if(q)q[1]=0;else path[0]=0;
+  if(j)strcat(path,"tools\\");strcat(path,nm[i]);mf=fopen(path,"r");if(mf)return mf;}
+ GetModuleFileName(0,path,MAX_PATH);q=strrchr(path,'\\');if(q)strcpy(q+1,a);else strcpy(path,a);return 0;}
 static void hal_map(HMODULE m) {
  char path[MAX_PATH],*q,l[512];FILE *mf;DWORD lo=0,hi=0,mapinit=0;int cap=0;
- GetModuleFileName(0,path,sizeof(path));q=strrchr(path,'\\');if(q)strcpy(q+1,"VXDDRAW.MAP");else strcpy(path,"VXDDRAW.MAP");
- mf=fopen(path,"r");if(!mf){sprintf(hsym_why,"%s not found: the HAL's lines by offset only",path);return;}
+ mf=map_open(path,"VXDDRAW.MAP",0);(void)q;if(!mf){sprintf(hsym_why,"no VXDDRAW.MAP beside this program or in tools: by address only");return;} /* v11.03 */
  while(fgets(l,sizeof(l),mf)){DWORD a,sz;char nm[128],cl[64];
   if(sscanf(l,"_TEXT %63s AUTO %lx %lx",cl,&a,&sz)==3&&!strcmp(cl,"CODE")){lo=a;hi=a+sz;continue;}
   if(strlen(l)>16&&sscanf(l,"%8lx",&a)==1&&l[8]&&strchr("s+* ",l[8])&&sscanf(l+9,"%127s",nm)==1){
@@ -292,9 +309,39 @@ static void hal_map(HMODULE m) {
  qsort(hsym,nhsym,sizeof(*hsym),hsym_cmp);
  sprintf(hsym_why,"%d functions from %s",nhsym,path);
 }
+/* v10.99 (.835): VXGL.DLL's lines by function from VXGL.MAP beside this program (the package's, of the same build): the map's addresses are
+ * the link's, at the image base 21000000 (build.py), so a sample's function is found at its offset in the loaded VXGL.DLL plus that base */
+static struct {DWORD a;char n[48];} *gsym;static int ngsym;
+static void gl_map(void) {
+ char path[MAX_PATH],*q,l[512];FILE *mf;DWORD lo=0,hi=0;int cap=0;
+ (void)q;if(!(mf=map_open(path,"VXGL.MAP",0)))return; /* .843: beside, then tools */
+ while(fgets(l,sizeof(l),mf)){DWORD a,sz;char nm[128],cl[64];
+  if(sscanf(l,"_TEXT %63s AUTO %lx %lx",cl,&a,&sz)==3&&!strcmp(cl,"CODE")){lo=a;hi=a+sz;continue;}
+  if(strlen(l)>16&&sscanf(l,"%8lx",&a)==1&&l[8]&&strchr("s+* ",l[8])&&sscanf(l+9,"%127s",nm)==1&&lo&&a>=lo&&a<hi){
+   if(ngsym>=cap){cap=cap?cap*2:2048;gsym=realloc(gsym,cap*sizeof(*gsym));if(!gsym){ngsym=0;break;}}
+   gsym[ngsym].a=a;strncpy(gsym[ngsym].n,nm,47);gsym[ngsym].n[47]=0;ngsym++;}}
+ fclose(mf);if(ngsym)qsort(gsym,ngsym,sizeof(*gsym),hsym_cmp);
+}
+static int gsym_of(DWORD off) {int lo=0,hi=ngsym-1,r=-1;DWORD a=off+0x21000000UL;while(lo<=hi){int mid=(lo+hi)/2;if(gsym[mid].a<=a){r=mid;lo=mid+1;}else hi=mid-1;}return r;}
 static int hsym_of(DWORD addr) {int lo=0,hi=nhsym-1,r=-1;DWORD a=addr-(DWORD)hsym_adj;while(lo<=hi){int mid=(lo+hi)/2;if(hsym[mid].a<=a){r=mid;lo=mid+1;}else hi=mid-1;}return r;}
 static int d3d8_ok;
+/* v11.09 (.878; the second review): the folder of RUN's program, as CreateProcess finds the program: quoted, the text in the quotes;
+ * unquoted, the first space-separated prefix that names a file (with or without .exe), else up to the first space; a drive root keeps its
+ * backslash (C:\); no backslash at all: no folder (the tools folder, as before) */
+static int run_isfile(const char *p) {DWORD a=GetFileAttributesA(p);return a!=0xFFFFFFFFUL&&!(a&FILE_ATTRIBUTE_DIRECTORY);}
+static void run_dir(const char *cmd,char *dir) {char *e;size_t n;static char t[MAX_PATH+8];
+ strncpy(dir,cmd,MAX_PATH-1);dir[MAX_PATH-1]=0;
+ if(dir[0]=='"'){memmove(dir,dir+1,strlen(dir));e=strchr(dir,'"');if(e)*e=0;}
+ else{char *sp=dir;e=0;
+  while((sp=strchr(sp,' '))!=0){*sp=0;strcpy(t,dir);if(strlen(t)+4<sizeof(t))strcat(t,".exe");if(run_isfile(dir)||run_isfile(t)){e=sp;break;}*sp=' ';sp++;}
+  if(!e){strcpy(t,dir);if(strlen(t)+4<sizeof(t))strcat(t,".exe");if(!run_isfile(dir)&&!run_isfile(t)){e=strchr(dir,' ');if(e)*e=0;}}} /* the whole line a program: kept whole */
+ e=strrchr(dir,'\\');if(!e){dir[0]=0;return;}
+ n=(size_t)(e-dir);if(n==2&&dir[1]==':')e[1]=0;else *e=0;}
 static HANDLE run_proc; /* v10.42: the program RUN started */
+static DWORD run_pid; /* v10.90: its process ID */
+/* v10.90 (driver .813, QUICK's Tunnel step): at the time limit a program RUN started that still runs is closed the way its user would close
+ * it (WM_CLOSE to its top-level windows), so an unattended batch goes on; it is never killed */
+static BOOL CALLBACK close_one(HWND w,LPARAM pid) {DWORD p=0;GetWindowThreadProcessId(w,&p);if(p==(DWORD)pid&&IsWindowVisible(w))PostMessageA(w,WM_CLOSE,0,0);return TRUE;}
 static void d3d8_check(const char *path) {
  FILE *df=fopen(path,"rb");unsigned char h[1024];DWORD pe;d3d8_ok=0;if(!df)return;
  if(fread(h,1,sizeof(h),df)==sizeof(h)){pe=*(DWORD*)(h+0x3C);if(pe<sizeof(h)-120&&*(DWORD*)(h+pe+8)==VX_D3D8_TIME&&*(DWORD*)(h+pe+24+56)==VX_D3D8_SIZE)d3d8_ok=1;}
@@ -318,15 +365,14 @@ static void vxd_line_report(FILE *f) {
  for(k=0;k<VX_SMP_VLINES;k++)tot+=smpr.vln[k];
  fprintf(f,"   the render thread inside VX85598.VXD by 64-byte line (.549): %lu samples in lines, %lu without a slot, %lu with no frame found, %lu in other ring-0 code (VMM, other VxDs)\n",tot,smpr.vline_other,smpr.vline_miss,smpr.vline_vmm);
  if(!tot)return;
- GetModuleFileNameA(0,path,sizeof(path));s=strrchr(path,'\\');if(s)strcpy(s+1,"VXVXD.MAP");
- mf=fopen(path,"r");
+ mf=map_open(path,"VX85598_VXD.MAP","VXVXD.MAP");
  if(mf){while(fgets(l,sizeof(l),mf)){unsigned seg;unsigned long off,sz;char nm[64],cls[32],grp[32];
    if(sscanf(l,"_TEXT %31s %31s %x:%lx %lx",cls,grp,&seg,&off,&sz)==5&&seg==1){size=(DWORD)(off+sz);continue;}
    {int at=0;if(sscanf(l,"%x:%lx%n",&seg,&off,&at)==2&&at>0){const char *q=l+at;if(*q=='+'||*q=='*'||*q=='s')q++;while(*q==' ')q++; /* the marker right after the offset, then the name */
     if(sscanf(q,"%63s",nm)!=1)seg=0;}else seg=0;}
    if(seg==1&&nvs<4096){vs[nvs].off=(DWORD)off;strncpy(vs[nvs].name,nm,47);vs[nvs].name[47]=0;if(!strcmp(nm,"_smp_tick@8"))tick=(DWORD)off;nvs++;}}
   fclose(mf);qsort(vs,nvs,sizeof(vs[0]),vsym_cmp);}
- if(tick==0xFFFFFFFFUL){fprintf(f,"      (VXVXD.MAP not beside VXD3DMON.EXE, or without _smp_tick@8: lines by address only)\n");base=0;}else base=smpr.vxd_ref-tick;
+ if(tick==0xFFFFFFFFUL){fprintf(f,"      (VX85598_VXD.MAP or VXVXD.MAP not beside VXD3DMON.EXE or in its tools folder, or without _smp_tick@8: lines by address only)\n");base=0;}else base=smpr.vxd_ref-tick;
  for(k=0;k<VX_SMP_VLINES;k++){DWORD n=smpr.vln[k],a,key;int lo,hi,x;if(!smpr.vline[k]||!n)continue;a=smpr.vline[k]<<6;
   if(nl<VX_SMP_VLINES){ln[nl].key=a;ln[nl].n=n;nl++;}
   key=0xFFFFFFFFUL;if(base&&a-base<(size?size:0x100000UL)&&nvs){lo=0;hi=nvs-1;while(lo<hi){int mid=(lo+hi+1)/2;if(vs[mid].off<=a-base)lo=mid;else hi=mid-1;}if(vs[lo].off<=a-base)key=(DWORD)lo;}
@@ -340,6 +386,19 @@ static void vxd_line_report(FILE *f) {
   if(base&&nvs&&o<(size?size:0x100000UL)){while(lo<hi){int mid=(lo+hi+1)/2;if(vs[mid].off<=o)lo=mid;else hi=mid-1;}fprintf(f,"         +%05lX  %s+%lX   %.2f%%\n",o,vs[lo].name,o-vs[lo].off,100.0*ln[k].n/tot);}
   else fprintf(f,"         %08lX   %.2f%%\n",a,100.0*ln[k].n/tot);}
 }
+/* v11.14 (.900A MON-4): a KERNEL32 address named by the nearest named export at or below it (KERNEL32 lies at one address in every Windows 98
+ * process, so this program's own export table names the game's samples); 0 when none */
+static const char *k32_name(DWORD a,DWORD *off) {
+ static const BYTE *b;static const DWORD *fn,*nm;static const WORD *ord;static DWORD nn;static int done;DWORD j,best=0,bj=0xFFFFFFFFUL;
+ if(!done){done=1;b=(const BYTE*)GetModuleHandleA("KERNEL32.DLL");
+  if(b&&((const IMAGE_DOS_HEADER*)b)->e_magic==IMAGE_DOS_SIGNATURE){const IMAGE_NT_HEADERS *h=(const IMAGE_NT_HEADERS*)(b+((const IMAGE_DOS_HEADER*)b)->e_lfanew);
+   const IMAGE_DATA_DIRECTORY *dd=&h->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+   if(h->Signature==IMAGE_NT_SIGNATURE&&dd->VirtualAddress){const IMAGE_EXPORT_DIRECTORY *e=(const IMAGE_EXPORT_DIRECTORY*)(b+dd->VirtualAddress);
+    fn=(const DWORD*)(b+e->AddressOfFunctions);nm=(const DWORD*)(b+e->AddressOfNames);ord=(const WORD*)(b+e->AddressOfNameOrdinals);nn=e->NumberOfNames;}}}
+ if(!fn||!b)return 0;
+ for(j=0;j<nn;j++){const DWORD x=(DWORD)b+fn[ord[j]];if(x<=a&&x>=best){best=x;bj=j;}}
+ if(bj==0xFFFFFFFFUL)return 0;*off=a-best;return (const char*)(b+nm[bj]);
+}
 static void line_report(FILE *f,HMODULE m) {
  static kn hal[4096],d8[4096],oth[VX_SMP_LINES],hl[VX_SMP_LINES];int nh=0,nd=0,no=0,nl=0,k,j,d8m=-1;DWORD tot=0,g,c,inh=0,ind=0,ino=0,lines=0;char sysd[260],dp[280];UINT sl;
  if(!smp_ok)return;
@@ -351,7 +410,7 @@ static void line_report(FILE *f,HMODULE m) {
  if(d8m>=0)d3d8_check(dp);
  hal_map(m);
  for(k=0;k<VX_SMP_LINES;k++){DWORD a,n=smpr.ln[k];int i,x;if(!smpr.line[k]||!n)continue;a=smpr.line[k]<<6;lines+=n;
-  if(a-smpr.hal_base<smpr.hal_size){DWORD key=a;inh+=n;hl[nl].key=a;hl[nl].n=n;nl++; /* v10.0 */if(nhsym){i=hsym_of(a);key=i>=0?0x80000000UL|(DWORD)i:a;}
+  if(a-smpr.hal_base<smpr.hal_size){DWORD key=a-smpr.hal_base;inh+=n;hl[nl].key=a;hl[nl].n=n;nl++; /* v10.0 */if(nhsym){i=hsym_of(a);key=i>=0?0x80000000UL|(DWORD)i:a-smpr.hal_base;} /* v11.03 (.844, REVIEW_841L4 T1): a line's key its offset in the DLL, never its address: the HAL lies in the shared arena above 80000000h, so with no VXDDRAW.MAP an address read as a function number and the report stopped there (hsym empty) */
    for(x=0;x<nh&&hal[x].key!=key;x++);if(x==nh){if(nh>=4096)continue;hal[nh].key=key;hal[nh].n=0;nh++;}hal[x].n+=n;}
   else if(d8m>=0&&a-mods[d8m].base<mods[d8m].size){DWORD rva=a-mods[d8m].base,key=rva;ind+=n;if(d3d8_ok){i=d3d8_fn(rva);if(i>=0)key=0x80000000UL|vx_d3d8_fn[i];}
    for(x=0;x<nd&&d8[x].key!=key;x++);if(x==nd){if(nd>=4096)continue;d8[nd].key=key;d8[nd].n=0;nd++;}d8[x].n+=n;}
@@ -361,7 +420,7 @@ static void line_report(FILE *f,HMODULE m) {
  fprintf(f,"      VXDDRAW.DLL (the HAL), %.1f%% in all, by %s (%s):\n",100.0*inh/tot,nhsym?"function":"line",hsym_why);
  for(k=0;k<nh&&k<30;k++){DWORD key=hal[k].key;
   if(key&0x80000000UL)fprintf(f,"         %-34s %5.2f%%  (%4.1f%% of the HAL's)\n",hsym[key&0x7FFFFFFFUL].n,100.0*hal[k].n/tot,inh?100.0*hal[k].n/inh:0.0);
-  else fprintf(f,"         +%05lX                             %5.2f%%\n",key-smpr.hal_base,100.0*hal[k].n/tot);}
+  else fprintf(f,"         +%05lX                             %5.2f%%\n",key,100.0*hal[k].n/tot);}
  qsort(hl,nl,sizeof(kn),kn_cmp); /* v10.0: the hottest lines */
  fprintf(f,"      VXDDRAW.DLL's hottest 64-byte lines (the offset in the DLL; the function + offset by VXDDRAW.MAP):\n");
  for(k=0;k<nl&&k<40;k++){int i=nhsym?hsym_of(hl[k].key):-1;
@@ -369,12 +428,23 @@ static void line_report(FILE *f,HMODULE m) {
   else fprintf(f,"         +%05lX  %5.2f%%\n",hl[k].key-smpr.hal_base,100.0*hl[k].n/tot);}
  if(d8m>=0){fprintf(f,"      %s, %.1f%% in all, by %s:\n",dp,100.0*ind/tot,d3d8_ok?"function (the entry's offset from its base)":"line (not the 4.09.00.0904 build the entry table was made from)");
   for(k=0;k<nd&&k<30;k++){DWORD key=d8[k].key;fprintf(f,"         +%05lX%-46s %5.2f%%  (%4.1f%% of D3D8's)\n",key&0x7FFFFFFFUL,key&0x80000000UL?d3d8_name(key&0x7FFFFFFFUL):" (line)",100.0*d8[k].n/tot,ind?100.0*d8[k].n/ind:0.0);}}
+ {int gm=-1,j2;for(j2=0;j2<nmods;j2++)if(!_stricmp(mods[j2].name,"VXGL.DLL"))gm=j2; /* v10.99 (.835): VXGL.DLL by function */
+  if(gm>=0){static struct {int i;DWORD n;} gf[4096];int ng=0,a2,b2;DWORD gt=0;if(!ngsym)gl_map();
+   for(a2=0;a2<no;a2++)if(oth[a2].key-mods[gm].base<mods[gm].size){int i=ngsym?gsym_of(oth[a2].key-mods[gm].base):-1;gt+=oth[a2].n;
+    for(b2=0;b2<ng&&gf[b2].i!=i;b2++);if(b2==ng&&ng<4096){gf[ng].i=i;gf[ng].n=0;ng++;}if(b2<ng)gf[b2].n+=oth[a2].n;}
+   for(a2=0;a2<ng;a2++)for(b2=a2+1;b2<ng;b2++)if(gf[b2].n>gf[a2].n){int ti=gf[a2].i;DWORD tn=gf[a2].n;gf[a2]=gf[b2];gf[b2].i=ti;gf[b2].n=tn;}
+   fprintf(f,"      VXGL.DLL, %.1f%% in all, by function (%s):\n",100.0*gt/tot,ngsym?"VXGL.MAP beside this program, the package's":"VXGL.MAP not found beside this program: by line only");
+   for(a2=0;a2<ng&&a2<40;a2++)fprintf(f,"         %-40s %5.2f%%  (%4.1f%% of VXGL's)\n",gf[a2].i>=0?gsym[gf[a2].i].n:"(no function)",100.0*gf[a2].n/tot,gt?100.0*gf[a2].n/gt:0.0);}}
  fprintf(f,"      other modules, %.1f%% in all, the hottest lines:\n",100.0*ino/tot);
  for(k=0;k<no&&k<20;k++){int mj=mod_of(oth[k].key);
+  if(mj>=0&&!_stricmp(mods[mj].name,"KERNEL32.DLL")){DWORD o2=0;const char *kn2=k32_name(oth[k].key,&o2); /* v11.14 (MON-4) */
+   if(kn2){fprintf(f,"         %s+%05lX (%s+%lX) %5.2f%%\n",mods[mj].name,oth[k].key-mods[mj].base,kn2,o2,100.0*oth[k].n/tot);continue;}}
   if(mj>=0)fprintf(f,"         %s+%05lX %5.2f%%\n",mods[mj].name,oth[k].key-mods[mj].base,100.0*oth[k].n/tot);else fprintf(f,"         %08lX %5.2f%%\n",oth[k].key,100.0*oth[k].n/tot);}
 }
 /* v4.5 (v10.431): DrawPrimitives2's time in exclusive phases (VXDDRAW.DLL VX_D3D_QueryPhases, turned on at the start) */
 static DWORD (WINAPI *hal_phases)(DWORD *,DWORD);
+static void cse_report(FILE *f); /* .843 */
+static void l4_report(FILE *f); /* .844 */
 /* v7.8 (driver v10.473): the triangles by draw command and path (QueryPhases 220-235), the VxD's time a packet for indexed packets (TEXDBG
  * BC CC/CD), the retires for a CPU access by cause (BC CA/CB/CD), the Blts by kind and destination (VX_DD_QueryBlts) */
 static void v78_lines(FILE *f) {
@@ -428,6 +498,28 @@ static void vxs_report(FILE *f) { /* v10.1 (.545): the indexed pass-through's sp
  if(hal_phases(y,316)==316)fprintf(f,"   (.548) returns to the pass-through after a sparse run %lu; per-triangle path vertices passed by the one-test check %lu; driver T&L index snapshots %lu (%lu indices)\n",y[313],y[312],y[314],y[315]); /* v10.4 */
  {static DWORD z[332];if(hal_phases(z,332)==332)fprintf(f,"Draw packets held across DrawPrimitives2 calls (.550; always on from .551: %lu): %lu calls ended holding (%lu packets), %lu sends by a later call, %lu by a callback (Lock %lu, Blt %lu, Flip %lu, DestroySurface %lu, SetEntries %lu, context destroyed %lu); dropped: %lu refused or busy, %lu unsent (process gone %lu); lock waits timed out %lu\n",
   z[330],z[316],z[317],z[318],z[320],z[322],z[323],z[324],z[325],z[326],z[327],z[319],z[321],z[328],z[329]);} /* v10.7 */
+ {static DWORD z[1137];if(hal_phases(z,1137)==1137){ /* v11.09 (.878, RESPONSE_878 94g): the range path's draws left to the gather, and the T&L's vertices written once (SPD878) */
+  fprintf(f,"Range path (.839; .878): %lu draws tried, %lu inside the viewport, %lu inside the guard band, %lu beyond a side, %lu left to the gather (%lu vertices; %lu of 128 vertices or more, %lu vertices; for a depth or 1/w out of range %lu (%lu vertices), for x or y %lu (%lu vertices))\n",
+   z[601],z[602],z[603],z[604],z[605],z[1130],z[1131],z[1132],z[1133],z[1134],z[1135],z[1136]);
+  fprintf(f,"T&L vertices written once into video memory (SPD878, .878): %s; %lu slot packets, %lu vertices; the next slot busy %lu times; %lu masks taken (%lu slots busy in the last); %lu masks set busy (a slot packet sent alone, or a submit that failed); %lu slot packets ended by another writer\n",
+   z[1129]?"on":"off",z[1122],z[1124],z[1123],z[1125],z[1128],z[1126],z[1127]);}}
+ {static DWORD z[1188];if(hal_phases(z,1188)==1188){ /* v11.14 (.900A, SPEED_MW_899): S168, S169, S181 and MON-1, 2, 4, 6 (QueryPhases 1154-1187) */
+  fprintf(f,"SPEED_MW_899 items (the sixth word %08lX; .900D: S168 hard-coded, S169 deleted):\n",z[1148]);
+  fprintf(f,"   S168 stream-0 changes taken inside a DirectX 8 segment %lu, binding tokens the core took %lu\n",z[1158],z[1159]);
+  fprintf(f,"   MON-1 draws left to the gather for depth or 1/w: %lu, %lu triangles; %lu triangles with a vertex past near or far (or W <= 0); %lu triangles in blocks of 32 with none (%lu vertex places at most)\n",z[1174],z[1175],z[1176],z[1177],z[1178]);
+  fprintf(f,"   MON-2 lit draws by point and spot lights: none %lu, 1 %lu, 2 %lu, 3 or more %lu (%lu lights); with one of infinite range %lu; all linear only (a0 = a2 = 0) %lu; with a0 not 0 %lu, a2 not 0 %lu; with such a light and under 16 vertices %lu\n",z[1164],z[1165],z[1166],z[1167],z[1173],z[1168],z[1169],z[1170],z[1171],z[1172]);
+  fprintf(f,"   MON-4 the HAL's memory probes: IsBadReadPtr %lu (%lu of 64 KB or more), %.2f ms; IsBadWritePtr %lu, %.2f ms\n",z[1179],z[1183],(double)z[1180]*16.0/mon_mhz_v/1000.0,z[1181],(double)z[1182]*16.0/mon_mhz_v/1000.0);
+  fprintf(f,"   MON-6 T&L draws %lu, packets sent %lu (%.2f a draw); templates for T&L draws %lu, %lu of them after a change of a texture handle alone\n",z[1184],z[1185],z[1184]?(double)z[1185]/z[1184]:0.0,z[1186],z[1187]);}
+ {static DWORD z[1196];if(hal_phases(z,1196)==1196){ /* v11.15 (.900A, R10-410): the colour key and the 0x1000 drops by site */
+  fprintf(f,"Colour key (R10-410): keyed draws drawn without their specular highlight %lu; keyed draws left out (948-950): DXT %lu, a form the key cannot take %lu, other %lu\n",z[1188],z[948],z[949],z[950]);
+  {static DWORD y[1203];if(hal_phases(y,1203)>=1197)fprintf(f,"   keyed programs whose stage-0 alpha was moved into C0 (R10-410c): %lu\n",y[1196]);
+   if(hal_phases(y,1203)==1203)fprintf(f,"Drawn pink (.900C: capability drops, logging on): %lu draws; by reason: key / cube / wrap (0x1000) %lu, pixel shader (0x8000) %lu, texture format (0x400) %lu, line under texm3x3 (0x40000) %lu, whole commands (blend / logic op / program) %lu\n",y[1197],y[1198],y[1199],y[1200],y[1201],y[1202]);}
+  fprintf(f,"   primitives left out with 0x1000, by site: cube %lu, volume %lu, four units or a 3D set on three %lu, colour key %lu, MAXMIPLEVEL %lu, WRAPn on a projected / cube / volume layout %lu, WRAPn on a wide slot %lu\n",z[1189],z[1190],z[1191],z[1192],z[1193],z[1194],z[1195]);}}
+ {DWORD o[8],k;static const char *const sn[16]={"(no 2D entry yet)","VX2D_submit","VX2D_stretch","VX2D_xfer","VX2D_access (other)","VX2D_sync","VX2D_complete","VX2D_sync_2d","VX2D_busy","VX2D_lost","VX2D_ovl","VX2D_control / proof","VX2D_access: Lock (begin)","VX2D_access: Unlock (end)","14","15"};
+  if(texdbg2(0xBC,0x9A0,o)&&(o[1]&0xFFF)==0x9A0){fprintf(f,"   MON-3 the 2D engine's idle waits (idle_bits' polls) this run, by the last 2D entry before each: count, ms\n");
+   for(k=0;k<16;k++)if(texdbg2(0xBC,0x9A0+k,o)&&o[2])fprintf(f,"         %-34s %8lu %10.2f\n",sn[k],o[2],(double)o[3]*16.0/mon_mhz_v/1000.0);}}}
+ {static DWORD z[1151];if(hal_phases(z,1151)==1151)fprintf(f,"Speed items (.883, VXREG AB SPD883 / S85 .. S90): switches %02lX (bits 0-5 S85-S90); counts of the kept .880 items: DirectX 8 lookups kept: stream 0 %lu, index buffer %lu (S60); range chunks not bounded %lu (S63); range marks put off %lu, written after all %lu (S64); fixed-function programs with four textures %lu (R10-188); four-texture or texm3x3 draws left out for WRAP %lu (R10-196)\n",
+  z[1148],z[1139],z[1140],z[1141],z[1142],z[1143],z[1149],z[1150]);} /* v11.13 (.883): the fourth word, R10-188 / R10-196's counts; v11.10 (.880) */
  {static DWORD z[336];if(hal_phases(z,336)==336)fprintf(f,"Answers kept for a state (.552; since the HAL was loaded): the pixel program composed %lu times, used again %lu; a draw's support worked out %lu times, used again %lu\n",z[332],z[333],z[334],z[335]);
   else fprintf(f,"Answers kept for a state: not reported (a driver before .552)\n");} /* v10.9 */
  {static DWORD z[356];DWORD zn=hal_phases(z,356);if(zn>=344)fprintf(f,"Strips and fans passed through (.555; since the HAL was loaded): %lu indexed strips as lists (%lu triangles, %lu with an index twice left out), %lu by the old path; %lu fans passed through (%lu triangles), %lu by the loop\n",z[336],z[337],z[339],z[338],z[340],z[341],z[342]);
@@ -476,7 +568,7 @@ static void phase_report(FILE *f) {
  if(pg&&y[265])fprintf(f,"   the calls read that took 10 ms or more: %lu, %lu ms in all, the thread ran %lu ms of it; %lu page faults, %lu page-ins in them (a page-in is a wait on the disk)\n",y[265],y[266],y[267],y[268],y[269]);
  else if(pg)fprintf(f,"   the calls read that took 10 ms or more: none\n");}
  if(w[31])fprintf(f,"   submit calls: %lu, inside the VxD %.1f ms (%.1f us each), the thread ran %lu ms of it\n",w[31],w[32]*256.0/cu/1000.0,w[32]*256.0/cu/w[31],w[33]);
- {DWORD x[148];if(hal_phases(x,148)==148)fprintf(f,"   the HAL's DLL kept in memory (ACCEL_LOCK_HAL %lu): %lu pages at %08lX, %lu handles holding it\n",x[147],x[144],x[145],x[146]);}
+ {DWORD x[148];if(hal_phases(x,148)==148)fprintf(f,"   the HAL's packet block kept in memory (.849; status %lu: 1 held, 2 another range, 3 size, 4 no semaphore, 5 a page, 6 holders, 7 op): %lu pages at %08lX, %lu handles holding it\n",x[147],x[144],x[145],x[146]);}
  fprintf(f,"   bad-vertex checks (drop reason 2000): x, y or z not finite %lu; rhw not finite %lu; rhw 0 %lu; rhw < 0 %lu (vertices; .722: a primitive whose every rhw is 0, NaN or infinite is drawn, below)\n",w[27],w[28],w[29],w[30]);
  {static DWORD b[384];if(hal_phases(b,384)==384){DWORD *r=b+366;static const char *wh[2]={"not finite","finite"}; /* v10.34 (.641) */
    #define FB(x) (*(float*)&(x))
@@ -492,7 +584,7 @@ static void phase_report(FILE *f) {
       fprintf(f,"   how the T&L's triangles come (.755): plain lists in order %lu, strips and fans %lu, indexed %lu (T755: 6%% of the indexed follow on in order; no longer counted)\n",u[516],u[517],u[518]);
       fprintf(f,"   the render-state array's probes in DrawPrimitives2 (.755): %lu calls answered from the kept answer, %lu probed\n",u[520],u[521]);}}
     {static DWORD r8[620];if(hal_phases(r8,620)==620){const DWORD *g=r8+601; /* v10.88 (.768) */
-      fprintf(f,"   the reworked T&L's range path (.768, R1; VXREG RANGE: the path %s, tnq_lit %s): dense draws tried %lu: taken whole inside the viewport %lu, inside the guard band %lu, dropped beyond one side %lu, left to the gather and the clipper %lu; triangles tnq_cull dropped %lu; draws the packets took whole %lu (%lu vertices sent); scratch places given back %lu\n",
+      fprintf(f,"   the reworked T&L's range path (.768, R1; always on since .847: the path %s, tnq_lit %s): dense draws tried %lu: taken whole inside the viewport %lu, inside the guard band %lu, dropped beyond one side %lu, left to the gather and the clipper %lu; triangles tnq_cull dropped %lu; draws the packets took whole %lu (%lu vertices sent); scratch places given back %lu\n",
        r8[610]?"on":"off",r8[611]?"on":"off",g[0],g[1],g[2],g[3],g[4],g[5],g[6],g[7],g[8]);
       fprintf(f,"   the DirectX 8 DDI (.768; VXREG DX8 ON / OFF): %s as this HAL was built; DrawPrimitives2 calls through its layer %lu, segments %lu, failed segments %lu (VXDX8 names every counter)\n",r8[560]?"ON":"off",r8[561],r8[562],r8[561+31]);}}
     {static DWORD u[556];if(hal_phases(u,556)==556){static const DWORD ks[17]={137,139,141,143,145,146,147,148,29,142,28,35,140,48,36,37,38};DWORD k; /* v10.84 (.762) */
@@ -586,16 +678,38 @@ static void phase_report(FILE *f) {
    fprintf(f,"Packets the VxD refused (v9.2): %lu; the last: %s, refused at %s line %lu, packet %lu of %lu, op %lu, textured %lu (format %lu), depth format %lu, target format %lu, %lu vertices, pre.on %lu, %lu bursts, %s, ranges marked the same %02lX, target %08lX %lux%lu, texture %08lX, first vertex %08lX %08lX\n",
     b0[2],(b0[3]>>24)==2?"batch":"single submit",((b0[3]>>16)&255)==2?"vx_native3d_vxd.c":"vx_native3d_hw.c",b0[3]&0xFFFF,b0[4]+1,b0[5],b0[6]>>24,(b0[6]>>20)&1,(b0[6]>>12)&255,(b0[6]>>4)&255,b0[6]&15,
     b0[7]&0xFFFF,(b0[7]>>16)&15,(b0[7]>>20)&255,(b0[7]>>31)?"validated by its geometry alone":"fully validated",b1[2],b1[3],b1[4]>>16,b1[4]&0xFFFF,b1[5],b1[6],b1[7]);}
-  fprintf(f,"8-word vertices (ACCEL_D3D_V8 %lu): the HAL began %lu indexed packets in the 8-word form",y[249],y[250]);
-  if(texdbg2(0xBC,0xE5,c)&&(c[1]&0xFF)==0xE5)fprintf(f,"; the VxD drew %lu from the vertex area, wrote the 8-word layout %lu times, made %lu whole set-ups to put the 10-word layout back",c[2],c[3],c[4]);
-  fprintf(f,"\n");}}
+  /* v11.06 (driver .848): the 8-word vertex line removed with the form */
+}}
  {DWORD y[220];if(hal_phases(y,220)==220&&y[212]){double n=y[212],mh=y[1]?y[1]:1000.0; /* v7.0 (v10.462): a template build's parts */
    fprintf(f,"Template builds (v7.0): %lu measured, %.1f microseconds each: composing the program %.1f, the textures resolved %.1f, state and texture fields %.1f, program and colour key %.1f, the rest %.1f; state the same as the last build's except texture handles %.0f%%, the same in everything %.0f%%\n",
     y[212],(y[213]+y[214]+y[215]+y[216]+y[217])*16.0/mh/n,y[213]*16.0/mh/n,y[214]*16.0/mh/n,y[215]*16.0/mh/n,y[216]*16.0/mh/n,y[217]*16.0/mh/n,100.0*y[218]/n,100.0*y[219]/n);}}
+ {static DWORD z[783];if(hal_phases(z,783)==783){const DWORD *w=z+758,*h=z+766;DWORD t=0,k;for(k=0;k<8;k++)t+=w[k]; /* v11.00 (.836): why set-ups were rebuilt */
+   if(t){fprintf(f,"Set-ups rebuilt (v11.00): %lu; the command before: render state %lu, texture stage state %lu, viewport %lu, state block %lu, render target %lu, clear %lu, the T&L on / off %lu, other %lu\n   states changed most between two builds:",
+     t,w[1],w[2],w[3],w[4],w[5],w[6],w[7],w[0]);
+    for(k=0;k<8;k++)if(h[2*k+1]){if(h[2*k]<256)fprintf(f," RS %lu x%lu;",h[2*k],h[2*k+1]);else fprintf(f," TSS %lu.%lu x%lu;",(h[2*k]>>5)&7,h[2*k]&31,h[2*k+1]);}
+    fprintf(f," others %lu\n",z[782]);}}}
  v78_lines(f); /* v7.8 */
  {DWORD o2[2];hal_phases(o2,2|0x40000000UL);} /* off */
 }
 /* v5.3 (v10.440): the VxD's command words by part (TEXDBG BC 9E-A1; A2 at the start clears and turns it on, A3 off) */
+/* v10.89 (driver .810, review of .809): the DirectX 8 tables (612-619), mip chains and the sampler's level places (646-648), and the
+ * DirectX 3 callbacks' calls (649-651: 0 under a DirectX 3 execute-buffer program means the runtime sends DrawPrimitives2 instead) */
+static void tab_report(FILE *f) {
+ static DWORD z[710];
+ if(!hal_phases||hal_phases(z,710)!=710)return;
+ fprintf(f,"Tables (.810; .813): buffers %lu in use (peak %lu of 8192, refused past 7168), %lu forgotten at DestroySurface; video-memory texture records %lu (peak %lu of 2048); segments that kept the template %lu\n",
+  z[613],z[614],z[615],z[616],z[617],z[612]);
+ fprintf(f,"   mip chains drawn without their levels for where the heap put them %lu; MAXMIPLEVEL draws from one level %lu\n",z[646],z[647]);
+ /* v10.91 (.814): how the DirectX 8 interface's calls come (QueryPhases 674-692; .813's 4w: one draw a call with software vertex processing) */
+ {const DWORD *k=z+674,*b=z+690;DWORD calls=k[0]+k[1]+k[2]+k[3]+k[4];
+  fprintf(f,"DirectX 8 calls (.814): %lu; by their draws: none %lu, one %lu, 2-3 %lu, 4-15 %lu, 16+ %lu; stream 0 in user memory at the end %lu; flags: USERMEMVERTICES %lu,\n",calls,k[0],k[1],k[2],k[3],k[4],k[5],k[6]);
+  fprintf(f,"   EXECUTEBUFFER %lu, SWAPVERTEXBUFFER %lu, SWAPCOMMANDBUFFER %lu, REQVERTEXBUFSIZE %lu, REQCOMMANDBUFSIZE %lu; stream 0 the buffer of the call before %lu; vertex offset not 0 %lu;\n",k[7],k[8],k[9],k[10],k[11],k[12],k[13]);
+  fprintf(f,"   a state or stream command before the first draw %lu; indexed draws from the buffer's start (base vertex 0, minimum index 0) %lu; buffer Locks %lu (DISCARDCONTENTS %lu, NOOVERWRITE %lu)\n",k[14],k[15],b[0],b[1],b[2]);
+  {const DWORD *v=z+693,*w=z+697;DWORD segs=0,i;for(i=0;i<13;i++)segs+=w[i]; /* v10.92 (.815) */
+   fprintf(f,"   a call's user-memory vertices %.1f KB on average (the most %lu bytes), its commands %.1f KB (the most %lu bytes)\n",calls?v[0]*64.0/1024.0/calls:0.0,v[1],calls?v[2]*64.0/1024.0/calls:0.0,v[3]);
+   fprintf(f,"   segments sent %lu (%.2f a call), why: a vertex shader set %lu, stream 0 changed %lu, another stream %lu, stream 0 to user memory %lu, the index buffer %lu,\n",segs,calls?(double)segs/calls:0.0,w[1],w[2],w[3],w[4],w[5]);
+   fprintf(f,"   a draw out of 16-bit reach %lu, the kind of vertices %lu, the scratch buffer full %lu, the call's end %lu, the gather buffer full %lu, a shader or other token %lu, a refused token %lu\n",w[6],w[7],w[8],w[9],w[10],w[11],w[12]);}}
+}
 static void words_report(FILE *f) {
  DWORD w[24],q[8],j;double P,T;
  for(j=0;j<4;j++){if(!texdbg2(0xBC,0x9E+j,q))return;memcpy(w+6*j,q+2,24);}
@@ -705,8 +819,10 @@ static void vxd_report(FILE *f) {
     double n=v[6],hd=v[2]*16.0/mhz/n,pre=v[5]*16.0/mhz/n,cp=c[2]*16.0/mhz/n,ck=c[3]*16.0/mhz/n;
     fprintf(f,"VxD primitive set-up and vertices (v7.5, microseconds a packet): before the first burst %.1f, burst heads %.1f (%.1f bursts, %.1f runs a packet, %.2f us a head), the vertex copy %.1f, its checks %.1f\n",
      pre,hd,v[3]/n,v[4]/n,v[3]?v[2]*16.0/mhz/v[3]:0.0,cp,ck);}}
+  {DWORD v[8];if(texdbg2(0xBC,0x451,v)&&(v[0]&0xFF)==0xBC&&v[1]==0x451) /* v10.95 (.831B): the give-up guard */
+    fprintf(f,"VxD give-up guard (.831B): programs benched %lu, give-ups in the last 60 s %lu, lift delay for all %lu ms, for no known owner %lu ms; refused for a bench %lu, lifts held by a delay %lu\n",v[2],v[4],v[3],v[5],v[6],v[7]);}
   {DWORD v[8];if(texdbg2(0xBC,0xB9,v)&&(v[0]&0xFF)==0xBC&&v[1]==0xB9) /* v7.3 (v10.465): the ring wait bounded by progress */
-    fprintf(f,"VxD ring waits (ACCEL_D3D_RINGPROG %lu): past 100 ms with the engine still moving %lu, the longest %lu ms\n",v[2],v[3],v[4]);
+    fprintf(f,"VxD ring waits (ACCEL_D3D_RINGPROG %lu): past 100 ms with the engine still moving %lu, the longest %lu ms; carried by the drawing units' busy bits alone (.831): ring %lu, one-shot %lu, ring flips %lu\n",v[2],v[3],v[4],v[5],v[6],v[7]);
    if(texdbg2(0xBC,0xBA,v)&&(v[0]&0xFF)==0xBC&&v[1]==0xBA) /* v7.4 (v10.467) */
     fprintf(f,"   by length (ms): 0-1 %lu; 2-10 %lu; 11-50 %lu; 51-100 %lu; 101-500 %lu; 501+ %lu\n",v[2],v[3],v[4],v[5],v[6],v[7]);}
   /* v1.2: the rest of "in all" */
@@ -721,12 +837,38 @@ static void vxd_report(FILE *f) {
     a[2]*c/pk,a[3]*c/pk,a[4]*c/pk,a[5]*c/pk,a[6]*c/pk,a[7]*c/pk,b2[2]*c/pk,b2[3]*c/pk);
    fprintf(f,"   kicks %lu, retires %lu, 2D re-reads %lu, put-backs %lu; a kick: flush %.1f, 2D re-read %.1f, kick writes %.1f microseconds; a retire: wait %.1f microseconds\n",
     b2[6],b2[7],b2[4],b2[5],b2[6]?a[4]*c/b2[6]:0.0,b2[4]?a[5]*c/b2[4]:0.0,b2[6]?a[6]*c/b2[6]:0.0,b2[7]?b2[2]*c/b2[7]:0.0);}}}
- ring_hang(f);stall_report(f);
+ ring_hang(f);stall_report(f);cse_report(f);l4_report(f);
  frame_times(f,mhz);
 }
 
+/* v11.02 (.843, REVIEW_841K part 1): why a texture did not resolve (QueryPhases 796-803) and the texture CreateSurfaceEx / DestroySurface
+ * history (804, 812-907): on the "left out" line, and the last failed handle's history at the end */
+static void rw_line(FILE *f) {static DWORD y[908];
+ if(!hal_phases||hal_phases(y,908)!=908||y[0]!=0x431)return;
+ fprintf(f,"           (.843) textures not samplable: no slot %lu, a DirectX 8 slot made with no memory and not describable yet %lu, a DirectX 8 slot with no description %lu, the surface read refused %lu; system-memory registrations that left a video slot alone %lu, cleared their own %lu; no-memory slots described at first use %lu; the last handle %lu\n",
+  y[796],y[797],y[798],y[799],y[800],y[801],y[802],y[803]);}
+/* v11.03 (.844, REVIEW_841L4 T1): the Vice City items' counters (QueryPhases 908-918) */
+static void l4_report(FILE *f) {static DWORD y[924];
+ if(!hal_phases||hal_phases(y,924)!=924||y[0]!=0x431)return;
+ fprintf(f,"   (.844) SETRENDERTARGET: %lu changed nothing (applied without the flushes), %lu changed something\n",y[908],y[909]);
+ fprintf(f,"   (.844) clipping by plane: %lu triangles cut at the near plane (%lu vertices made), %lu at the far plane (%lu vertices), %lu at both\n",y[910],y[913],y[911],y[914],y[912]);
+ fprintf(f,"   (.844) DXT chain lookups %lu (%lu probes); clean-ups after a thread ended holding the callback lock %lu\n",y[810],y[811],y[809]);
+}
+static void cse_report(FILE *f) {static DWORD y[908];DWORD k,n,h,shown=0;static const char *kn[5]={"?","CreateSurfaceEx video","CreateSurfaceEx with no memory","CreateSurfaceEx system memory","DestroySurface"};
+ if(!hal_phases||hal_phases(y,908)!=908||y[0]!=0x431)return;
+ n=y[804];h=y[803];
+ {static DWORD z[944];if(hal_phases(z,944)==944){static const char *const wn[10]={"no tombstone","DestroySurface by its handle","DestroySurface by the pointer walk","DestroySurface by the handle fallback","a system-memory CreateSurfaceEx","a non-3D video surface on the handle","a table's block freed","(not used)","none, but the table holds the handle","no table"};
+  fprintf(f,"Textures (v11.07, .849 15a): DestroySurface's handle fallback left %lu slots alone (they held another surface's memory)\n",z[915]);
+  fprintf(f,"Textures (v11.08, .850 33c): draws whose handle had no slot, by what cleared it (%lu tombstones written):",z[941]);
+  for(k=0;k<10;k++)if(z[924+k])fprintf(f," %s %lu;",wn[k],z[924+k]);
+  fprintf(f,"\n   the last: handle %lu, %s, by handle %lu, offset+1 %08lX, tick %lu; the pointer walk passed over %lu slots of another handle, %lu of another local\n",z[934],z[935]<10?wn[z[935]]:"?",z[936],z[937],z[938],z[939],z[940]);
+  fprintf(f,"   Direct3D 8 video textures DestroySurface found (QueryPhases 477) %lu, found by the handle fallback (496) %lu\n",z[477],z[496]);}}
+ fprintf(f,"Textures (.843; .849: of the last 256 events): the history of the last handle that did not resolve (%lu), %lu events in all:\n",h,n);
+ for(k=0;k<16;k++){const DWORD *e=y+812+k*6;if(!e[0]||(h&&e[1]!=h))continue;shown++;
+  fprintf(f,"   %-32s handle %lu caps %08lX caps2 %08lX memory / offset+1 %08lX tick %lu%s%s\n",kn[(e[0]&0xFF)<5?(e[0]&0xFF):0],e[1],e[2],e[3],e[4],e[5],(e[0]&0x100)?", its slot found":"",(e[0]&0x200)?", cleared":"");}
+ if(!shown)fprintf(f,"   none of the last 256 events was that handle's\n");}
 static const char *why_name[13]={"target/depth surfaces","fill or shade mode","Z state","cull mode","alpha test","blend pair","stencil",
- "colour write mask","viewport","texture stage state","texture not samplable","points/lines","cube map"};
+ "colour write mask","viewport","texture stage state","texture not samplable","points/lines","texture form (0x1000: by site in its own line)"}; /* v11.15 (.900A, R10-410 3): 0x1000 was named "cube map"; it has seven sites */
 static void why_text(uint32_t w,char *o,size_t n) {
  int k;o[0]=0;
  for(k=0;k<13;k++)if(w&(1UL<<k)){if(o[0])strncat(o,", ",n-strlen(o)-1);strncat(o,why_name[k],n-strlen(o)-1);}
@@ -755,30 +897,32 @@ int main(int argc,char **argv) {
  hal_slow=m?(DWORD (WINAPI *)(DWORD *,DWORD))GetProcAddress(m,"VX_D3D_QuerySlow"):0;hal_slowops=m?(DWORD (WINAPI *)(DWORD *,DWORD))GetProcAddress(m,"VX_D3D_QuerySlowOps"):0;hal_slowio=m?(DWORD (WINAPI *)(DWORD *,DWORD))GetProcAddress(m,"VX_D3D_QuerySlowIo"):0;hal_slowblt=m?(DWORD (WINAPI *)(DWORD *,DWORD))GetProcAddress(m,"VX_DD_QuerySlowBlt"):0;
  if(hal_slow){DWORD o[66];hal_slow(o,66|0x80000000UL);}
  hal_phases=m?(DWORD (WINAPI *)(DWORD *,DWORD))GetProcAddress(m,"VX_D3D_QueryPhases"):0;if(hal_phases){DWORD o[144];hal_phases(o,144|0x80000000UL);} /* v4.5 */
+ {DWORD o[8];texdbg2(0xBC,0x9B0,o);rf0_ok=texdbg2(0xBC,0x98,rf0a)&&texdbg2(0xBC,0x99,rf0b);mon_mhz_v=mon_mhz();} /* v11.14 (.900A MON-3, MON-5): the 2D waits cleared, the ring-flip waits' starting counts */
  hal_record=m?(DWORD (WINAPI *)(DWORD))GetProcAddress(m,"VX_D3D_Record"):0; /* v8.4 (.517) */
  {int a; /* v9.7: the A/B's options (NOAB, AB=) gone with it */
-  for(a=1;a<argc;a++){if(!strncmp(argv[a],"REC=",4))rec_n=(DWORD)atoi(argv[a]+4);else if(!strncmp(argv[a],"RECAT=",6)){const char *v=argv[a]+6;if(*v=='G'||*v=='g'){rec_g=1;v++;}else if(*v=='D'||*v=='d'){rec_d=1;v++;}rec_at=(DWORD)atoi(v);}else if(!_stricmp(argv[a],"SAMPLE"))sample_only=1;}}
+  for(a=1;a<argc;a++){if(!strncmp(argv[a],"RATE=",5)){const long r=atol(argv[a]+5);smp_rsel=r>=8192?3:r>=4096?4:r>=2048?5:6;}else if(!strncmp(argv[a],"REC=",4))rec_n=(DWORD)atoi(argv[a]+4);else if(!strncmp(argv[a],"RECAT=",6)){const char *v=argv[a]+6;if(*v=='G'||*v=='g'){rec_g=1;v++;}else if(*v=='D'||*v=='d'){rec_d=1;v++;}rec_at=(DWORD)atoi(v);}else if(!_stricmp(argv[a],"SAMPLE"))sample_only=1;}}
  {DWORD o[8];texdbg2(0xBC,0xA2,o);texdbg2(0xBC,0xA5,o);texdbg2(0xBC,0xAF,o);texdbg2(0xBC,0xC7,o);texdbg2(0xBC,0xCE,o);texdbg2(0xBC,0xD5,o);} /* v8.1: D5 the critical-section holder counts */ /* v7.8: CE the indexed packets' VxD time */ /* v6.9: the vertex copy's parts too */ /* v5.3: the VxD's command words counted from here; v5.6: the copy counters cleared */
  {DWORD o[8];texdbg2(0xBD,0x80,o);} /* v2.1: the VxD's slow calls cleared */if(hal_slowblt){DWORD o[66];hal_slowblt(o,65|0x80000000UL);}
  if(!stats){fprintf(f,"VXDDRAW.DLL or VX_D3D_QueryStats not found\n");fclose(f);printf("VXDDRAW.DLL not found\n");return 1;}
  memset(&a,0,sizeof(a));a.cb=sizeof(a);
  if(!stats(&a)){fprintf(f,"VX_D3D_QueryStats refused (structure size %u)\n",(unsigned)sizeof(a));fclose(f);return 1;}
  if(sample_only){DWORD o[8];texdbg(0x6D,o);texdbg2(0xBC,0xA3,o); /* v10.6 (.549 board log: wp_part 5.3% of the VxD in a SAMPLE run): the word profiler off too (0xA2 above turned it on) */if(hal_phases){DWORD o2[2];hal_phases(o2,2|0x40000000UL);}} /* v9.8: SAMPLE: the VxD's profile (vx_prof) and the HAL's phase clocks, geometry counters and fast-path samples off again */
- fprintf(f,"VXD3DMON v10.88%s: HAL build v10.%lu, Direct3D %s; watching for %lu s%s\n",hold?" HOLD (every program that draws, until a key or the time limit)":"",(unsigned long)a.build,a.enabled?"on":"off",(unsigned long)secs,sample_only?"; SAMPLE: the sampler alone (the HAL's and the VxD's own timing off; their lines below are left out)":"");
+ fprintf(f,"VXD3DMON v11.18%s: HAL build v10.%lu, Direct3D %s; watching for %lu s%s\n",hold?" HOLD (every program that draws, until a key or the time limit)":"",(unsigned long)a.build,a.enabled?"on":"off",(unsigned long)secs,sample_only?"; SAMPLE: the sampler alone (the HAL's and the VxD's own timing off; their lines below are left out)":"");
  fprintf(f,"at start: %lu DrawPrimitives2 calls, %lu engine packets, %lu primitives left out, %lu lost, %lu recoveries\n\n",(unsigned long)a.dp2,
   (unsigned long)a.native_packets,(unsigned long)a.dropped,(unsigned long)a.lost_count,(unsigned long)a.recovered);
  printf("VXD3DMON: start the game now; it stops when the game ends, or press any key here (results in VXD3DMON.TXT)\n");
  {const char *cl=GetCommandLineA(),*r=strstr(cl," RUN ");static char rc[MAX_PATH];STARTUPINFOA si;PROCESS_INFORMATION pi; /* v10.42 */
   if(r){strncpy(rc,r+5,sizeof(rc)-1);rc[sizeof(rc)-1]=0;memset(&si,0,sizeof(si));si.cb=sizeof(si);
-   if(CreateProcessA(0,rc,0,0,FALSE,0,0,0,&si,&pi)){run_proc=pi.hProcess;CloseHandle(pi.hThread);fprintf(f,"started: %s\n",rc);}
-   else fprintf(f,"RUN: could not start %s\n",rc);fflush(f);}}
+   {static char dir[MAX_PATH];run_dir(rc,dir); /* v11.09 (.878, GTA3PROF.BAT): a program given by its path starts in its own folder (a game loads its data from there) */
+   if(CreateProcessA(0,rc,0,0,FALSE,0,0,dir[0]?dir:0,&si,&pi)){run_proc=pi.hProcess;run_pid=pi.dwProcessId;CloseHandle(pi.hThread);fprintf(f,"started: %s\n",rc);}
+   else fprintf(f,"RUN: could not start %s\n",rc);fflush(f);}}}
  perf_ok=perf_key("PerfStats\\StartStat",0)==4;mem_note();
  smp_start(m); /* v5.0 */
  t0=last=GetTickCount();dp2_0=a.dp2;b=a;
  {DWORD (WINAPI *lastpid)(void)=m?(DWORD (WINAPI *)(void))GetProcAddress(m,"VX_D3D_LastPid"):0;HANDLE game=0;DWORD gpid=0,why=0; /* v2.2: stops when the game ends */
  for(;;){DWORD now;
   if(lastpid&&!game&&b.dp2!=dp2_0){DWORD pid=lastpid();if(pid&&pid!=GetCurrentProcessId()){game=OpenProcess(SYNCHRONIZE,FALSE,pid);if(game){gpid=pid;game_at=GetTickCount();mod_snap(pid);}}}
-  {static DWORD ls,ln;if(gpid&&ln<2){if(!ls)ls=GetTickCount();else if(GetTickCount()-ls>15000){mod_snap(gpid);ln=2;}}} /* v9.4: once more 15 s after the first, then left alone */ /* v5.0 */ /* v2.5: only a game that drew after the start (a game that ended before is not followed) */
+  {static DWORD ls;if(gpid){if(!ls)ls=GetTickCount();else if(GetTickCount()-ls>15000){mod_snap(gpid);ls=GetTickCount();}}} /* v10.93 (.829; T827: HarborBench's pitlane, 79% of its frames "outside the modules seen": VXGL.DLL is loaded minutes in, after the Direct3D scenes): every 15 s while the program runs (v9.4: once, 15 s in) */ /* v5.0 */ /* v2.5: only a game that drew after the start (a game that ended before is not followed) */
   if(game&&WaitForSingleObject(game,0)==WAIT_OBJECT_0){
    /* v10.72 (.737, board: ALL.BAT's 3DMark step stopped before the benchmark, on 3DMark's first short-lived Direct3D program): HOLD keeps
     * watching: the next program that draws is followed; only a key or the time limit stops it */
@@ -791,7 +935,8 @@ int main(int argc,char **argv) {
   if(b.dropped!=a.dropped){char w[256];uint32_t d=b.dropped-a.dropped;drops_total+=d;why_text(b.drop_why,w,sizeof(w));
    fprintf(f,"%7.2f s  %lu primitive(s) left out (%lu in all): %s (bits %04lX); texture status %lu, handle %lu, stage 0 texture %lu, COLOROP %lu ARG1 %lu ARG2 %lu, ALPHAOP %lu, stage 1 COLOROP %lu\n",
     (now-t0)/1000.0,(unsigned long)d,(unsigned long)b.dropped,w,(unsigned long)b.drop_why,(unsigned long)b.drop_state[0],(unsigned long)b.drop_state[1],(unsigned long)b.drop_state[2],
-    (unsigned long)b.drop_state[3],(unsigned long)b.drop_state[4],(unsigned long)b.drop_state[5],(unsigned long)b.drop_state[6],(unsigned long)b.drop_state[7]);fflush(f);}
+    (unsigned long)b.drop_state[3],(unsigned long)b.drop_state[4],(unsigned long)b.drop_state[5],(unsigned long)b.drop_state[6],(unsigned long)b.drop_state[7]);
+   if(b.drop_why&0x400UL)rw_line(f);fflush(f);}
   if(b.lost_count!=a.lost_count){fprintf(f,"%7.2f s  context marked lost: reason %lu value %08lX (%lu in all)\n",(now-t0)/1000.0,(unsigned long)b.lost_why,(unsigned long)b.lost_value,(unsigned long)b.lost_count);fflush(f);}
   if(b.recovered!=a.recovered){fprintf(f,"%7.2f s  engine recovered from a hang (%lu in all)\n",(now-t0)/1000.0,(unsigned long)b.recovered);fflush(f);}
   if(now-last>=1000){static vx_d3d_diag p;static int have;static DWORD pv[4],lf,lfr;DWORD v[4],fo[116],nl=0,nf=0,d[4],j;double fps;int pg=perf_ok&&perf_key("PerfStats\\StatData",v)==4;
@@ -810,16 +955,19 @@ int main(int argc,char **argv) {
   a=b;
   if(kbhit()||now-t0>=secs*1000UL)break;
  }
+ if(run_proc&&WaitForSingleObject(run_proc,0)!=WAIT_OBJECT_0){DWORD r;EnumWindows(close_one,(LPARAM)run_pid);r=WaitForSingleObject(run_proc,10000); /* v10.90 */
+  fprintf(f,"\nthe time limit: the program RUN started asked to close (WM_CLOSE): %s\n",r==WAIT_OBJECT_0?"it closed":"WRONG: still running after 10 s");}
  fprintf(f,"\nstopped after %.1f s%s: %lu primitive(s) left out while watching\n",(GetTickCount()-t0)/1000.0,why?" (the game ended)":"",(unsigned long)drops_total);
  {vx_d3d_diag z;memset(&z,0,sizeof(z));z.cb=sizeof(z);if(stats(&z))fprintf(f,"Direct3D %s at the end (the header's reading is from before the game started)\n",z.enabled?"on":"off");} /* v3.4 */
- {DWORD o[8];memset(o,0,sizeof(o));if(why==1)Sleep(500);if(texdbg2(0xBD,0x82,o)&&o[0]==0xBD)fprintf(f,"HAL lock in the VxD at the end%s: %lu pages locked, base %08lX, %lu handles holding it; %lu requests, %lu refused or failed, %lu releases\n",why==1?" (after the game ended)":" (the game still running)",o[2],o[3],o[7],o[4],o[5],o[6]);} /* v4.9 */
+ {DWORD o[8];memset(o,0,sizeof(o));if(why==1)Sleep(500);if(texdbg2(0xBD,0x82,o)&&o[0]==0xBD)fprintf(f,"HAL lock in the VxD at the end%s: %lu pages locked, base %08lX, %lu handles holding it; %lu requests, %lu refused or failed, %lu releases\n",why==1?" (after the game ended)":" (the game still running)",o[2],o[3],o[7],o[4],o[5],o[6]);
+  memset(o,0,sizeof(o));if(texdbg2(0xBD,0x83,o)&&o[0]==0xBD)fprintf(f,"   refused (.849): %lu another range held, %lu too many pages or a bad range, %lu no semaphore, %lu a page would not lock, %lu holders full, %lu a bad op\n",o[2],o[3],o[4],o[5],o[6],o[7]);} /* v4.9 */
  smp_stop_read(); /* v5.0 */
  if(game)CloseHandle(game);(void)gpid;}
  perf_key("PerfStats\\StopStat",0);if(!sample_only)vxd_report(f);
  {static vx_tape t;DWORD op=0,got=0;FILE *tf; /* v2.6 (v10.393): the ring tape saved for VXRING replay */
   if(vxd!=INVALID_HANDLE_VALUE&&DeviceIoControl(vxd,VX_IOCTL_TAPE,&op,4,&t,sizeof(t),&got,0)&&got==sizeof(t)&&t.captured==1&&(tf=fopen("RINGTAPE.BIN","wb"))!=NULL){fwrite(&t,sizeof(t),1,tf);fclose(tf);
    fprintf(f,"Ring tape (the hung ring's %lu words, %lu groups) saved as RINGTAPE.BIN: run VXRING replay\n",(unsigned long)t.words,(unsigned long)t.ngroups);}}
-fps_report(f);smp_report(f);line_report(f,m);vxd_line_report(f);hal_frame_report(f);vxs_report(f);tlp_report(f);if(!sample_only){phase_report(f);words_report(f);}perf_report(f);if(vxd!=INVALID_HANDLE_VALUE)CloseHandle(vxd);
+fps_report(f);smp_report(f);line_report(f,m);vxd_line_report(f);hal_frame_report(f);vxs_report(f);tlp_report(f);tab_report(f);if(sample_only){cse_report(f);l4_report(f);} /* v11.04 (.845): the .843 / .844 counters in SAMPLE runs too */if(!sample_only){phase_report(f);words_report(f);}perf_report(f);if(vxd!=INVALID_HANDLE_VALUE)CloseHandle(vxd);
  if(run_proc){CloseHandle(run_proc);run_proc=0;} /* v10.43: the handle RUN kept */
  fclose(f);printf("done: %lu primitive(s) left out; see VXD3DMON.TXT\n",(unsigned long)drops_total);
  return 0;

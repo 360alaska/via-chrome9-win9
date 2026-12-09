@@ -172,7 +172,7 @@ def compare_source(root, reference):
     class Info(C.Structure):_fields_=[(n,U) for n in ('cb','abi','ready','generation','fb_bytes','primary_bytes','width','height','pitch','bpp','submitted','triangles','clears','fault','last_status','last_result')]
     READ=C.CFUNCTYPE(U,P,U);WRITE=C.CFUNCTYPE(None,P,U,U);TIME=C.CFUNCTYPE(U,P)
     class IO(C.Structure):_fields_=[('context',P),('read',READ),('write',WRITE),('read_fb',READ),('write_fb',WRITE),('milliseconds',TIME)]
-    q=Packet();q.cb=C.sizeof(q);q.abi=0x10000;q.arm=0x33445856;q.op=1;q.generation=1
+    q=Packet();q.cb=C.sizeof(q);q.abi=0x10005;q.arm=0x33445856;q.op=1;q.generation=1
     q.target=Surface(0,256,64,64,1);q.depth=Surface(0x10000,256,64,64,3);q.clip=Rect(0,0,64,64)
     q.z_enable=1;q.z_write=1;q.z_func=2;q.write_mask=15;q.vertex_count=3
     for i,(x,y) in enumerate([(8.,8.),(56.,8.),(8.,56.)]):

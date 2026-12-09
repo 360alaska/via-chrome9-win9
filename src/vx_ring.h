@@ -1,4 +1,12 @@
 /* v10.223: VXRING, the command-fetcher probe (cookbook 16.17). Copyright 2026, MIT.
+ * .849 (REVIEW_848C 18b B08): the VxD takes ops 0-4 only (ops 5 and up below are history: the VxD refuses them since the ring work
+ *   was settled); the buffer and the target must lie past the primary and apart (B05, B06).
+ * .850 (REVIEW_849A 26b): what holds now, where the history below says otherwise: ops 5-12 refused since v10.406 (op 11's replay and op
+ *   12's pair test with them); VX_IOCTL_TAPE takes op 0 (read) only, op 1 (put a tape back) is refused since .816; op 0's snapshot is
+ *   taken after VX3D_busy / VX2D_busy, which retire the work in flight, so its "read only" registers are the ones after that retire;
+ *   op 1's flag 0x10000 (.619, VXRING vblank) puts one 2D block with register 6C = mode before the fill (the reply's fields keep their
+ *   v1.x names: pause_a and the k_ fields are op 5-6's and stay 0 for ops 0-4); the tape's version is 3 (1 the words and groups, 2 the
+ *   128 events of v2.4, 3 the mode of v2.5).
  * op 0: read only. Sequencer registers, MMIO 0x400-0x5FC, the GPU page table's location and entries.
  * op 1: one 2D solid fill sent through the fetcher from a buffer in video memory, XP's one-shot form (s3ginv 0xBC770).
  * op 2: the same fill through XP's ring form (ring start 0xBB370, then one kick 0xBC5xx).
@@ -124,7 +132,7 @@ typedef struct vx_ring_reply {
 #define VX_XR_OFF_N 6
 #define VX_XR_OFF_NAMES {"","no page-table block in video memory","system memory not allocated","page entries not usable",\
  "the fetcher did not reach its pause in the ring at the first start","translation-cache flush failed"}
-/* .504: the ring's cache work by unit (TEXDBG 0xBC 0x9B, vx3dn_xr_unit): [0] cache lines flushed (CLFLUSH), [1] WBINVD calls, [2] words
+/* .504: the ring's cache work by unit (TEXDBG 0xBC 0xD6 since .512, VXD3DMON reads it there; .850: was named 9B here; vx3dn_xr_unit): [0] cache lines flushed (CLFLUSH), [1] WBINVD calls, [2] words
  * copied with MOVNTI from the staging buffer. vx3dn_xr_stat[10] (all three in one slot before) is no longer written. */
 #define VX_XR_UNIT_LINES 0
 #define VX_XR_UNIT_WBINVD 1

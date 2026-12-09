@@ -352,7 +352,11 @@ static void TAG(triangle)( GLcontext *ctx, GLuint e0, GLuint e1, GLuint e2 )
 	    VERT_RESTORE_RGBA( 1 );
 	 }
 	 VERT_RESTORE_RGBA( 2 );
-	 if (HAVE_SPEC) {
+	 /* VX855 .802: restored only where it was saved above. Without back colours in the vertex the secondary colour is saved (and set)
+	  * only when the lighting made a back one (VB->SecondaryColorPtr[1]); restoring it regardless wrote the function's uninitialised
+	  * spec[] over the word, which here also holds the vertex's fog byte: two-sided lighting with fog and no separate specular left
+	  * every back-facing triangle's vertices with whatever was on the stack as their fog and specular. */
+	 if (HAVE_SPEC && (HAVE_BACK_COLORS || VB->SecondaryColorPtr[1])) {
 	    if (!DO_FLAT) {
 	       VERT_RESTORE_SPEC( 0 );
 	       VERT_RESTORE_SPEC( 1 );
@@ -634,7 +638,7 @@ static void TAG(quad)( GLcontext *ctx,
 	    VERT_RESTORE_RGBA( 2 );
 	 }
 	 VERT_RESTORE_RGBA( 3 );
-	 if (HAVE_SPEC) {
+	 if (HAVE_SPEC && (HAVE_BACK_COLORS || VB->SecondaryColorPtr[1])) { /* VX855 .802: as the triangle's */
 	    if (!DO_FLAT) {
 	       VERT_RESTORE_SPEC( 0 );
 	       VERT_RESTORE_SPEC( 1 );

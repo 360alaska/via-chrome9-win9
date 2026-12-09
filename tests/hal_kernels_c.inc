@@ -3,7 +3,7 @@ typedef struct {
  /* 0 */ const uint8_t *vb;           /* the span's first vertex */
  /* 4 */ uint32_t stride,n;           /* the vertex stride; the vertices */
  /* 12 */ uint32_t *w;                /* vxs_conv: the first record */
- /* 16 */ uint32_t wstride;           /* bytes from one record to the next (32 or 40) */
+ /* 16 */ uint32_t wstride;           /* bytes from one record to the next (40) */
  /* 20 */ uint32_t coff;              /* the colour's offset, 0: none (white) */
  /* 24 */ uint32_t smode,soff;        /* specular: 0 none (0), 1 white (0xFF000000), 2 the word at soff */
  /* 32 */ uint32_t t0,v0on;           /* the first set's offset (0: no coordinates, 0 0), its second word read */

@@ -11,7 +11,7 @@ if len(sys.argv)>1 and sys.argv[1]!='-':T.lib=C.CDLL(os.path.abspath(sys.argv[1]
 N=int(sys.argv[2]) if len(sys.argv)>2 else 3000
 class B(T.Contract):
  def runTest(self):pass
-t=B();t.setUp();T.U.in_dll(T.lib,'vx_d3d_feat').value=T.ALLF
+t=B();t.setUp();
 rnd=random.Random(730);ops=list(range(1,25));args=[0,1,2,3,4]+[a|0x10 for a in (0,1,2,3)]+[a|0x20 for a in (1,2)]
 seen=set();bad=0;progs=0;words=0;taus=0;opcodes={}
 for n in range(N):

@@ -38,8 +38,9 @@ def checks():
  for result,expected in ((1,INVALID),(2,0x80004001),(3,BUSY),(4,LOST),(5,LOST)):
   t=portable();t.result=result;rc=t.run_dp2(t.tri())[0]
   record(f'first native result {result} maps its error and loss state',[rc,t.context.lost],[expected,int(result in (4,5))])
- for label,stream_fn in [('two triangles in one token',lambda t:t.tri(19,2)),
-                         ('two consecutive tokens',lambda t:t.tri()+t.tri())]:
+ # .892 (CRITIQUE_R16B_890 R10-353: batching always on): a state change between the draws makes the second packet
+ for label,stream_fn in [('a two-triangle strip token, then a state change and a triangle',lambda t:t.tri(19,2)+core.rs((27,1))+t.tri()),
+                         ('two tokens with a state change between',lambda t:t.tri()+core.rs((27,1))+t.tri())]:
   t=portable()
   def send(_,p):
    t.calls.append(core.Packet.from_buffer_copy(p.contents));return 0 if len(t.calls)==1 else 3
@@ -71,7 +72,7 @@ def checks():
   out=query(0x0ba584e1,0x70b6,0x11d0,[0x88,0x9d,0,0xaa,0,0xbb,0xb7,0x6a],28)
   h.sym['audit_setrt']=h.word(out+8)
   def alive():
-   q=ARENA+0xd000;u.mem_write(q,pack([ctx,4,22,0,0]));h.call('_VX_D3D_GetState@4',(q,));return h.word(q+16)
+   q=ARENA+0xd000;u.mem_write(q,pack([ctx,0,0xffffffff]));h.call('_VX_D3D_Scene@4',(q,));return h.word(q+8) # .813: SceneCapture's context check (GetState gone)
   def register():
    m=ARENA+0xd100;u.mem_write(m,bytes(256));u.mem_write(h.dst,pack([m]))
    u.mem_write(m+h.word(h.sym['VXDD3DABI']+44),pack([700]))
@@ -86,14 +87,14 @@ def checks():
  for changed in (False,True):
   h,make,alive,register,depth,setrt,ctx=linked()
   if changed:h.u.mem_write(h.dg+20,pack([FB+0x20000]))
-  record('first registration '+('relocation loses the old direct context' if changed else 'of an unchanged descriptor preserves the context'),
-         [register(),alive()],[0,LOST if changed else 0])
+  record('first registration '+('relocation loses the old direct context, SceneCapture revives it (.870)' if changed else 'of an unchanged descriptor preserves the context'),
+         [register(),alive()],[0,0]) # .870 (R9-22): the loss is followed by SceneCapture's revive onto the new descriptor, as DrawPrimitives2's
  for width,offset,label in [(32,0x30000,'undersized depth'),(64,0x10000,'overlap')]:
   h,make,alive,register,depth,setrt,ctx=linked();z=depth(width,offset)
   new,hr=make(z);record('ContextCreate rejects '+label,[new,hr],[0,INVALID])
   record('legacy SetRenderTarget rejects '+label,[setrt(z),alive()],[INVALID,0])
  h,make,alive,register,depth,setrt,ctx=linked();h.generation=2
- record('legacy target change rejects a stale mode generation',setrt(),LOST)
+ record('legacy target change after a mode-generation change revives the context, its targets still valid (.851: revive for every program; was LOST)',setrt(),0)
  for label,offset,limit in [('a primary alias',0x100,0x1000000),
                             ('native-reserved memory',0x14000,0x16000)]:
   h,make,alive,register,depth,setrt,ctx=linked()
@@ -115,7 +116,7 @@ def checks():
   h.u.mem_write(r,pack([0,0,8,8,8,8,16,16]))
   h.u.mem_write(clear,pack([ctx,1,0xff123456,0,r if rects else 0,rects,0]))
   h.call('_VX_D3D_Clear@4',(clear,))
-  record('legacy Clear contains '+label,[h.word(clear+24),alive()],[expected,LOST if expected==LOST else 0])
+  record('legacy Clear contains '+label,[h.word(clear+24),alive()],[expected,0]) # .870 (R9-22): Clear returns the loss; the next SceneCapture revives the context
  return rows
 
 if __name__=='__main__':

@@ -1,4 +1,4 @@
-/* VXGL v6.3 (driver .736: the scene "glTexSubImage2D rectangles between draws", the copy written by rectangle). VXGL v6.2 (driver .639: the engine's first draw of each scene compared with its second). VXGL v6.1 (driver .638: each scene drawn once before it is timed; scene 65, GL_CLAMP linear on a cube map, a rectangle and a 3D texture). VXGL v6.0 (driver .637: scene 62 shown, not judged, and scene 64, GL_CLAMP mipmapped: GL_CLAMP filtered linearly is the edge clamp). VXGL v5.9 (driver .636: scene 63 again: a smooth line with blending off is one quad). VXGL v5.8 (driver .633: scene 63, smooth lines with blending off). VXGL v5.6 (driver .593: the status at the first read after the command listed; every command now waited for from its start). VXGL v5.5 (driver .592: a 2D copy by the VxD after each of 200 swaps, its start timed). VXGL v5.4 (driver .591: the ICD's front-buffer steps of wrong and right tries from its log). VXGL v5.3 (driver .590: the 2D engine's counters for right and wrong front-clear tries). VXGL v5.2 (driver .590: the ICD logs for the run, its front-buffer lines copied to VXGL.TXT). VXGL v5.1 (driver .589: two more front-clear rows with the asynchronous copies switched off). VXGL v5.0 (driver .588: the front clear after a swap, three ways, 30 times each). VXGL v4.9 (driver .588: the front clear repeated 40 times after the checks). VXGL v4.8 (driver .533: the probes of the VxD's switch words removed, the words gone since .530). v4.7 (driver v10.430: the Coarse Z probe gone; v4.6 driver v10.357: WGL_ARB_pbuffer check, GL_CLAMP filtered linearly; v4.5 with v10.353: KIL as the alpha test, a fragment program's fog option, smooth points with the alpha test, MIRROR_CLAMP_TO_EDGE magnified and mipmapped; v4.4 with v10.321: antialiasing, fragment programs and shaders, NPOT repeat and mip chains, a cube map or 3D texture with a second unit, render to texture through framebuffer objects; v4.3 with v10.320: the 3D texture probe gone, settled by v10.319: 02/22 bit 15; v4.2 with v10.319: the engine-off run checked to be software; v4.1 with v10.318: the 3D texture probe; v4.0 with v10.317: NPOT, rectangle, border, FXT1, colour-table, depth-texture, LOD, DOT3_RGB, cube-mip and 3D-texture scenes, front-buffer drawing checked; v3.9 with v10.315: occlusion queries checked; v3.8 with v10.310: the engine-off run asked for through the environment, not the registry; v3.7 with v10.309: three units on for the run, quad by quad; v3.6 with v10.308: polygon stipple, the speed scene timed before scene 37; v3.5 with v10.307: three texture units, S3TC; v3.4 with v10.304: blend equations and constant colour, scaled combine, LERP, border colour, long and unit-1 mip chains; v3.3 with v10.303: GL_BLEND texture last-read experiments; v3.2 with v10.301: Coarse Z without the tag reset in every set-up; v3.1 with v10.300: BLEND env, q, textured lines, line stipple, sprites; v3.0 with v10.299: Coarse Z speed experiments; v2.9 with v10.298: Coarse Z with conservative merging, timed; v2.8 with v10.297: Coarse Z experiments; v2.7 with v10.296: a Coarse Z off probe; v2.6 with v10.295: logic ops, colour masks, wide lines and points, textured points; v2.5 with v10.251, v2.4 with v10.250, v2.3 and v2.2 with v10.249, v2.1 with v10.247, v2.0 with v10.245, v1.9 with v10.244, v1.8 with v10.243, v1.7 with v10.242, v1.3-v1.6 with v10.241, v1.2 with v10.241, v1.1 with v10.240, v1.0 with v10.239): the OpenGL ICD (VXGL.DLL). Each scene is drawn three times into a
+/* VXGL v6.7 (driver .897: glScissor(1, 1, INT_MAX, INT_MAX) clears all but column 0 and row 0, CRITIQUE_R16D_896 R10-370). VXGL v6.6 (driver .891: the scene "LOD clamps on a texture without mipmaps", CRITIQUE_R15E_890 R10-321). VXGL v6.5 (driver .850: the constant colour's factors on the alpha channel, REVIEW_849A 29b). VXGL v6.4 (driver .845: scissor boxes past int, a depth prepass under glDrawBuffer(GL_NONE), a NaN line width; the texture border colour by base format). VXGL v6.3 (driver .736: the scene "glTexSubImage2D rectangles between draws", the copy written by rectangle). VXGL v6.2 (driver .639: the engine's first draw of each scene compared with its second). VXGL v6.1 (driver .638: each scene drawn once before it is timed; scene 65, GL_CLAMP linear on a cube map, a rectangle and a 3D texture). VXGL v6.0 (driver .637: scene 62 shown, not judged, and scene 64, GL_CLAMP mipmapped: GL_CLAMP filtered linearly is the edge clamp). VXGL v5.9 (driver .636: scene 63 again: a smooth line with blending off is one quad). VXGL v5.8 (driver .633: scene 63, smooth lines with blending off). VXGL v5.6 (driver .593: the status at the first read after the command listed; every command now waited for from its start). VXGL v5.5 (driver .592: a 2D copy by the VxD after each of 200 swaps, its start timed). VXGL v5.4 (driver .591: the ICD's front-buffer steps of wrong and right tries from its log). VXGL v5.3 (driver .590: the 2D engine's counters for right and wrong front-clear tries). VXGL v5.2 (driver .590: the ICD logs for the run, its front-buffer lines copied to VXGL.TXT). VXGL v5.1 (driver .589: two more front-clear rows with the asynchronous copies switched off). VXGL v5.0 (driver .588: the front clear after a swap, three ways, 30 times each). VXGL v4.9 (driver .588: the front clear repeated 40 times after the checks). VXGL v4.8 (driver .533: the probes of the VxD's switch words removed, the words gone since .530). v4.7 (driver v10.430: the Coarse Z probe gone; v4.6 driver v10.357: WGL_ARB_pbuffer check, GL_CLAMP filtered linearly; v4.5 with v10.353: KIL as the alpha test, a fragment program's fog option, smooth points with the alpha test, MIRROR_CLAMP_TO_EDGE magnified and mipmapped; v4.4 with v10.321: antialiasing, fragment programs and shaders, NPOT repeat and mip chains, a cube map or 3D texture with a second unit, render to texture through framebuffer objects; v4.3 with v10.320: the 3D texture probe gone, settled by v10.319: 02/22 bit 15; v4.2 with v10.319: the engine-off run checked to be software; v4.1 with v10.318: the 3D texture probe; v4.0 with v10.317: NPOT, rectangle, border, FXT1, colour-table, depth-texture, LOD, DOT3_RGB, cube-mip and 3D-texture scenes, front-buffer drawing checked; v3.9 with v10.315: occlusion queries checked; v3.8 with v10.310: the engine-off run asked for through the environment, not the registry; v3.7 with v10.309: three units on for the run, quad by quad; v3.6 with v10.308: polygon stipple, the speed scene timed before scene 37; v3.5 with v10.307: three texture units, S3TC; v3.4 with v10.304: blend equations and constant colour, scaled combine, LERP, border colour, long and unit-1 mip chains; v3.3 with v10.303: GL_BLEND texture last-read experiments; v3.2 with v10.301: Coarse Z without the tag reset in every set-up; v3.1 with v10.300: BLEND env, q, textured lines, line stipple, sprites; v3.0 with v10.299: Coarse Z speed experiments; v2.9 with v10.298: Coarse Z with conservative merging, timed; v2.8 with v10.297: Coarse Z experiments; v2.7 with v10.296: a Coarse Z off probe; v2.6 with v10.295: logic ops, colour masks, wide lines and points, textured points; v2.5 with v10.251, v2.4 with v10.250, v2.3 and v2.2 with v10.249, v2.1 with v10.247, v2.0 with v10.245, v1.9 with v10.244, v1.8 with v10.243, v1.7 with v10.242, v1.3-v1.6 with v10.241, v1.2 with v10.241, v1.1 with v10.240, v1.0 with v10.239): the OpenGL ICD (VXGL.DLL). Each scene is drawn three times into a
  * 256x256 window and read back with glReadPixels: by the ICD with the engine, by Microsoft's software OpenGL (a generic pixel format),
  * and by the ICD with the engine off (HKLM\Software\VX85598 ACCEL_OPENGL_HW = 0 for that context, then put back as it was: Mesa's
  * software rasterizer, the ICD's own fallback). The engine is judged against the third: the same OpenGL rules but the engine's, as the
@@ -17,7 +17,7 @@
 
 #define W 256
 #define H 256
-#define VXGL_NS 72 /* v4.0: the scenes the image arrays hold (v4.4: 64; v5.7: 72) */
+#define VXGL_NS 80 /* v4.0: the scenes the image arrays hold (v4.4: 64; v5.7: 72; v6.5: 80, 73 scenes) */
 static FILE *logf;
 static unsigned char img[3][VXGL_NS][W*H*4];
 static int have[3][VXGL_NS];
@@ -38,6 +38,7 @@ static unsigned char first_img[VXGL_NS][W*H*4];static int have_first[VXGL_NS]; /
 static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){return DefWindowProcA(h,m,w,l);}
 
 #include "vx_gl_scenes.h"
+typedef char vxgl_ns_check[NS<=VXGL_NS?1:-1]; /* v6.5: 73 scenes overran the 72 the arrays held */
 typedef char ns_fits[NS<=VXGL_NS?1:-1]; /* the image arrays hold VXGL_NS scenes (v2.6: 28; v3.1: 34; v3.4: 40; v3.6: 44; v4.0: 52; the probe's only the stencil and depth scenes, below 24) */
 /* v1.5: the top of the screen (rows 0..35, above the test windows at y = 40) is watched for writes that are not ours: the board showed a
  * dark band there from the first scenes with the engine on, none with it off. Read back through GDI after each step; each change is
@@ -222,6 +223,15 @@ static void gl_checks(int which,HDC dc) {
    fprintf(logf,"   check: occlusion query %u samples for a 100x100 quad (want 10000), %u for it half behind another (want 5000): %s\n",n1,n2,qb?"FAIL":"pass");
    if(qb&&which!=1)failures++;}
  }
+ /* v6.7 (driver .897, CRITIQUE_R16D_896 R10-370): a scissor box from (1, 1) with INT_MAX width and height: Mesa added X + Width in int and
+  * got a negative right edge (nothing drawn). The window cleared blue, then red through the box: red everywhere but column 0 and row 0 */
+ {static GLubyte sp[W*H*4];int x,y,sb=0;
+  reset();glDisable(GL_SCISSOR_TEST);glClearColor(0,0,1,1);glClear(GL_COLOR_BUFFER_BIT);
+  glEnable(GL_SCISSOR_TEST);glScissor(1,1,0x7FFFFFFF,0x7FFFFFFF);glClearColor(1,0,0,1);glClear(GL_COLOR_BUFFER_BIT);glDisable(GL_SCISSOR_TEST);glFinish();
+  glReadBuffer(GL_BACK);glPixelStorei(GL_PACK_ALIGNMENT,4);glReadPixels(0,0,W,H,GL_RGBA,GL_UNSIGNED_BYTE,sp);glPixelStorei(GL_PACK_ALIGNMENT,1);
+  for(y=0;y<H;y++)for(x=0;x<W;x++){const GLubyte *q=sp+(y*W+x)*4;const int red=x>=1&&y>=1;if(red?(q[0]<200||q[2]>50):(q[2]<200||q[0]>50))sb++;}
+  fprintf(logf,"   check: glScissor(1, 1, INT_MAX, INT_MAX) clear: %d of %d pixels wrong (want red but column 0 and row 0): %s\n",sb,W*H,sb?(which==1?"differs (Microsoft's, not judged)":"FAIL"):"pass");
+  if(sb&&which!=1)failures++;glClearColor(0,0,0,1);}
  /* v4.6 (v10.357): WGL_ARB_pixel_format and WGL_ARB_pbuffer: a format chosen for a 64x48 pbuffer with depth, a context on its DC, a clear
   * and a depth-tested triangle read back, then the window's context current again. Microsoft's 1.1 has neither. */
  if(which!=1){typedef BOOL (WINAPI *cpf_fn)(HDC,const int*,const FLOAT*,UINT,int*,UINT*);typedef HANDLE (WINAPI *cpb_fn)(HDC,int,int,int,const int*);
@@ -263,6 +273,7 @@ static int run(int which) {
  {PIXELFORMATDESCRIPTOR p;DescribePixelFormat(dc,pf,sizeof(p),&p);if(!SetPixelFormat(dc,pf,&p)){fprintf(logf,"   SetPixelFormat failed %lu\n",(unsigned long)GetLastError());DestroyWindow(w);failures++;return 0;}}
  rc=wglCreateContext(dc);if(!rc){fprintf(logf,"   wglCreateContext failed %lu\n",(unsigned long)GetLastError());DestroyWindow(w);failures++;return 0;}
  if(!wglMakeCurrent(dc,rc)){fprintf(logf,"   wglMakeCurrent failed %lu\n",(unsigned long)GetLastError());wglDeleteContext(rc);DestroyWindow(w);failures++;return 0;}
+ {PROC si_=wglGetProcAddress("wglSwapIntervalEXT");if(si_)((BOOL (WINAPI*)(int))si_)(0);} /* .883: interval 0 for our own timings (the ICD's default is adaptive now: CRITIQUE_882_RESULTS A5) */
  fprintf(logf,"   GL_VENDOR %s\n   GL_RENDERER %s\n   GL_VERSION %s\n",(const char*)glGetString(GL_VENDOR),(const char*)glGetString(GL_RENDERER),(const char*)glGetString(GL_VERSION));
  scene_point_param=(point_param_fn)wglGetProcAddress("glPointParameterfvARB");if(!scene_point_param)scene_point_param=(point_param_fn)wglGetProcAddress("glPointParameterfvEXT"); /* v3.1: the attenuated points (none on Microsoft's 1.1) */
  /* v3.4: the v10.304 scenes' entry points (Microsoft's 1.1 has none: those parts are left out there) */
@@ -333,10 +344,7 @@ static void bmp(const char *name,const unsigned char *p) {
  * that 0 and put it back (board, v10.309: every OpenGL program drew in software) */
 static int hw_key(int set,DWORD *saved,int *existed) {(void)saved;(void)existed;if(set)return SetEnvironmentVariableA("VXGL_HW","0")!=0;SetEnvironmentVariableA("VXGL_HW",0);return 1;}
 /* v10.310: a 0 left in the registry by an earlier version is reported (the engine is off for every OpenGL program until it is deleted) */
-static void hw_key_note(FILE *l) {HKEY k;DWORD v=1,t=0,n=4;
- if(RegOpenKeyExA(HKEY_LOCAL_MACHINE,"Software\\VX85598",0,KEY_READ,&k)!=ERROR_SUCCESS)return;
- if(RegQueryValueExA(k,"ACCEL_OPENGL_HW",0,&t,(BYTE*)&v,&n)==ERROR_SUCCESS&&t==REG_DWORD&&!v)fprintf(l,"ACCEL_OPENGL_HW = 0 in HKLM\\Software\\VX85598: the engine is off for every OpenGL program until it is deleted\n");
- RegCloseKey(k);}
+
 static void compare(int a,int b,const char *title,double fail_pct,const char *bmp_a,const char *bmp_b) {
  int k;
  fprintf(logf,"== %s (a pixel differs when a channel is off by more than 16)\n",title);
@@ -356,15 +364,15 @@ static void compare(int a,int b,const char *title,double fail_pct,const char *bm
 int main(int argc,char **argv) {
  char v[64];DWORD n=sizeof(v),t;HKEY key;
  SetEnvironmentVariableA("VXGL_LOG","1");DeleteFileA("C:\\VXGL.LOG");SetEnvironmentVariableA("VXGL_FTRACE","1"); /* v5.2: the ICD's log for this run, its front-buffer lines copied to the end of VXGL.TXT */
- SetEnvironmentVariableA("VXGL_UNITS3","1"); /* v3.7: the ICD draws three units on the engine in this run (ACCEL_OPENGL_UNITS3 defaults to 0 from v10.308) */
+ /* .883: VXGL_UNITS3 gone (the ICD draws three units on the engine always: R10-195) */
  if(argc>1)frames=atoi(argv[1]);if(frames<1)frames=1;
  logf=fopen("VXGL.TXT","w");if(!logf)return 1;
  setvbuf(logf,0,_IONBF,0); /* v2.5: every line on disk at once, so a crash leaves the log up to it */
- fprintf(logf,"VXGL v6.3 (driver .736): the OpenGL ICD with the engine, without it, and Microsoft's software OpenGL, %dx%d, %d speed frames\n",W,H,frames);
+ fprintf(logf,"VXGL v6.7 (driver .897): the OpenGL ICD with the engine, without it, and Microsoft's software OpenGL, %dx%d, %d speed frames\n",W,H,frames);
  v[0]=0;if(RegOpenKeyExA(HKEY_LOCAL_MACHINE,"Software\\Microsoft\\Windows\\CurrentVersion\\OpenGLdrivers",0,KEY_READ,&key)==ERROR_SUCCESS){if(RegQueryValueExA(key,"Chrome9GL",0,&t,(BYTE*)v,&n)!=ERROR_SUCCESS&&(n=sizeof(v),RegQueryValueExA(key,"VX855GL",0,&t,(BYTE*)v,&n)!=ERROR_SUCCESS))strcpy(v,"(missing)");RegCloseKey(key);}else strcpy(v,"(no OpenGLdrivers key)");
  fprintf(logf,"OpenGLdrivers Chrome9GL (VX855GL before .580) = %s\n",v);
  {HDC d=GetDC(0);fprintf(logf,"desktop %dx%dx%d\n",GetDeviceCaps(d,HORZRES),GetDeviceCaps(d,VERTRES),GetDeviceCaps(d,BITSPIXEL));ReleaseDC(0,d);}
- hw_key_note(logf);
+ /* .816: the ACCEL_OPENGL_HW note gone (nothing reads that value: the engine-off run is VXGL_HW in the environment) */
  screen_init();
  run(0);run(1);
  {DWORD saved=0;int existed=0;
@@ -381,7 +389,7 @@ int main(int argc,char **argv) {
     a[(fy*W+fx)*4],a[(fy*W+fx)*4+1],a[(fy*W+fx)*4+2],b[(fy*W+fx)*4],b[(fy*W+fx)*4+1],b[(fy*W+fx)*4+2]);}}
   if(!any)fprintf(logf,"   every scene the same both times\n");}
  {int k3=-1,k,q;for(k=0;k<NS;k++)if(!strcmp(scenes[k].name,"three texture units"))k3=k; /* v3.7: scene "three texture units" quad by quad */
-  if(k3>=0&&have[0][k3]&&have[2][k3]){fprintf(logf,"== scene %d (three texture units, VXGL_UNITS3=1 for this run) quad by quad, the engine against the ICD without it\n",k3);
+  if(k3>=0&&have[0][k3]&&have[2][k3]){fprintf(logf,"== scene %d (three texture units) quad by quad, the engine against the ICD without it\n",k3);
    for(q=0;q<7;q++){int x,y,d=0,cx=units3_quads[q].x+units3_quads[q].s/2,cy=units3_quads[q].y+units3_quads[q].s/2;const unsigned char *e=img[0][k3]+(cy*W+cx)*4,*o=img[2][k3]+(cy*W+cx)*4;
     for(y=units3_quads[q].y;y<units3_quads[q].y+units3_quads[q].s;y++)for(x=units3_quads[q].x;x<units3_quads[q].x+units3_quads[q].s;x++){int c,bad=0;for(c=0;c<3;c++){int a=img[0][k3][(y*W+x)*4+c],b=img[2][k3][(y*W+x)*4+c];if(a-b>16||b-a>16)bad=1;}d+=bad;}
     fprintf(logf,"   %-45s %5d of %d pixels differ; centre %02X%02X%02X against %02X%02X%02X\n",units3_quads[q].what,d,units3_quads[q].s*units3_quads[q].s,e[0],e[1],e[2],o[0],o[1],o[2]);}}}

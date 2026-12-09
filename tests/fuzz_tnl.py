@@ -6,7 +6,7 @@ src=open(TC).read().replace("lib=C.CDLL(str(ROOT/'tests/core.so'))","lib=C.CDLL(
 mod={'__name__':'tc','__file__':TC};exec(compile(src,'tc','exec'),mod)
 C=mod['C'];U=mod['U'];cmd=mod['cmd'];rs=mod['rs'];ALLF=mod['ALLF'];lib=mod['lib']
 t=mod['Contract']('test_tnl');t.setUp()
-U.in_dll(lib,'vx_d3d_feat').value=ALLF;U.in_dll(lib,'vx_d3d_prepack').value=1;U.in_dll(lib,'vx_d3d_ixpass').value=1;U.in_dll(lib,'vx_d3d_indexed').value=1;U.in_dll(lib,'vx_d3d_tnl').value=1;U.in_dll(lib,'vx_d3d_texruns').value=1
+U.in_dll(lib,'vx_d3d_prepack').value=1;U.in_dll(lib,'vx_d3d_ixpass').value=1;U.in_dll(lib,'vx_d3d_indexed').value=1;U.in_dll(lib,'vx_d3d_tnl').value=1;U.in_dll(lib,'vx_d3d_texruns').value=1
 R=random.Random(int(sys.argv[3]) if len(sys.argv)>3 else 1)
 def F():
  r=R.random()

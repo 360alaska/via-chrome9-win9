@@ -19,7 +19,7 @@
 #include "texrender.h"
 #include "imports.h"
 
-int vxgl_gl_rtt=1;
+/* .883 (R10-195): vxgl_gl_rtt folded to 1 */
 #define FRB_CLASS 0x56584642U /* 'VXFB' in ClassID: one of ours */
 enum {FRB_SOFT=0,FRB_TEX=1,FRB_COLOR=2,FRB_DEPTH=3};
 typedef struct vxgl_frb {
@@ -50,10 +50,10 @@ void vxgl_fbo_settle(void) {
  vxgl_engine_unlock();
 }
 static int frb_alloc_mem(vxgl_frb *f,GLuint w,GLuint h) {
- memset(&f->m,0,sizeof(f->m));f->m.w=w;f->m.h=h;f->m.levels=1;f->m.format=f->kind==FRB_DEPTH?VX3DN_TEX_RGB565:VX3DN_TEX_XRGB8888;f->m.depth=1; /* .728 (Fable's check of Gemini's review, #8): a D16 depth buffer laid out at 2 bytes a pixel (it took 4), the pitch (w*2+31)&~31 as the HAL's D16 surfaces; its Coarse Z block follows that pitch below */f->m.block=vxgl_texmem_layout(&f->m);
+ memset(&f->m,0,sizeof(f->m));f->m.w=w;f->m.h=h;f->m.levels=1;f->m.format=f->kind==FRB_DEPTH?VX3DN_TEX_RGB565:VX3DN_TEX_XRGB8888;f->m.depth=1; /* .728 (a second check of an outside review, #8): a D16 depth buffer laid out at 2 bytes a pixel (it took 4), the pitch (w*2+31)&~31 as the HAL's D16 surfaces; its Coarse Z block follows that pitch below */f->m.block=vxgl_texmem_layout(&f->m);
  /* a depth buffer: its block as the HAL's D16 surfaces' (VX3DN_Z16_BLOCK: since .767 the Z words alone, a multiple of 256; before, room after them for the engine's Coarse Z storage, which a Z16 draw never uses) */
  if(f->kind==FRB_DEPTH){uint32_t zb=VX3DN_Z16_BLOCK(f->m.pitch[0],w,h);if(zb>f->m.block)f->m.block=zb;}
- if(vxgl_texmem_alloc(&f->m))return 1;
+ if(vxgl_texmem_alloc_room(&f->m))return 1; /* .816 (review 2): room made by eviction as for a texture */
  memset(&f->m,0,sizeof(f->m));return 0;
 }
 static vxgl_texmem *frb_mem(vxgl_ctx *c,vxgl_frb *f,int make,GLuint *l) {
@@ -108,32 +108,37 @@ static void c_get_values(GLcontext *ctx,struct gl_renderbuffer *rb,GLuint n,cons
 static void c_put_row(GLcontext *ctx,struct gl_renderbuffer *rb,GLuint n,GLint x,GLint y,const void *values,const GLubyte *mask) {
  vxgl_frb *f=FRB(rb);const GLubyte *s=(const GLubyte*)values;GLuint i;
  if(!frb_cpu(ctx,f))return;
- f->written=1;
- for(i=0;i<n;i++,s+=4){GLint xx=x+(GLint)i;if((!mask||mask[i])&&in_rb(rb,xx,y))*CPIX(f,xx,y)=xrgb(s);}
+ {int wr=0; /* .845 (REVIEW_843B 3d): marked only when a pixel is written */
+ for(i=0;i<n;i++,s+=4){GLint xx=x+(GLint)i;if((!mask||mask[i])&&in_rb(rb,xx,y)){*CPIX(f,xx,y)=xrgb(s);wr=1;}}
+ if(wr)f->written=1;}
 }
 static void c_put_row_rgb(GLcontext *ctx,struct gl_renderbuffer *rb,GLuint n,GLint x,GLint y,const void *values,const GLubyte *mask) {
  vxgl_frb *f=FRB(rb);const GLubyte *s=(const GLubyte*)values;GLuint i;
  if(!frb_cpu(ctx,f))return;
- f->written=1;
- for(i=0;i<n;i++,s+=3){GLint xx=x+(GLint)i;if((!mask||mask[i])&&in_rb(rb,xx,y))*CPIX(f,xx,y)=xrgb(s);}
+ {int wr=0; /* .845 (REVIEW_843B 3d): marked only when a pixel is written */
+ for(i=0;i<n;i++,s+=3){GLint xx=x+(GLint)i;if((!mask||mask[i])&&in_rb(rb,xx,y)){*CPIX(f,xx,y)=xrgb(s);wr=1;}}
+ if(wr)f->written=1;}
 }
 static void c_put_mono_row(GLcontext *ctx,struct gl_renderbuffer *rb,GLuint n,GLint x,GLint y,const void *value,const GLubyte *mask) {
  vxgl_frb *f=FRB(rb);uint32_t w=xrgb((const GLubyte*)value);GLuint i;
  if(!frb_cpu(ctx,f))return;
- f->written=1;
- for(i=0;i<n;i++){GLint xx=x+(GLint)i;if((!mask||mask[i])&&in_rb(rb,xx,y))*CPIX(f,xx,y)=w;}
+ {int wr=0; /* .845 (REVIEW_843B 3d): marked only when a pixel is written */
+ for(i=0;i<n;i++){GLint xx=x+(GLint)i;if((!mask||mask[i])&&in_rb(rb,xx,y)){*CPIX(f,xx,y)=w;wr=1;}}
+ if(wr)f->written=1;}
 }
 static void c_put_values(GLcontext *ctx,struct gl_renderbuffer *rb,GLuint n,const GLint x[],const GLint y[],const void *values,const GLubyte *mask) {
  vxgl_frb *f=FRB(rb);const GLubyte *s=(const GLubyte*)values;GLuint i;
  if(!frb_cpu(ctx,f))return;
- f->written=1;
- for(i=0;i<n;i++,s+=4)if((!mask||mask[i])&&in_rb(rb,x[i],y[i]))*CPIX(f,x[i],y[i])=xrgb(s);
+ {int wr=0; /* .845 (REVIEW_843B 3d): marked only when a pixel is written */
+ for(i=0;i<n;i++,s+=4)if((!mask||mask[i])&&in_rb(rb,x[i],y[i])){*CPIX(f,x[i],y[i])=xrgb(s);wr=1;}
+ if(wr)f->written=1;}
 }
 static void c_put_mono_values(GLcontext *ctx,struct gl_renderbuffer *rb,GLuint n,const GLint x[],const GLint y[],const void *value,const GLubyte *mask) {
  vxgl_frb *f=FRB(rb);uint32_t w=xrgb((const GLubyte*)value);GLuint i;
  if(!frb_cpu(ctx,f))return;
- f->written=1;
- for(i=0;i<n;i++)if((!mask||mask[i])&&in_rb(rb,x[i],y[i]))*CPIX(f,x[i],y[i])=w;
+ {int wr=0; /* .845 (REVIEW_843B 3d): marked only when a pixel is written */
+ for(i=0;i<n;i++)if((!mask||mask[i])&&in_rb(rb,x[i],y[i])){*CPIX(f,x[i],y[i])=w;wr=1;}
+ if(wr)f->written=1;}
 }
 static void color_funcs(struct gl_renderbuffer *rb) {
  rb->GetPointer=no_pointer;rb->GetRow=c_get_row;rb->GetValues=c_get_values;rb->PutRow=c_put_row;rb->PutRowRGB=c_put_row_rgb;
@@ -154,26 +159,30 @@ static void z_get_values(GLcontext *ctx,struct gl_renderbuffer *rb,GLuint n,cons
 static void z_put_row(GLcontext *ctx,struct gl_renderbuffer *rb,GLuint n,GLint x,GLint y,const void *values,const GLubyte *mask) {
  vxgl_frb *f=FRB(rb);const GLushort *s=(const GLushort*)values;GLuint i;
  if(!frb_cpu(ctx,f))return;
- f->written=f->zdirty=1;
- for(i=0;i<n;i++){GLint xx=x+(GLint)i;if((!mask||mask[i])&&in_rb(rb,xx,y))*ZPIX(f,xx,y)=s[i];}
+ {int wr=0; /* .845 (REVIEW_843B 3d): marked only when a pixel is written */
+ for(i=0;i<n;i++){GLint xx=x+(GLint)i;if((!mask||mask[i])&&in_rb(rb,xx,y)){*ZPIX(f,xx,y)=s[i];wr=1;}}
+ if(wr)f->written=f->zdirty=1;}
 }
 static void z_put_mono_row(GLcontext *ctx,struct gl_renderbuffer *rb,GLuint n,GLint x,GLint y,const void *value,const GLubyte *mask) {
  vxgl_frb *f=FRB(rb);GLushort v=*(const GLushort*)value;GLuint i;
  if(!frb_cpu(ctx,f))return;
- f->written=f->zdirty=1;
- for(i=0;i<n;i++){GLint xx=x+(GLint)i;if((!mask||mask[i])&&in_rb(rb,xx,y))*ZPIX(f,xx,y)=v;}
+ {int wr=0; /* .845 (REVIEW_843B 3d): marked only when a pixel is written */
+ for(i=0;i<n;i++){GLint xx=x+(GLint)i;if((!mask||mask[i])&&in_rb(rb,xx,y)){*ZPIX(f,xx,y)=v;wr=1;}}
+ if(wr)f->written=f->zdirty=1;}
 }
 static void z_put_values(GLcontext *ctx,struct gl_renderbuffer *rb,GLuint n,const GLint x[],const GLint y[],const void *values,const GLubyte *mask) {
  vxgl_frb *f=FRB(rb);const GLushort *s=(const GLushort*)values;GLuint i;
  if(!frb_cpu(ctx,f))return;
- f->written=f->zdirty=1;
- for(i=0;i<n;i++)if((!mask||mask[i])&&in_rb(rb,x[i],y[i]))*ZPIX(f,x[i],y[i])=s[i];
+ {int wr=0; /* .845 (REVIEW_843B 3d): marked only when a pixel is written */
+ for(i=0;i<n;i++)if((!mask||mask[i])&&in_rb(rb,x[i],y[i])){*ZPIX(f,x[i],y[i])=s[i];wr=1;}
+ if(wr)f->written=f->zdirty=1;}
 }
 static void z_put_mono_values(GLcontext *ctx,struct gl_renderbuffer *rb,GLuint n,const GLint x[],const GLint y[],const void *value,const GLubyte *mask) {
  vxgl_frb *f=FRB(rb);GLushort v=*(const GLushort*)value;GLuint i;
  if(!frb_cpu(ctx,f))return;
- f->written=f->zdirty=1;
- for(i=0;i<n;i++)if((!mask||mask[i])&&in_rb(rb,x[i],y[i]))*ZPIX(f,x[i],y[i])=v;
+ {int wr=0; /* .845 (REVIEW_843B 3d): marked only when a pixel is written */
+ for(i=0;i<n;i++)if((!mask||mask[i])&&in_rb(rb,x[i],y[i])){*ZPIX(f,x[i],y[i])=v;wr=1;}
+ if(wr)f->written=f->zdirty=1;}
 }
 static void depth_funcs(struct gl_renderbuffer *rb) {
  rb->GetPointer=no_pointer;rb->GetRow=z_get_row;rb->GetValues=z_get_values;rb->PutRow=z_put_row;rb->PutRowRGB=0;
@@ -183,7 +192,8 @@ static void depth_funcs(struct gl_renderbuffer *rb) {
 /* ---------------------------------------------------------------- our renderbuffers */
 static void frb_free_storage(vxgl_frb *f) {
  vxgl_fbo_settle();
- if(f->m.levels){vxgl_engine_lock();vxgl_hw_flush_all();vxgl_batch_flush();vxgl_texmem_free(&f->m);vxgl_engine_unlock();} /* the draws into it sent before it goes */
+ if(f->m.levels){vxgl_surf_freed++; /* .846; .882 (CRITIQUE_R12_880B R10-175): only when video memory is given back (a software
+  * renderbuffer's free made an oversized texture's eviction sweep run again for nothing) */vxgl_engine_lock();vxgl_hw_flush_all();vxgl_batch_flush();vxgl_texmem_free(&f->m);vxgl_engine_unlock();} /* the draws into it sent before it goes */
  memset(&f->m,0,sizeof(f->m));
  if(f->Base.Data){_mesa_free(f->Base.Data);f->Base.Data=0;}
  f->kind=FRB_SOFT;f->tex=0;f->zdirty=0;f->written=0;
@@ -197,7 +207,7 @@ static vxgl_frb *frb_alloc(GLuint name) {
  f->Base.ClassID=FRB_CLASS;f->Base.Delete=frb_delete;f->Base.AllocStorage=frb_storage;
  return f;
 }
-static int engine_ok(vxgl_ctx *c) {return vxgl_gl_rtt&&vxgl_hw_enabled&&!(c->fallback&VXGL_FB_REGISTRY);}
+static int engine_ok(vxgl_ctx *c) {return vxgl_hw_enabled&&!(c->fallback&VXGL_FB_REGISTRY);}
 /* glRenderbufferStorageEXT: an RGB colour format or a depth format in video memory (one level of the texture copies' block layout: rows of
  * the width x 4 bytes rounded up to 32, D16 using the first half of each), anything else (or no video memory) in Mesa's system memory */
 static GLboolean frb_storage(GLcontext *ctx,struct gl_renderbuffer *rb,GLenum ifmt,GLuint w,GLuint h) {
@@ -206,7 +216,7 @@ static GLboolean frb_storage(GLcontext *ctx,struct gl_renderbuffer *rb,GLenum if
  /* .518 (audit): the format chosen from the request and the configuration only (ACCEL_OPENGL's render-to-texture switch, the registry
   * fallback): a depth request is 16 bits and an RGB one RGB8 whether or not video memory or the engine is there; without them the same
   * format in system memory (Mesa's), not the 24 or 32 bits Mesa would give (EXT_framebuffer_object: the choice must not depend on other state) */
- if(vxgl_gl_rtt&&!(c->fallback&VXGL_FB_REGISTRY)&&w&&h&&w<=2048&&h<=2048)switch(ifmt) {
+ if(!(c->fallback&VXGL_FB_REGISTRY)&&w&&h&&w<=2048&&h<=2048)switch(ifmt) {
   case GL_DEPTH_COMPONENT:case GL_DEPTH_COMPONENT16:case GL_DEPTH_COMPONENT24:case GL_DEPTH_COMPONENT32:kind=FRB_DEPTH;break;
   case 3:case GL_RGB:case GL_R3_G3_B2:case GL_RGB4:case GL_RGB5:case GL_RGB8:case GL_RGB10:case GL_RGB12:case GL_RGB16:kind=FRB_COLOR;break;
  }
@@ -265,7 +275,7 @@ static int frb_surface(vxgl_ctx *c,vxgl_frb *f,int make,vx3dn_surface *s) {
 int vxgl_fbo_target(vxgl_ctx *c,struct gl_framebuffer *fb,int make,vx3dn_surface *t,vx3dn_surface *z) {
  struct gl_renderbuffer *cr,*dr,*sr;
  memset(t,0,sizeof(*t));memset(z,0,sizeof(*z));
- if(!vxgl_gl_rtt||!fb||!fb->Name||fb->_Status!=GL_FRAMEBUFFER_COMPLETE_EXT||fb->_NumColorDrawBuffers[0]!=1)return 0;
+ if(!fb||!fb->Name||fb->_Status!=GL_FRAMEBUFFER_COMPLETE_EXT||fb->_NumColorDrawBuffers[0]!=1)return 0;
  cr=fb->_ColorDrawBuffers[0][0];dr=fb->Attachment[BUFFER_DEPTH].Renderbuffer;sr=fb->Attachment[BUFFER_STENCIL].Renderbuffer;
  if(!is_frb(cr)||sr||(dr&&!is_frb(dr)))return 0;
  if(!frb_surface(c,FRB(cr),make,t)||t->format!=VX3DN_XRGB8888)return 0;
@@ -276,7 +286,7 @@ int vxgl_fbo_target(vxgl_ctx *c,struct gl_framebuffer *fb,int make,vx3dn_surface
 }
 void vxgl_fbo_drawn(vxgl_ctx *c) {
  struct gl_framebuffer *fb=c->gl.DrawBuffer;struct gl_renderbuffer *r;
- if(!fb||!fb->Name||fb->_NumColorDrawBuffers[0]<1)return;
+ if(!fb||!fb->Name||fb->_NumColorDrawBuffers[0]<1||!(c->core.state.rs[168]&7))return; /* .845 (REVIEW_843B 3d): every colour channel's write off: the colour not drawn */
  r=fb->_ColorDrawBuffers[0][0];
  if(is_frb(r)&&FRB(r)->kind==FRB_TEX){vxgl_tex_drawn(FRB(r)->tex,FRB(r)->level);c->rtt_drawn=1;}
 }

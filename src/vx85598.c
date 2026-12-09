@@ -44,7 +44,7 @@ unsigned long VX_log_copy(void *out, unsigned long bytes)
 {
  unsigned long flags, n;
  if(!out || !bytes) return 0;
- /* .728 (Gemini review #15): only the length is read with interrupts off; the copy into the caller's buffer (pageable) runs with them on.
+ /* .728 (outside review #15): only the length is read with interrupts off; the copy into the caller's buffer (pageable) runs with them on.
   * The log only grows past that length (it is cleared only when logging is switched off). */
  flags = VX_irq_save();
  n = vx_log_used;
@@ -57,7 +57,7 @@ unsigned long VX_log_copy(void *out, unsigned long bytes)
 
 void VX_snapshot(vx_status_t *out)
 {
- vx_status_t snap; /* E775 (outside audit, VXD-12): on the stack (a static copy could be overwritten by another caller while this one's page fault was served) */ /* .728 (Gemini review #15): copied here with interrupts off, then out to the caller's (pageable) buffer with them on; callers hold the VxD's IOCTL path one at a time */
+ vx_status_t snap; /* E775 (outside audit, VXD-12): on the stack (a static copy could be overwritten by another caller while this one's page fault was served) */ /* .728 (outside review #15): copied here with interrupts off, then out to the caller's (pageable) buffer with them on; callers hold the VxD's IOCTL path one at a time */
  unsigned long flags = VX_irq_save();
  vx_status.log_bytes = vx_log_used;
  memcpy(&snap, &vx_status, sizeof(vx_status));
@@ -149,7 +149,7 @@ int VX_check_hardware(void)
  raw=vx_status.bar0;
  if((vx_status.pci_command & 3)!=3 || !raw || !vx_status.bar1 ||
     (raw & 0xFFFFFFF0UL)<0x100000UL ||
-    (raw & 0xFFFFFFF0UL)>0xFFFFFFFFUL-VX_FB_LIMIT) {
+    (raw & 0xFFFFFFF0UL)>0xFFFFFFFFUL-(VX_FB_ROOM_MIN-1UL)) { /* .818B: room for VX_FB_ROOM_MIN, not VX_FB_LIMIT (the VX900's window above 0xDFFFFFFF was refused) */
   vx_status.failure=VX_BAD_PCI; return 0;
  }
  vx_status.fb_phys=raw & 0xFFFFFFF0UL;
@@ -179,9 +179,12 @@ int VX_check_hardware(void)
 int VX_mode_allowed(unsigned long id, unsigned long w,
  unsigned long h, unsigned long bpp)
 {
- /* v10.37: any linear 16/32bpp mode the BIOS lists, within sane sizes (the EDID filter is applied by the caller) */
- (void)id;
- return (bpp==8 || bpp==16 || bpp==32) && w>=640 && w<=1920 && h>=480 && h<=1200 && (w&1)==0;
+ /* v10.37: any linear 16/32bpp mode the BIOS lists, within sane sizes (the EDID filter is applied by the caller). .900B (R10-418): and the
+  * DirectDraw-only low-resolution sizes (320x200, 320x240, 400x300, 512x384, 640x400) for the driver's own entries alone (id VX_MODE_OWN:
+  * vxd_vesa.c vx_lowres_rebuild asks for each), shown enlarged on the BIOS's mode of twice the size or 640x480 (.900CC VX_lowres_scale); a BIOS mode of such a size is still
+  * refused (FIX_R10-418: no BIOS low-resolution mode is used; verification/eight.py's 320x200 case) */
+ extern int VX_lowres_size(unsigned long w, unsigned long h);
+ return (bpp==8 || bpp==16 || bpp==32) && ((id==VX_MODE_OWN && VX_lowres_size(w,h)) || (id!=VX_MODE_OWN && w>=640 && w<=1920 && h>=480 && h<=1200)) && (w&1)==0;
 }
 
 int VX_mode_layout(unsigned long version, unsigned long id, const void *info,
@@ -198,10 +201,13 @@ int VX_mode_layout(unsigned long version, unsigned long id, const void *info,
  bs=m->BlueMaskSize; bp=m->BlueFieldPosition;
  if(version>=0x300) {
   /* Linear layout is independent of the banked layout in VBE 3.0. */
-  p=m->LinBytesPerScanLine;
-  rs=m->LinRedMaskSize; rp=m->LinRedFieldPosition;
-  gs=m->LinGreenMaskSize; gp=m->LinGreenFieldPosition;
-  bs=m->LinBlueMaskSize; bp=m->LinBlueFieldPosition;
+  /* .843 (REVIEW_841K 10a 5): each only when the BIOS filled it (one that leaves them 0 had every mode refused) */
+  if(m->LinBytesPerScanLine) p=m->LinBytesPerScanLine;
+  if(m->LinRedMaskSize||m->LinGreenMaskSize||m->LinBlueMaskSize) {
+   rs=m->LinRedMaskSize; rp=m->LinRedFieldPosition;
+   gs=m->LinGreenMaskSize; gp=m->LinGreenFieldPosition;
+   bs=m->LinBlueMaskSize; bp=m->LinBlueFieldPosition;
+  }
  }
  if(p<(unsigned long)m->XResolution*(m->BitsPerPixel/8) ||
     p>VX_FB_LIMIT/m->YResolution) return 0;

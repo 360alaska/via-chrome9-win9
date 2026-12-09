@@ -5,7 +5,7 @@
 #include <string.h>
 #include <time.h>
 #include "vx_d3d_core.h"
-extern uint32_t vx_d3d_indexed,vx_d3d_ixpass,vx_d3d_v8,vx_d3d_tn[12];
+extern uint32_t vx_d3d_indexed,vx_d3d_ixpass,vx_d3d_tn[12];
 #ifndef GRID_N
 #define GRID_N 24
 #endif
@@ -31,7 +31,7 @@ static uint32_t submit(void *ctx,const vx3dn_packet *p){
   if(vx3dn_validate(p,&info))invalid++;
   if(p->pre.on==2){
    const uint16_t *ix=VX3DN_IDX(p);
-   const unsigned stride=(b0&VX3DN_IX_V8)?8:10;
+   const unsigned stride=10;
    for(unsigned j=0;j<(b0&0xFFFF);j++)
     for(unsigned i=0;i<stride;i++)hash=(hash^p->pre.w[ix[j]*stride+i])*16777619u;
   }else if(p->pre.on==1){
@@ -108,8 +108,7 @@ int main(int argc,char **argv){
  ctx.state.tss[0][0]=7;ctx.state.tss[0][1]=4;ctx.state.tss[0][2]=2;ctx.state.tss[0][3]=0;
  ctx.state.tss[0][4]=2;ctx.state.tss[0][5]=0;
  ctx.state.tss[1][1]=1;ctx.state.tss[1][4]=1;
- vx_d3d_feat=0xffffffffu&~(1048576|2097152|4194304|8388608);
- vx_d3d_tnl=vx_d3d_indexed=vx_d3d_ixpass=vx_d3d_prepack=vx_d3d_v8=1;
+ vx_d3d_tnl=vx_d3d_indexed=vx_d3d_ixpass=vx_d3d_prepack=1;
  if(argc>3)vx_d3d_indexed=atoi(argv[3]);
  validation=1;hash=2166136261u;frame(&ctx,&sv);validation=0;
  printf("packets=%u hash=%08x refused=%u T&L=%u/%u/%u/%u/%u/%u/%u/%u/%u/%u/%u/%u\n",packets,hash,invalid,

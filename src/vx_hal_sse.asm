@@ -12,16 +12,21 @@ _vxs_check proc near
  db 08Bh,037h ; mov	esi, dword ptr [edi]
  db 08Bh,05Fh,004h ; mov	ebx, dword ptr [edi + 0x4]
  db 08Bh,04Fh,008h ; mov	ecx, dword ptr [edi + 0x8]
- db 0F3h,00Fh,06Fh,0A7h,020h,001h,000h,000h ; movdqu	xmm4, xmmword ptr [edi + 0x120]
- db 0F3h,00Fh,06Fh,0AFh,030h,001h,000h,000h ; movdqu	xmm5, xmmword ptr [edi + 0x130]
- db 0F3h,00Fh,06Fh,0B7h,040h,001h,000h,000h ; movdqu	xmm6, xmmword ptr [edi + 0x140]
- db 0F3h,00Fh,06Fh,0BFh,050h,001h,000h,000h ; movdqu	xmm7, xmmword ptr [edi + 0x150]
+ db 0F3h,00Fh,07Eh,0A7h,020h,001h,000h,000h ; movq	xmm4, qword ptr [edi + 0x120]
+ db 00Fh,016h,0A7h,028h,001h,000h,000h ; movhps	xmm4, qword ptr [edi + 0x128] # xmm4 = xmm4[0,1],mem[0,1]
+ db 0F3h,00Fh,07Eh,0AFh,030h,001h,000h,000h ; movq	xmm5, qword ptr [edi + 0x130]
+ db 00Fh,016h,0AFh,038h,001h,000h,000h ; movhps	xmm5, qword ptr [edi + 0x138] # xmm5 = xmm5[0,1],mem[0,1]
+ db 0F3h,00Fh,07Eh,0B7h,040h,001h,000h,000h ; movq	xmm6, qword ptr [edi + 0x140]
+ db 00Fh,016h,0B7h,048h,001h,000h,000h ; movhps	xmm6, qword ptr [edi + 0x148] # xmm6 = xmm6[0,1],mem[0,1]
+ db 0F3h,00Fh,07Eh,0BFh,050h,001h,000h,000h ; movq	xmm7, qword ptr [edi + 0x150]
+ db 00Fh,016h,0BFh,058h,001h,000h,000h ; movhps	xmm7, qword ptr [edi + 0x158] # xmm7 = xmm7[0,1],mem[0,1]
  db 031h,0C0h ; xor	eax, eax
  db 083h,0E1h,0FCh ; and	ecx, -0x4
- db 00Fh,084h,0D0h,000h,000h,000h ; je	0x10a <_vxs_check+0x10a>
+ db 00Fh,084h,0E4h,000h,000h,000h ; je	0x13a <_vxs_check+0x13a>
  db 066h,00Fh,0EFh,0DBh ; pxor	xmm3, xmm3
  db 089h,0F2h ; mov	edx, esi
- db 0F3h,00Fh,06Fh,002h ; movdqu	xmm0, xmmword ptr [edx]
+ db 0F3h,00Fh,07Eh,002h ; movq	xmm0, qword ptr [edx]
+ db 00Fh,016h,042h,008h ; movhps	xmm0, qword ptr [edx + 0x8] # xmm0 = xmm0[0,1],mem[0,1]
  db 066h,00Fh,06Fh,0C8h ; movdqa	xmm1, xmm0
  db 066h,00Fh,0FEh,0C4h ; paddd	xmm0, xmm4
  db 066h,00Fh,066h,0C5h ; pcmpgtd	xmm0, xmm5
@@ -30,7 +35,8 @@ _vxs_check proc near
  db 066h,00Fh,0DBh,0C1h ; pand	xmm0, xmm1
  db 066h,00Fh,0EBh,0D8h ; por	xmm3, xmm0
  db 001h,0DAh ; add	edx, ebx
- db 0F3h,00Fh,06Fh,002h ; movdqu	xmm0, xmmword ptr [edx]
+ db 0F3h,00Fh,07Eh,002h ; movq	xmm0, qword ptr [edx]
+ db 00Fh,016h,042h,008h ; movhps	xmm0, qword ptr [edx + 0x8] # xmm0 = xmm0[0,1],mem[0,1]
  db 066h,00Fh,06Fh,0C8h ; movdqa	xmm1, xmm0
  db 066h,00Fh,0FEh,0C4h ; paddd	xmm0, xmm4
  db 066h,00Fh,066h,0C5h ; pcmpgtd	xmm0, xmm5
@@ -39,7 +45,8 @@ _vxs_check proc near
  db 066h,00Fh,0DBh,0C1h ; pand	xmm0, xmm1
  db 066h,00Fh,0EBh,0D8h ; por	xmm3, xmm0
  db 001h,0DAh ; add	edx, ebx
- db 0F3h,00Fh,06Fh,002h ; movdqu	xmm0, xmmword ptr [edx]
+ db 0F3h,00Fh,07Eh,002h ; movq	xmm0, qword ptr [edx]
+ db 00Fh,016h,042h,008h ; movhps	xmm0, qword ptr [edx + 0x8] # xmm0 = xmm0[0,1],mem[0,1]
  db 066h,00Fh,06Fh,0C8h ; movdqa	xmm1, xmm0
  db 066h,00Fh,0FEh,0C4h ; paddd	xmm0, xmm4
  db 066h,00Fh,066h,0C5h ; pcmpgtd	xmm0, xmm5
@@ -48,7 +55,8 @@ _vxs_check proc near
  db 066h,00Fh,0DBh,0C1h ; pand	xmm0, xmm1
  db 066h,00Fh,0EBh,0D8h ; por	xmm3, xmm0
  db 001h,0DAh ; add	edx, ebx
- db 0F3h,00Fh,06Fh,002h ; movdqu	xmm0, xmmword ptr [edx]
+ db 0F3h,00Fh,07Eh,002h ; movq	xmm0, qword ptr [edx]
+ db 00Fh,016h,042h,008h ; movhps	xmm0, qword ptr [edx + 0x8] # xmm0 = xmm0[0,1],mem[0,1]
  db 066h,00Fh,06Fh,0C8h ; movdqa	xmm1, xmm0
  db 066h,00Fh,0FEh,0C4h ; paddd	xmm0, xmm4
  db 066h,00Fh,066h,0C5h ; pcmpgtd	xmm0, xmm5
@@ -58,14 +66,15 @@ _vxs_check proc near
  db 066h,00Fh,0EBh,0D8h ; por	xmm3, xmm0
  db 00Fh,050h,0FBh ; movmskps	edi, xmm3
  db 085h,0FFh ; test	edi, edi
- db 075h,010h ; jne	0xdd <_vxs_check+0xdd>
+ db 075h,010h ; jne	0x109 <_vxs_check+0x109>
  db 08Dh,034h,09Eh ; lea	esi, [esi + 4*ebx]
  db 083h,0C0h,004h ; add	eax, 0x4
  db 039h,0C8h ; cmp	eax, ecx
- db 00Fh,082h,05Fh,0FFh,0FFh,0FFh ; jb	0x3a <_vxs_check+0x3a>
- db 0EBh,02Dh ; jmp	0x10a <_vxs_check+0x10a>
+ db 00Fh,082h,04Fh,0FFh,0FFh,0FFh ; jb	0x56 <_vxs_check+0x56>
+ db 0EBh,031h ; jmp	0x13a <_vxs_check+0x13a>
  db 08Dh,050h,004h ; lea	edx, [eax + 0x4]
- db 0F3h,00Fh,06Fh,006h ; movdqu	xmm0, xmmword ptr [esi]
+ db 0F3h,00Fh,07Eh,006h ; movq	xmm0, qword ptr [esi]
+ db 00Fh,016h,046h,008h ; movhps	xmm0, qword ptr [esi + 0x8] # xmm0 = xmm0[0,1],mem[0,1]
  db 066h,00Fh,06Fh,0C8h ; movdqa	xmm1, xmm0
  db 066h,00Fh,0FEh,0C4h ; paddd	xmm0, xmm4
  db 066h,00Fh,066h,0C5h ; pcmpgtd	xmm0, xmm5
@@ -74,11 +83,11 @@ _vxs_check proc near
  db 066h,00Fh,0DBh,0C1h ; pand	xmm0, xmm1
  db 00Fh,050h,0F8h ; movmskps	edi, xmm0
  db 085h,0FFh ; test	edi, edi
- db 075h,007h ; jne	0x10a <_vxs_check+0x10a>
+ db 075h,007h ; jne	0x13a <_vxs_check+0x13a>
  db 001h,0DEh ; add	esi, ebx
  db 040h ; inc	eax
  db 039h,0D0h ; cmp	eax, edx
- db 072h,0D6h ; jb	0xe0 <_vxs_check+0xe0>
+ db 072h,0D2h ; jb	0x10c <_vxs_check+0x10c>
  db 05Fh ; pop	edi
  db 05Eh ; pop	esi
  db 05Bh ; pop	ebx
@@ -95,25 +104,27 @@ _vxs_conv proc near
  db 08Bh,07Dh,00Ch ; mov	edi, dword ptr [ebp + 0xc]
  db 08Bh,04Dh,008h ; mov	ecx, dword ptr [ebp + 0x8]
  db 085h,0C9h ; test	ecx, ecx
- db 00Fh,084h,0DFh,000h,000h,000h ; je	0xf8 <_vxs_conv+0xf8>
+ db 00Fh,084h,0E7h,000h,000h,000h ; je	0x100 <_vxs_conv+0x100>
  db 0F3h,00Fh,06Fh,0BDh,0B0h,000h,000h,000h ; movdqu	xmm7, xmmword ptr [ebp + 0xb0]
- db 0F3h,00Fh,06Fh,006h ; movdqu	xmm0, xmmword ptr [esi]
+ db 0F3h,00Fh,07Eh,006h ; movq	xmm0, qword ptr [esi]
+ db 00Fh,016h,046h,008h ; movhps	xmm0, qword ptr [esi + 0x8] # xmm0 = xmm0[0,1],mem[0,1]
  db 066h,00Fh,06Fh,0C8h ; movdqa	xmm1, xmm0
  db 066h,00Fh,076h,0CFh ; pcmpeqd	xmm1, xmm7
  db 066h,00Fh,0DFh,0C8h ; pandn	xmm1, xmm0
- db 0F3h,00Fh,07Fh,00Fh ; movdqu	xmmword ptr [edi], xmm1
+ db 066h,00Fh,0D6h,00Fh ; movq	qword ptr [edi], xmm1
+ db 00Fh,017h,04Fh,008h ; movhps	qword ptr [edi + 0x8], xmm1
  db 08Bh,055h,014h ; mov	edx, dword ptr [ebp + 0x14]
  db 0B8h,0FFh,0FFh,0FFh,0FFh ; mov	eax, 0xffffffff
  db 085h,0D2h ; test	edx, edx
- db 074h,003h ; je	0x44 <_vxs_conv+0x44>
+ db 074h,003h ; je	0x4c <_vxs_conv+0x4c>
  db 08Bh,004h,016h ; mov	eax, dword ptr [esi + edx]
  db 089h,047h,010h ; mov	dword ptr [edi + 0x10], eax
  db 08Bh,055h,018h ; mov	edx, dword ptr [ebp + 0x18]
  db 031h,0C0h ; xor	eax, eax
  db 083h,0FAh,001h ; cmp	edx, 0x1
- db 072h,00Dh ; jb	0x5e <_vxs_conv+0x5e>
+ db 072h,00Dh ; jb	0x66 <_vxs_conv+0x66>
  db 0B8h,000h,000h,000h,0FFh ; mov	eax, 0xff000000
- db 074h,006h ; je	0x5e <_vxs_conv+0x5e>
+ db 074h,006h ; je	0x66 <_vxs_conv+0x66>
  db 08Bh,055h,01Ch ; mov	edx, dword ptr [ebp + 0x1c]
  db 08Bh,004h,016h ; mov	eax, dword ptr [esi + edx]
  db 089h,047h,014h ; mov	dword ptr [edi + 0x14], eax
@@ -121,50 +132,50 @@ _vxs_conv proc near
  db 031h,0DBh ; xor	ebx, ebx
  db 08Bh,055h,020h ; mov	edx, dword ptr [ebp + 0x20]
  db 085h,0D2h ; test	edx, edx
- db 074h,031h ; je	0x9d <_vxs_conv+0x9d>
+ db 074h,031h ; je	0xa5 <_vxs_conv+0xa5>
  db 08Bh,004h,016h ; mov	eax, dword ptr [esi + edx]
  db 083h,07Dh,024h,000h ; cmp	dword ptr [ebp + 0x24], 0x0
- db 074h,004h ; je	0x79 <_vxs_conv+0x79>
+ db 074h,004h ; je	0x81 <_vxs_conv+0x81>
  db 08Bh,05Ch,016h,004h ; mov	ebx, dword ptr [esi + edx + 0x4]
  db 089h,0C2h ; mov	edx, eax
  db 081h,0E2h,000h,000h,080h,07Fh ; and	edx, 0x7f800000
  db 081h,0FAh,000h,000h,080h,07Fh ; cmp	edx, 0x7f800000
- db 075h,002h ; jne	0x8b <_vxs_conv+0x8b>
+ db 075h,002h ; jne	0x93 <_vxs_conv+0x93>
  db 031h,0C0h ; xor	eax, eax
  db 089h,0DAh ; mov	edx, ebx
  db 081h,0E2h,000h,000h,080h,07Fh ; and	edx, 0x7f800000
  db 081h,0FAh,000h,000h,080h,07Fh ; cmp	edx, 0x7f800000
- db 075h,002h ; jne	0x9d <_vxs_conv+0x9d>
+ db 075h,002h ; jne	0xa5 <_vxs_conv+0xa5>
  db 031h,0DBh ; xor	ebx, ebx
  db 089h,047h,018h ; mov	dword ptr [edi + 0x18], eax
  db 089h,05Fh,01Ch ; mov	dword ptr [edi + 0x1c], ebx
  db 083h,07Dh,028h,000h ; cmp	dword ptr [ebp + 0x28], 0x0
- db 074h,03Ch ; je	0xe5 <_vxs_conv+0xe5>
+ db 074h,03Ch ; je	0xed <_vxs_conv+0xed>
  db 031h,0C0h ; xor	eax, eax
  db 031h,0DBh ; xor	ebx, ebx
  db 08Bh,055h,02Ch ; mov	edx, dword ptr [ebp + 0x2c]
  db 085h,0D2h ; test	edx, edx
- db 074h,031h ; je	0xe5 <_vxs_conv+0xe5>
+ db 074h,031h ; je	0xed <_vxs_conv+0xed>
  db 08Bh,004h,016h ; mov	eax, dword ptr [esi + edx]
  db 083h,07Dh,030h,000h ; cmp	dword ptr [ebp + 0x30], 0x0
- db 074h,004h ; je	0xc1 <_vxs_conv+0xc1>
+ db 074h,004h ; je	0xc9 <_vxs_conv+0xc9>
  db 08Bh,05Ch,016h,004h ; mov	ebx, dword ptr [esi + edx + 0x4]
  db 089h,0C2h ; mov	edx, eax
  db 081h,0E2h,000h,000h,080h,07Fh ; and	edx, 0x7f800000
  db 081h,0FAh,000h,000h,080h,07Fh ; cmp	edx, 0x7f800000
- db 075h,002h ; jne	0xd3 <_vxs_conv+0xd3>
+ db 075h,002h ; jne	0xdb <_vxs_conv+0xdb>
  db 031h,0C0h ; xor	eax, eax
  db 089h,0DAh ; mov	edx, ebx
  db 081h,0E2h,000h,000h,080h,07Fh ; and	edx, 0x7f800000
  db 081h,0FAh,000h,000h,080h,07Fh ; cmp	edx, 0x7f800000
- db 075h,002h ; jne	0xe5 <_vxs_conv+0xe5>
+ db 075h,002h ; jne	0xed <_vxs_conv+0xed>
  db 031h,0DBh ; xor	ebx, ebx
  db 089h,047h,020h ; mov	dword ptr [edi + 0x20], eax
  db 089h,05Fh,024h ; mov	dword ptr [edi + 0x24], ebx
  db 003h,075h,004h ; add	esi, dword ptr [ebp + 0x4]
  db 003h,07Dh,010h ; add	edi, dword ptr [ebp + 0x10]
  db 049h ; dec	ecx
- db 00Fh,085h,029h,0FFh,0FFh,0FFh ; jne	0x21 <_vxs_conv+0x21>
+ db 00Fh,085h,021h,0FFh,0FFh,0FFh ; jne	0x21 <_vxs_conv+0x21>
  db 05Dh ; pop	ebp
  db 05Fh ; pop	edi
  db 05Eh ; pop	esi
@@ -180,13 +191,14 @@ _vxs_max16 proc near
  db 066h,00Fh,071h,0F1h,00Fh ; psllw	xmm1, 0xf
  db 066h,00Fh,06Fh,0C1h ; movdqa	xmm0, xmm1
  db 083h,0F9h,008h ; cmp	ecx, 0x8
- db 072h,014h ; jb	0x2f <_vxs_max16+0x2f>
- db 0F3h,00Fh,06Fh,016h ; movdqu	xmm2, xmmword ptr [esi]
+ db 072h,018h ; jb	0x33 <_vxs_max16+0x33>
+ db 0F3h,00Fh,07Eh,016h ; movq	xmm2, qword ptr [esi]
+ db 00Fh,016h,056h,008h ; movhps	xmm2, qword ptr [esi + 0x8] # xmm2 = xmm2[0,1],mem[0,1]
  db 066h,00Fh,0EFh,0D1h ; pxor	xmm2, xmm1
  db 066h,00Fh,0EEh,0C2h ; pmaxsw	xmm0, xmm2
  db 083h,0C6h,010h ; add	esi, 0x10
  db 083h,0E9h,008h ; sub	ecx, 0x8
- db 0EBh,0E7h ; jmp	0x16 <_vxs_max16+0x16>
+ db 0EBh,0E3h ; jmp	0x16 <_vxs_max16+0x16>
  db 066h,00Fh,070h,0D0h,04Eh ; pshufd	xmm2, xmm0, 0x4e        # xmm2 = xmm0[2,3,0,1]
  db 066h,00Fh,0EEh,0C2h ; pmaxsw	xmm0, xmm2
  db 066h,00Fh,070h,0D0h,0B1h ; pshufd	xmm2, xmm0, 0xb1        # xmm2 = xmm0[1,0,3,2]
@@ -197,14 +209,14 @@ _vxs_max16 proc near
  db 066h,00Fh,07Eh,0C0h ; movd	eax, xmm0
  db 025h,0FFh,0FFh,000h,000h ; and	eax, 0xffff
  db 085h,0C9h ; test	ecx, ecx
- db 074h,00Fh ; je	0x6a <_vxs_max16+0x6a>
+ db 074h,00Fh ; je	0x6e <_vxs_max16+0x6e>
  db 00Fh,0B7h,016h ; movzx	edx, word ptr [esi]
  db 039h,0C2h ; cmp	edx, eax
- db 076h,002h ; jbe	0x64 <_vxs_max16+0x64>
+ db 076h,002h ; jbe	0x68 <_vxs_max16+0x68>
  db 089h,0D0h ; mov	eax, edx
  db 083h,0C6h,002h ; add	esi, 0x2
  db 049h ; dec	ecx
- db 0EBh,0EDh ; jmp	0x57 <_vxs_max16+0x57>
+ db 0EBh,0EDh ; jmp	0x5b <_vxs_max16+0x5b>
  db 05Eh ; pop	esi
  db 0C3h ; ret
 _vxs_max16 endp
@@ -222,16 +234,18 @@ _vxs_cmm16 proc near
  db 066h,00Fh,075h,0DBh ; pcmpeqw	xmm3, xmm3
  db 066h,00Fh,0EFh,0D9h ; pxor	xmm3, xmm1
  db 083h,0F9h,008h ; cmp	ecx, 0x8
- db 072h,01Fh ; jb	0x48 <_vxs_cmm16+0x48>
- db 0F3h,00Fh,06Fh,016h ; movdqu	xmm2, xmmword ptr [esi]
- db 0F3h,00Fh,07Fh,017h ; movdqu	xmmword ptr [edi], xmm2
+ db 072h,027h ; jb	0x50 <_vxs_cmm16+0x50>
+ db 0F3h,00Fh,07Eh,016h ; movq	xmm2, qword ptr [esi]
+ db 00Fh,016h,056h,008h ; movhps	xmm2, qword ptr [esi + 0x8] # xmm2 = xmm2[0,1],mem[0,1]
+ db 066h,00Fh,0D6h,017h ; movq	qword ptr [edi], xmm2
+ db 00Fh,017h,057h,008h ; movhps	qword ptr [edi + 0x8], xmm2
  db 066h,00Fh,0EFh,0D1h ; pxor	xmm2, xmm1
  db 066h,00Fh,0EEh,0C2h ; pmaxsw	xmm0, xmm2
  db 066h,00Fh,0EAh,0DAh ; pminsw	xmm3, xmm2
  db 083h,0C6h,010h ; add	esi, 0x10
  db 083h,0C7h,010h ; add	edi, 0x10
  db 083h,0E9h,008h ; sub	ecx, 0x8
- db 0EBh,0DCh ; jmp	0x24 <_vxs_cmm16+0x24>
+ db 0EBh,0D4h ; jmp	0x24 <_vxs_cmm16+0x24>
  db 066h,00Fh,070h,0D0h,04Eh ; pshufd	xmm2, xmm0, 0x4e        # xmm2 = xmm0[2,3,0,1]
  db 066h,00Fh,0EEh,0C2h ; pmaxsw	xmm0, xmm2
  db 066h,00Fh,070h,0D0h,0B1h ; pshufd	xmm2, xmm0, 0xb1        # xmm2 = xmm0[1,0,3,2]
@@ -251,19 +265,19 @@ _vxs_cmm16 proc near
  db 066h,00Fh,07Eh,0DBh ; movd	ebx, xmm3
  db 081h,0E3h,0FFh,0FFh,000h,000h ; and	ebx, 0xffff
  db 085h,0C9h ; test	ecx, ecx
- db 074h,01Bh ; je	0xb8 <_vxs_cmm16+0xb8>
+ db 074h,01Bh ; je	0xc0 <_vxs_cmm16+0xc0>
  db 00Fh,0B7h,016h ; movzx	edx, word ptr [esi]
  db 066h,089h,017h ; mov	word ptr [edi], dx
  db 039h,0C2h ; cmp	edx, eax
- db 076h,002h ; jbe	0xa9 <_vxs_cmm16+0xa9>
+ db 076h,002h ; jbe	0xb1 <_vxs_cmm16+0xb1>
  db 089h,0D0h ; mov	eax, edx
  db 039h,0DAh ; cmp	edx, ebx
- db 073h,002h ; jae	0xaf <_vxs_cmm16+0xaf>
+ db 073h,002h ; jae	0xb7 <_vxs_cmm16+0xb7>
  db 089h,0D3h ; mov	ebx, edx
  db 083h,0C6h,002h ; add	esi, 0x2
  db 083h,0C7h,002h ; add	edi, 0x2
  db 049h ; dec	ecx
- db 0EBh,0E1h ; jmp	0x99 <_vxs_cmm16+0x99>
+ db 0EBh,0E1h ; jmp	0xa1 <_vxs_cmm16+0xa1>
  db 08Bh,054h,024h,01Ch ; mov	edx, dword ptr [esp + 0x1c]
  db 089h,01Ah ; mov	dword ptr [edx], ebx
  db 089h,042h,004h ; mov	dword ptr [edx + 0x4], eax
@@ -272,44 +286,6 @@ _vxs_cmm16 proc near
  db 05Eh ; pop	esi
  db 0C3h ; ret
 _vxs_cmm16 endp
-public _vxs_conv8
-_vxs_conv8 proc near
- db 056h ; push	esi
- db 057h ; push	edi
- db 08Bh,044h,024h,00Ch ; mov	eax, dword ptr [esp + 0xc]
- db 08Bh,030h ; mov	esi, dword ptr [eax]
- db 08Bh,078h,00Ch ; mov	edi, dword ptr [eax + 0xc]
- db 08Bh,048h,008h ; mov	ecx, dword ptr [eax + 0x8]
- db 08Bh,050h,004h ; mov	edx, dword ptr [eax + 0x4]
- db 085h,0C9h ; test	ecx, ecx
- db 074h,062h ; je	0x77 <_vxs_conv8+0x77>
- db 0F3h,00Fh,06Fh,0B8h,0B0h,000h,000h,000h ; movdqu	xmm7, xmmword ptr [eax + 0xb0]
- db 066h,00Fh,076h,0F6h ; pcmpeqd	xmm6, xmm6
- db 066h,00Fh,072h,0D6h,018h ; psrld	xmm6, 0x18
- db 066h,00Fh,072h,0F6h,017h ; pslld	xmm6, 0x17
- db 066h,00Fh,073h,0FEh,008h ; pslldq	xmm6, 0x8               # xmm6 = zero,zero,zero,zero,zero,zero,zero,zero,xmm6[0,1,2,3,4,5,6,7]
- db 0F3h,00Fh,06Fh,0A8h,0A0h,000h,000h,000h ; movdqu	xmm5, xmmword ptr [eax + 0xa0]
- db 066h,00Fh,073h,0DDh,008h ; psrldq	xmm5, 0x8               # xmm5 = xmm5[8,9,10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero
- db 066h,00Fh,0EBh,0EEh ; por	xmm5, xmm6
- db 0F3h,00Fh,06Fh,006h ; movdqu	xmm0, xmmword ptr [esi]
- db 0F3h,00Fh,06Fh,056h,010h ; movdqu	xmm2, xmmword ptr [esi + 0x10]
- db 066h,00Fh,06Fh,0C8h ; movdqa	xmm1, xmm0
- db 066h,00Fh,076h,0CFh ; pcmpeqd	xmm1, xmm7
- db 066h,00Fh,0DFh,0C8h ; pandn	xmm1, xmm0
- db 066h,00Fh,06Fh,0DAh ; movdqa	xmm3, xmm2
- db 066h,00Fh,0DBh,0DEh ; pand	xmm3, xmm6
- db 066h,00Fh,076h,0DDh ; pcmpeqd	xmm3, xmm5
- db 066h,00Fh,0DFh,0DAh ; pandn	xmm3, xmm2
- db 0F3h,00Fh,07Fh,00Fh ; movdqu	xmmword ptr [edi], xmm1
- db 0F3h,00Fh,07Fh,05Fh,010h ; movdqu	xmmword ptr [edi + 0x10], xmm3
- db 001h,0D6h ; add	esi, edx
- db 083h,0C7h,020h ; add	edi, 0x20
- db 049h ; dec	ecx
- db 075h,0CAh ; jne	0x41 <_vxs_conv8+0x41>
- db 05Fh ; pop	edi
- db 05Eh ; pop	esi
- db 0C3h ; ret
-_vxs_conv8 endp
 public _vxs_mm16
 _vxs_mm16 proc near
  db 056h ; push	esi
@@ -322,14 +298,15 @@ _vxs_mm16 proc near
  db 066h,00Fh,075h,0DBh ; pcmpeqw	xmm3, xmm3
  db 066h,00Fh,0EFh,0D9h ; pxor	xmm3, xmm1
  db 083h,0F9h,008h ; cmp	ecx, 0x8
- db 072h,018h ; jb	0x3c <_vxs_mm16+0x3c>
- db 0F3h,00Fh,06Fh,016h ; movdqu	xmm2, xmmword ptr [esi]
+ db 072h,01Ch ; jb	0x40 <_vxs_mm16+0x40>
+ db 0F3h,00Fh,07Eh,016h ; movq	xmm2, qword ptr [esi]
+ db 00Fh,016h,056h,008h ; movhps	xmm2, qword ptr [esi + 0x8] # xmm2 = xmm2[0,1],mem[0,1]
  db 066h,00Fh,0EFh,0D1h ; pxor	xmm2, xmm1
  db 066h,00Fh,0EEh,0C2h ; pmaxsw	xmm0, xmm2
  db 066h,00Fh,0EAh,0DAh ; pminsw	xmm3, xmm2
  db 083h,0C6h,010h ; add	esi, 0x10
  db 083h,0E9h,008h ; sub	ecx, 0x8
- db 0EBh,0E3h ; jmp	0x1f <_vxs_mm16+0x1f>
+ db 0EBh,0DFh ; jmp	0x1f <_vxs_mm16+0x1f>
  db 066h,00Fh,070h,0D0h,04Eh ; pshufd	xmm2, xmm0, 0x4e        # xmm2 = xmm0[2,3,0,1]
  db 066h,00Fh,0EEh,0C2h ; pmaxsw	xmm0, xmm2
  db 066h,00Fh,070h,0D0h,0B1h ; pshufd	xmm2, xmm0, 0xb1        # xmm2 = xmm0[1,0,3,2]
@@ -349,17 +326,17 @@ _vxs_mm16 proc near
  db 066h,00Fh,07Eh,0DBh ; movd	ebx, xmm3
  db 081h,0E3h,0FFh,0FFh,000h,000h ; and	ebx, 0xffff
  db 085h,0C9h ; test	ecx, ecx
- db 074h,015h ; je	0xa6 <_vxs_mm16+0xa6>
+ db 074h,015h ; je	0xaa <_vxs_mm16+0xaa>
  db 00Fh,0B7h,016h ; movzx	edx, word ptr [esi]
  db 039h,0C2h ; cmp	edx, eax
- db 076h,002h ; jbe	0x9a <_vxs_mm16+0x9a>
+ db 076h,002h ; jbe	0x9e <_vxs_mm16+0x9e>
  db 089h,0D0h ; mov	eax, edx
  db 039h,0DAh ; cmp	edx, ebx
- db 073h,002h ; jae	0xa0 <_vxs_mm16+0xa0>
+ db 073h,002h ; jae	0xa4 <_vxs_mm16+0xa4>
  db 089h,0D3h ; mov	ebx, edx
  db 083h,0C6h,002h ; add	esi, 0x2
  db 049h ; dec	ecx
- db 0EBh,0E7h ; jmp	0x8d <_vxs_mm16+0x8d>
+ db 0EBh,0E7h ; jmp	0x91 <_vxs_mm16+0x91>
  db 08Bh,054h,024h,014h ; mov	edx, dword ptr [esp + 0x14]
  db 089h,01Ah ; mov	dword ptr [edx], ebx
  db 089h,042h,004h ; mov	dword ptr [edx + 0x4], eax
@@ -379,23 +356,25 @@ _vxs_add16 proc near
  db 0F2h,00Fh,070h,0C9h,000h ; pshuflw	xmm1, xmm1, 0x0         # xmm1 = xmm1[0,0,0,0,4,5,6,7]
  db 066h,00Fh,070h,0C9h,000h ; pshufd	xmm1, xmm1, 0x0         # xmm1 = xmm1[0,0,0,0]
  db 083h,0F9h,008h ; cmp	ecx, 0x8
- db 072h,017h ; jb	0x3c <_vxs_add16+0x3c>
- db 0F3h,00Fh,06Fh,006h ; movdqu	xmm0, xmmword ptr [esi]
+ db 072h,01Fh ; jb	0x44 <_vxs_add16+0x44>
+ db 0F3h,00Fh,07Eh,006h ; movq	xmm0, qword ptr [esi]
+ db 00Fh,016h,046h,008h ; movhps	xmm0, qword ptr [esi + 0x8] # xmm0 = xmm0[0,1],mem[0,1]
  db 066h,00Fh,0FDh,0C1h ; paddw	xmm0, xmm1
- db 0F3h,00Fh,07Fh,007h ; movdqu	xmmword ptr [edi], xmm0
+ db 066h,00Fh,0D6h,007h ; movq	qword ptr [edi], xmm0
+ db 00Fh,017h,047h,008h ; movhps	qword ptr [edi + 0x8], xmm0
  db 083h,0C6h,010h ; add	esi, 0x10
  db 083h,0C7h,010h ; add	edi, 0x10
  db 083h,0E9h,008h ; sub	ecx, 0x8
- db 0EBh,0E4h ; jmp	0x20 <_vxs_add16+0x20>
+ db 0EBh,0DCh ; jmp	0x20 <_vxs_add16+0x20>
  db 085h,0C9h ; test	ecx, ecx
- db 074h,011h ; je	0x51 <_vxs_add16+0x51>
+ db 074h,011h ; je	0x59 <_vxs_add16+0x59>
  db 00Fh,0B7h,006h ; movzx	eax, word ptr [esi]
  db 001h,0D0h ; add	eax, edx
  db 066h,089h,007h ; mov	word ptr [edi], ax
  db 083h,0C6h,002h ; add	esi, 0x2
  db 083h,0C7h,002h ; add	edi, 0x2
  db 049h ; dec	ecx
- db 0EBh,0EBh ; jmp	0x3c <_vxs_add16+0x3c>
+ db 0EBh,0EBh ; jmp	0x44 <_vxs_add16+0x44>
  db 05Fh ; pop	edi
  db 05Eh ; pop	esi
  db 0C3h ; ret
@@ -538,4 +517,275 @@ _vxs_convg proc near
  db 05Bh ; pop	ebx
  db 0C3h ; ret
 _vxs_convg endp
+public _vxs_cull
+_vxs_cull proc near
+ db 055h ; push	ebp
+ db 053h ; push	ebx
+ db 056h ; push	esi
+ db 057h ; push	edi
+ db 08Bh,06Ch,024h,014h ; mov	ebp, dword ptr [esp + 0x14]
+ db 083h,0ECh,018h ; sub	esp, 0x18
+ db 08Bh,045h,008h ; mov	eax, dword ptr [ebp + 0x8]
+ db 089h,004h,024h ; mov	dword ptr [esp], eax
+ db 085h,0C0h ; test	eax, eax
+ db 00Fh,084h,071h,002h,000h,000h ; je	0x28a <_vxs_cull+0x28a>
+ db 08Bh,045h,004h ; mov	eax, dword ptr [ebp + 0x4]
+ db 089h,044h,024h,010h ; mov	dword ptr [esp + 0x10], eax
+ db 08Bh,045h,028h ; mov	eax, dword ptr [ebp + 0x28]
+ db 089h,044h,024h,014h ; mov	dword ptr [esp + 0x14], eax
+ db 08Bh,045h,014h ; mov	eax, dword ptr [ebp + 0x14]
+ db 00Fh,0AFh,045h,010h ; imul	eax, dword ptr [ebp + 0x10]
+ db 003h,045h,00Ch ; add	eax, dword ptr [ebp + 0xc]
+ db 089h,044h,024h,004h ; mov	dword ptr [esp + 0x4], eax
+ db 08Bh,045h,014h ; mov	eax, dword ptr [ebp + 0x14]
+ db 02Bh,045h,018h ; sub	eax, dword ptr [ebp + 0x18]
+ db 089h,044h,024h,008h ; mov	dword ptr [esp + 0x8], eax
+ db 003h,045h,01Ch ; add	eax, dword ptr [ebp + 0x1c]
+ db 089h,044h,024h,00Ch ; mov	dword ptr [esp + 0xc], eax
+ db 08Bh,075h,000h ; mov	esi, dword ptr [ebp]
+ db 08Bh,07Dh,024h ; mov	edi, dword ptr [ebp + 0x24]
+ db 08Bh,04Dh,020h ; mov	ecx, dword ptr [ebp + 0x20]
+ db 08Bh,055h,01Ch ; mov	edx, dword ptr [ebp + 0x1c]
+ db 08Bh,06Dh,010h ; mov	ebp, dword ptr [ebp + 0x10]
+ db 085h,0D2h ; test	edx, edx
+ db 00Fh,085h,0F5h,000h,000h,000h ; jne	0x152 <_vxs_cull+0x152>
+ db 08Bh,05Ch,024h,004h ; mov	ebx, dword ptr [esp + 0x4]
+ db 083h,0F9h,002h ; cmp	ecx, 0x2
+ db 074h,075h ; je	0xdb <_vxs_cull+0xdb>
+ db 00Fh,0B7h,006h ; movzx	eax, word ptr [esi]
+ db 00Fh,0B7h,04Eh,002h ; movzx	ecx, word ptr [esi + 0x2]
+ db 00Fh,0B7h,056h,004h ; movzx	edx, word ptr [esi + 0x4]
+ db 00Fh,0AFh,0C5h ; imul	eax, ebp
+ db 00Fh,0AFh,0CDh ; imul	ecx, ebp
+ db 00Fh,0AFh,0D5h ; imul	edx, ebp
+ db 0D9h,044h,013h,004h ; fld	dword ptr [ebx + edx + 0x4]
+ db 0D8h,064h,003h,004h ; fsub	dword ptr [ebx + eax + 0x4]
+ db 0D9h,004h,00Bh ; fld	dword ptr [ebx + ecx]
+ db 0D8h,024h,003h ; fsub	dword ptr [ebx + eax]
+ db 0DEh,0C9h ; fmulp	st(1), st
+ db 0D9h,044h,00Bh,004h ; fld	dword ptr [ebx + ecx + 0x4]
+ db 0D8h,064h,003h,004h ; fsub	dword ptr [ebx + eax + 0x4]
+ db 0D9h,004h,013h ; fld	dword ptr [ebx + edx]
+ db 0D8h,024h,003h ; fsub	dword ptr [ebx + eax]
+ db 0DEh,0C9h ; fmulp	st(1), st
+ db 0DEh,0E9h ; fsubp	st(1), st
+ db 0D9h,0EEh ; fldz
+ db 0DFh,0F1h ; fcompi	st, st(1)
+ db 0DDh,0D8h ; fstp	st(0)
+ db 073h,029h ; jae	0xcd <_vxs_cull+0xcd>
+ db 00Fh,0B7h,006h ; movzx	eax, word ptr [esi]
+ db 00Fh,0B7h,04Eh,002h ; movzx	ecx, word ptr [esi + 0x2]
+ db 00Fh,0B7h,056h,004h ; movzx	edx, word ptr [esi + 0x4]
+ db 003h,044h,024h,008h ; add	eax, dword ptr [esp + 0x8]
+ db 003h,04Ch,024h,008h ; add	ecx, dword ptr [esp + 0x8]
+ db 003h,054h,024h,008h ; add	edx, dword ptr [esp + 0x8]
+ db 066h,089h,007h ; mov	word ptr [edi], ax
+ db 066h,089h,04Fh,002h ; mov	word ptr [edi + 0x2], cx
+ db 066h,089h,057h,004h ; mov	word ptr [edi + 0x4], dx
+ db 083h,0C7h,006h ; add	edi, 0x6
+ db 0FFh,044h,024h,014h ; inc	dword ptr [esp + 0x14]
+ db 003h,074h,024h,010h ; add	esi, dword ptr [esp + 0x10]
+ db 0FFh,00Ch,024h ; dec	dword ptr [esp]
+ db 075h,090h ; jne	0x66 <_vxs_cull+0x66>
+ db 0E9h,0A1h,001h,000h,000h ; jmp	0x27c <_vxs_cull+0x27c>
+ db 00Fh,0B7h,006h ; movzx	eax, word ptr [esi]
+ db 00Fh,0B7h,04Eh,002h ; movzx	ecx, word ptr [esi + 0x2]
+ db 00Fh,0B7h,056h,004h ; movzx	edx, word ptr [esi + 0x4]
+ db 00Fh,0AFh,0C5h ; imul	eax, ebp
+ db 00Fh,0AFh,0CDh ; imul	ecx, ebp
+ db 00Fh,0AFh,0D5h ; imul	edx, ebp
+ db 0D9h,044h,013h,004h ; fld	dword ptr [ebx + edx + 0x4]
+ db 0D8h,064h,003h,004h ; fsub	dword ptr [ebx + eax + 0x4]
+ db 0D9h,004h,00Bh ; fld	dword ptr [ebx + ecx]
+ db 0D8h,024h,003h ; fsub	dword ptr [ebx + eax]
+ db 0DEh,0C9h ; fmulp	st(1), st
+ db 0D9h,044h,00Bh,004h ; fld	dword ptr [ebx + ecx + 0x4]
+ db 0D8h,064h,003h,004h ; fsub	dword ptr [ebx + eax + 0x4]
+ db 0D9h,004h,013h ; fld	dword ptr [ebx + edx]
+ db 0D8h,024h,003h ; fsub	dword ptr [ebx + eax]
+ db 0DEh,0C9h ; fmulp	st(1), st
+ db 0DEh,0E9h ; fsubp	st(1), st
+ db 0D9h,0E0h ; fchs
+ db 0D9h,0EEh ; fldz
+ db 0DFh,0F1h ; fcompi	st, st(1)
+ db 0DDh,0D8h ; fstp	st(0)
+ db 073h,029h ; jae	0x144 <_vxs_cull+0x144>
+ db 00Fh,0B7h,006h ; movzx	eax, word ptr [esi]
+ db 00Fh,0B7h,04Eh,002h ; movzx	ecx, word ptr [esi + 0x2]
+ db 00Fh,0B7h,056h,004h ; movzx	edx, word ptr [esi + 0x4]
+ db 003h,044h,024h,008h ; add	eax, dword ptr [esp + 0x8]
+ db 003h,04Ch,024h,008h ; add	ecx, dword ptr [esp + 0x8]
+ db 003h,054h,024h,008h ; add	edx, dword ptr [esp + 0x8]
+ db 066h,089h,007h ; mov	word ptr [edi], ax
+ db 066h,089h,04Fh,002h ; mov	word ptr [edi + 0x2], cx
+ db 066h,089h,057h,004h ; mov	word ptr [edi + 0x4], dx
+ db 083h,0C7h,006h ; add	edi, 0x6
+ db 0FFh,044h,024h,014h ; inc	dword ptr [esp + 0x14]
+ db 003h,074h,024h,010h ; add	esi, dword ptr [esp + 0x10]
+ db 0FFh,00Ch,024h ; dec	dword ptr [esp]
+ db 075h,08Eh ; jne	0xdb <_vxs_cull+0xdb>
+ db 0E9h,02Ah,001h,000h,000h ; jmp	0x27c <_vxs_cull+0x27c>
+ db 08Bh,05Ch,024h,00Ch ; mov	ebx, dword ptr [esp + 0xc]
+ db 083h,0F9h,002h ; cmp	ecx, 0x2
+ db 00Fh,084h,08Fh,000h,000h,000h ; je	0x1ee <_vxs_cull+0x1ee>
+ db 00Fh,0B7h,006h ; movzx	eax, word ptr [esi]
+ db 00Fh,0B7h,04Eh,002h ; movzx	ecx, word ptr [esi + 0x2]
+ db 00Fh,0B7h,056h,004h ; movzx	edx, word ptr [esi + 0x4]
+ db 080h,03Ch,003h,000h ; cmp	byte ptr [ebx + eax], 0x0
+ db 075h,079h ; jne	0x1e9 <_vxs_cull+0x1e9>
+ db 080h,03Ch,00Bh,000h ; cmp	byte ptr [ebx + ecx], 0x0
+ db 075h,073h ; jne	0x1e9 <_vxs_cull+0x1e9>
+ db 080h,03Ch,013h,000h ; cmp	byte ptr [ebx + edx], 0x0
+ db 075h,06Dh ; jne	0x1e9 <_vxs_cull+0x1e9>
+ db 00Fh,0AFh,0C5h ; imul	eax, ebp
+ db 00Fh,0AFh,0CDh ; imul	ecx, ebp
+ db 00Fh,0AFh,0D5h ; imul	edx, ebp
+ db 003h,044h,024h,004h ; add	eax, dword ptr [esp + 0x4]
+ db 003h,04Ch,024h,004h ; add	ecx, dword ptr [esp + 0x4]
+ db 003h,054h,024h,004h ; add	edx, dword ptr [esp + 0x4]
+ db 0D9h,042h,004h ; fld	dword ptr [edx + 0x4]
+ db 0D8h,060h,004h ; fsub	dword ptr [eax + 0x4]
+ db 0D9h,001h ; fld	dword ptr [ecx]
+ db 0D8h,020h ; fsub	dword ptr [eax]
+ db 0DEh,0C9h ; fmulp	st(1), st
+ db 0D9h,041h,004h ; fld	dword ptr [ecx + 0x4]
+ db 0D8h,060h,004h ; fsub	dword ptr [eax + 0x4]
+ db 0D9h,002h ; fld	dword ptr [edx]
+ db 0D8h,020h ; fsub	dword ptr [eax]
+ db 0DEh,0C9h ; fmulp	st(1), st
+ db 0DEh,0E9h ; fsubp	st(1), st
+ db 0D9h,0EEh ; fldz
+ db 0DFh,0F1h ; fcompi	st, st(1)
+ db 0DDh,0D8h ; fstp	st(0)
+ db 073h,029h ; jae	0x1dc <_vxs_cull+0x1dc>
+ db 00Fh,0B7h,006h ; movzx	eax, word ptr [esi]
+ db 00Fh,0B7h,04Eh,002h ; movzx	ecx, word ptr [esi + 0x2]
+ db 00Fh,0B7h,056h,004h ; movzx	edx, word ptr [esi + 0x4]
+ db 003h,044h,024h,008h ; add	eax, dword ptr [esp + 0x8]
+ db 003h,04Ch,024h,008h ; add	ecx, dword ptr [esp + 0x8]
+ db 003h,054h,024h,008h ; add	edx, dword ptr [esp + 0x8]
+ db 066h,089h,007h ; mov	word ptr [edi], ax
+ db 066h,089h,04Fh,002h ; mov	word ptr [edi + 0x2], cx
+ db 066h,089h,057h,004h ; mov	word ptr [edi + 0x4], dx
+ db 083h,0C7h,006h ; add	edi, 0x6
+ db 0FFh,044h,024h,014h ; inc	dword ptr [esp + 0x14]
+ db 003h,074h,024h,010h ; add	esi, dword ptr [esp + 0x10]
+ db 0FFh,00Ch,024h ; dec	dword ptr [esp]
+ db 00Fh,085h,076h,0FFh,0FFh,0FFh ; jne	0x15f <_vxs_cull+0x15f>
+ db 0E9h,08Eh,000h,000h,000h ; jmp	0x27c <_vxs_cull+0x27c>
+ db 00Fh,0B7h,006h ; movzx	eax, word ptr [esi]
+ db 00Fh,0B7h,04Eh,002h ; movzx	ecx, word ptr [esi + 0x2]
+ db 00Fh,0B7h,056h,004h ; movzx	edx, word ptr [esi + 0x4]
+ db 080h,03Ch,003h,000h ; cmp	byte ptr [ebx + eax], 0x0
+ db 075h,07Bh ; jne	0x27a <_vxs_cull+0x27a>
+ db 080h,03Ch,00Bh,000h ; cmp	byte ptr [ebx + ecx], 0x0
+ db 075h,075h ; jne	0x27a <_vxs_cull+0x27a>
+ db 080h,03Ch,013h,000h ; cmp	byte ptr [ebx + edx], 0x0
+ db 075h,06Fh ; jne	0x27a <_vxs_cull+0x27a>
+ db 00Fh,0AFh,0C5h ; imul	eax, ebp
+ db 00Fh,0AFh,0CDh ; imul	ecx, ebp
+ db 00Fh,0AFh,0D5h ; imul	edx, ebp
+ db 003h,044h,024h,004h ; add	eax, dword ptr [esp + 0x4]
+ db 003h,04Ch,024h,004h ; add	ecx, dword ptr [esp + 0x4]
+ db 003h,054h,024h,004h ; add	edx, dword ptr [esp + 0x4]
+ db 0D9h,042h,004h ; fld	dword ptr [edx + 0x4]
+ db 0D8h,060h,004h ; fsub	dword ptr [eax + 0x4]
+ db 0D9h,001h ; fld	dword ptr [ecx]
+ db 0D8h,020h ; fsub	dword ptr [eax]
+ db 0DEh,0C9h ; fmulp	st(1), st
+ db 0D9h,041h,004h ; fld	dword ptr [ecx + 0x4]
+ db 0D8h,060h,004h ; fsub	dword ptr [eax + 0x4]
+ db 0D9h,002h ; fld	dword ptr [edx]
+ db 0D8h,020h ; fsub	dword ptr [eax]
+ db 0DEh,0C9h ; fmulp	st(1), st
+ db 0DEh,0E9h ; fsubp	st(1), st
+ db 0D9h,0E0h ; fchs
+ db 0D9h,0EEh ; fldz
+ db 0DFh,0F1h ; fcompi	st, st(1)
+ db 0DDh,0D8h ; fstp	st(0)
+ db 073h,029h ; jae	0x26d <_vxs_cull+0x26d>
+ db 00Fh,0B7h,006h ; movzx	eax, word ptr [esi]
+ db 00Fh,0B7h,04Eh,002h ; movzx	ecx, word ptr [esi + 0x2]
+ db 00Fh,0B7h,056h,004h ; movzx	edx, word ptr [esi + 0x4]
+ db 003h,044h,024h,008h ; add	eax, dword ptr [esp + 0x8]
+ db 003h,04Ch,024h,008h ; add	ecx, dword ptr [esp + 0x8]
+ db 003h,054h,024h,008h ; add	edx, dword ptr [esp + 0x8]
+ db 066h,089h,007h ; mov	word ptr [edi], ax
+ db 066h,089h,04Fh,002h ; mov	word ptr [edi + 0x2], cx
+ db 066h,089h,057h,004h ; mov	word ptr [edi + 0x4], dx
+ db 083h,0C7h,006h ; add	edi, 0x6
+ db 0FFh,044h,024h,014h ; inc	dword ptr [esp + 0x14]
+ db 003h,074h,024h,010h ; add	esi, dword ptr [esp + 0x10]
+ db 0FFh,00Ch,024h ; dec	dword ptr [esp]
+ db 00Fh,085h,074h,0FFh,0FFh,0FFh ; jne	0x1ee <_vxs_cull+0x1ee>
+ db 0EBh,000h ; jmp	0x27c <_vxs_cull+0x27c>
+ db 08Bh,06Ch,024h,02Ch ; mov	ebp, dword ptr [esp + 0x2c]
+ db 089h,07Dh,024h ; mov	dword ptr [ebp + 0x24], edi
+ db 08Bh,044h,024h,014h ; mov	eax, dword ptr [esp + 0x14]
+ db 089h,045h,028h ; mov	dword ptr [ebp + 0x28], eax
+ db 08Bh,045h,008h ; mov	eax, dword ptr [ebp + 0x8]
+ db 02Bh,004h,024h ; sub	eax, dword ptr [esp]
+ db 083h,0C4h,018h ; add	esp, 0x18
+ db 05Fh ; pop	edi
+ db 05Eh ; pop	esi
+ db 05Bh ; pop	ebx
+ db 05Dh ; pop	ebp
+ db 0C3h ; ret
+_vxs_cull endp
+public _vxs_spanz
+_vxs_spanz proc near
+ db 057h ; push	edi
+ db 08Bh,07Ch,024h,008h ; mov	edi, dword ptr [esp + 0x8]
+ db 08Bh,04Ch,024h,00Ch ; mov	ecx, dword ptr [esp + 0xc]
+ db 066h,00Fh,0EFh,0C0h ; pxor	xmm0, xmm0
+ db 083h,0F9h,010h ; cmp	ecx, 0x10
+ db 072h,011h ; jb	0x23 <_vxs_spanz+0x23>
+ db 066h,00Fh,0D6h,007h ; movq	qword ptr [edi], xmm0
+ db 066h,00Fh,0D6h,047h,008h ; movq	qword ptr [edi + 0x8], xmm0
+ db 083h,0C7h,010h ; add	edi, 0x10
+ db 083h,0E9h,010h ; sub	ecx, 0x10
+ db 0EBh,0EAh ; jmp	0xd <_vxs_spanz+0xd>
+ db 083h,0F9h,008h ; cmp	ecx, 0x8
+ db 072h,00Ah ; jb	0x32 <_vxs_spanz+0x32>
+ db 066h,00Fh,0D6h,007h ; movq	qword ptr [edi], xmm0
+ db 083h,0C7h,008h ; add	edi, 0x8
+ db 083h,0E9h,008h ; sub	ecx, 0x8
+ db 085h,0C9h ; test	ecx, ecx
+ db 074h,006h ; je	0x3c <_vxs_spanz+0x3c>
+ db 0C7h,007h,000h,000h,000h,000h ; mov	dword ptr [edi], 0x0
+ db 05Fh ; pop	edi
+ db 0C3h ; ret
+_vxs_spanz endp
+public _vxs_spanc
+_vxs_spanc proc near
+ db 056h ; push	esi
+ db 057h ; push	edi
+ db 08Bh,07Ch,024h,00Ch ; mov	edi, dword ptr [esp + 0xc]
+ db 08Bh,074h,024h,010h ; mov	esi, dword ptr [esp + 0x10]
+ db 08Bh,04Ch,024h,014h ; mov	ecx, dword ptr [esp + 0x14]
+ db 083h,0F9h,010h ; cmp	ecx, 0x10
+ db 072h,01Dh ; jb	0x30 <_vxs_spanc+0x30>
+ db 0F3h,00Fh,07Eh,006h ; movq	xmm0, qword ptr [esi]
+ db 0F3h,00Fh,07Eh,04Eh,008h ; movq	xmm1, qword ptr [esi + 0x8]
+ db 066h,00Fh,0D6h,007h ; movq	qword ptr [edi], xmm0
+ db 066h,00Fh,0D6h,04Fh,008h ; movq	qword ptr [edi + 0x8], xmm1
+ db 083h,0C6h,010h ; add	esi, 0x10
+ db 083h,0C7h,010h ; add	edi, 0x10
+ db 083h,0E9h,010h ; sub	ecx, 0x10
+ db 0EBh,0DEh ; jmp	0xe <_vxs_spanc+0xe>
+ db 083h,0F9h,008h ; cmp	ecx, 0x8
+ db 072h,011h ; jb	0x46 <_vxs_spanc+0x46>
+ db 0F3h,00Fh,07Eh,006h ; movq	xmm0, qword ptr [esi]
+ db 066h,00Fh,0D6h,007h ; movq	qword ptr [edi], xmm0
+ db 083h,0C6h,008h ; add	esi, 0x8
+ db 083h,0C7h,008h ; add	edi, 0x8
+ db 083h,0E9h,008h ; sub	ecx, 0x8
+ db 085h,0C9h ; test	ecx, ecx
+ db 074h,004h ; je	0x4e <_vxs_spanc+0x4e>
+ db 08Bh,006h ; mov	eax, dword ptr [esi]
+ db 089h,007h ; mov	dword ptr [edi], eax
+ db 05Fh ; pop	edi
+ db 05Eh ; pop	esi
+ db 0C3h ; ret
+_vxs_spanc endp
 end

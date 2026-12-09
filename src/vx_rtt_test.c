@@ -116,7 +116,7 @@ static LRESULT CALLBACK wp(HWND h,UINT m,WPARAM w,LPARAM l) {return DefWindowPro
  * 256x256 render-target texture, a 64x64 quad sampling it; with ACCEL_D3D_RTNOWAIT (VX_D3D_Switch 8) on and off in turn. Checked: the
  * sampled quad is this frame's colour (the copy after the draws, before the sampling, without the wait). Measured: ms a frame, the Blt's
  * ms (VX_DD_QueryBlts), the retires for a CPU access a frame (TEXDBG BC CA). */
-static DWORD (WINAPI *hal_blts)(DWORD *,DWORD);static HANDLE vxd=INVALID_HANDLE_VALUE;
+static DWORD (WINAPI *hal_blts)(DWORD *,DWORD);static DWORD (WINAPI *hal_phases)(DWORD *,DWORD); /* v1.6 */static HANDLE vxd=INVALID_HANDLE_VALUE;
 static int texdbg2(DWORD code,DWORD i,DWORD *o) {DWORD in[2],got=0;in[0]=code;in[1]=i;memset(o,0,32);return vxd!=INVALID_HANDLE_VALUE&&DeviceIoControl(vxd,0x85500022UL,in,8,o,32,&got,NULL);}
 static void causes(U32 *n) {DWORD o[8];int k;for(k=0;k<6;k++)n[k]=0;if(texdbg2(0xBC,0xCA,o)&&(o[0]&0xFF)==0xBC&&o[1]==0xCA)for(k=0;k<6;k++)n[k]=o[2+k];}
 static int ringcopies(U32 *n) {DWORD o[8];int k;for(k=0;k<5;k++)n[k]=0;if(!texdbg2(0xBC,0xB7,o)||(o[0]&0xFF)!=0xBC||o[1]!=0xB7)return 0;for(k=0;k<5;k++)n[k]=o[3+k];return 1;}
@@ -172,10 +172,12 @@ int main(void) {
  HMODULE d8;void *(__stdcall *create)(U32);void *d3d;MODE mode;static U32 caps[128];PP pp;HWND wnd;WNDCLASS wc;HRESULT hr;U32 k;
  char path[MAX_PATH],*s;static const U32 fm[5]={22,23,21,24,25};
  GetModuleFileName(0,path,sizeof(path));s=strrchr(path,'\\');if(s)strcpy(s+1,"VXRTT.LOG");logf=fopen(path,"w");
- say("VXRTT v1.5 (driver .533): Direct3D 8 render-target textures\n");
+ say("VXRTT v1.6 (driver .888): Direct3D 8 render-target textures\n");
  {char dll[MAX_PATH];UINT n=GetSystemDirectoryA(dll,MAX_PATH-16);HMODULE h=0; /* v1.2: the HAL by its full path, before the device (VXFETCH's way) */
   if(n&&n<MAX_PATH-16){strcpy(dll+n,dll[n-1]=='\\'?"VXDDRAW.DLL":"\\VXDDRAW.DLL");h=LoadLibraryA(dll);}
   hal_blts=h?(DWORD (WINAPI *)(DWORD *,DWORD))GetProcAddress(h,"VX_DD_QueryBlts"):0;
+  hal_phases=h?(DWORD (WINAPI *)(DWORD *,DWORD))GetProcAddress(h,"VX_D3D_QueryPhases"):0;
+  if(hal_phases){static DWORD ph[32];hal_phases(ph,32UL|0x80000000UL);} /* v1.6 (driver .888, CRITIQUE_887 3): the profile on (as VXD3DMON starts it): the Blt tables are kept only while it runs (S118) */
   vxd=CreateFileA("\\\\.\\VX85598",0,0,0,OPEN_EXISTING,0,0);}
  d8=LoadLibrary("d3d8.dll");create=d8?(void*(__stdcall*)(U32))GetProcAddress(d8,"Direct3DCreate8"):0;
  if(!create){say("d3d8.dll / Direct3DCreate8 not found (DirectX 8 or later is needed)\n");return 1;}
@@ -213,5 +215,6 @@ int main(void) {
  ((F0)VT(dev,D3D_REL))(dev);((F0)VT(d3d,D3D_REL))(d3d);DestroyWindow(wnd);
  say("%s: %d wrong\n",fails?"FAILED":"PASSED",fails);
  if(logf)fclose(logf);
+ if(hal_phases){static DWORD ph[32];hal_phases(ph,32UL|0x40000000UL);} /* v1.6: the profile off again */
  return fails?2:0;
 }

@@ -302,8 +302,10 @@ _mesa_HashWalk(const struct _mesa_HashTable *table,
    ASSERT(callback);
    _glthread_LOCK_MUTEX(table2->Mutex); /* VX855 v10.322: was UNLOCK (Mesa's typo: the walk ran unlocked and unlocked twice) */
    for (pos = 0; pos < TABLE_SIZE; pos++) {
-      struct HashEntry *entry;
-      for (entry = table->Table[pos]; entry; entry = entry->Next) {
+      struct HashEntry *entry, *next;
+      /* VXGL .821 (Mesa 7.4.1): 'next' read before the callback, which may free the entry */
+      for (entry = table->Table[pos]; entry; entry = next) {
+         next = entry->Next;
          callback(entry->Key, entry->Data, userData);
       }
    }

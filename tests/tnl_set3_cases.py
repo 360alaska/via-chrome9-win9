@@ -12,7 +12,7 @@ ID=(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1)
 PTS=[(-.5,.5,.1,.2,.3,.4,.5,.6),(.5,.5,.7,.8,.9,.15,.25,.35),(-.5,-.5,.45,.55,.65,.75,.85,.95)]
 def run(tn3=1,mat=None):
  t=Contract('test_tnl');t.setUp()
- for n,v in [('vx_d3d_feat',ALLF),('vx_d3d_tnl',1),('vx_d3d_tn3',tn3)]:U.in_dll(lib,n).value=v
+ for n,v in [('vx_d3d_tnl',1),('vx_d3d_tn3',tn3)]:U.in_dll(lib,n).value=v
  T,CUR=2,1
  t._stages([(5,4,T,CUR,2,T,CUR,0),(5,4,T,CUR,2,CUR,T,1),(5,4,T,CUR,2,CUR,T,2)])
  vb=b''.join(struct.pack('<3fI6f',x,y,.5,0xFFFFFFFF,*uv) for x,y,*uv in PTS)

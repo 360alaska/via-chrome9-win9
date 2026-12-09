@@ -206,6 +206,12 @@ NAME( GLcontext *ctx, const SWvertex *vert0, const SWvertex *vert1 )
 
    numPixels = MAX2(dx, dy);
 
+   /* VX855 .802: a line longer than a span holds is no line of this window: an end point far outside it, from a vertex the clipper could
+    * not cut (a position of four zeros, w 0 with nothing to divide). Drawn, its pixels were written past the span's arrays on the stack
+    * (the host test's random states: a segmentation fault in the software fallback). */
+   if (numPixels > MAX_WIDTH)
+      return;
+
    /*
     * Span setup: compute start and step values for all interpolated values.
     */

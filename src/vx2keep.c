@@ -189,7 +189,7 @@ static long cmp(const DWORD *a,const DWORD *b,long n,const char *what) {
  for(i=0;i<n;i++) if(a[i]!=b[i]) {if(!d) logline("   %s: first difference at %ld,%ld: %08lX with 0, %08lX with 1\n",what,i%scr_w,i/scr_w,a[i],b[i]); d++;}
  logline("   %s: %ld differing pixels\n",what,d); return d;
 }
-static void regs(DWORD *r) {int k; DWORD o[4]; for(k=0;k<19;k++) {ctl(0xFFFFFE40UL+(DWORD)k,o); r[k]=o[0];}}
+static void regs(DWORD *r) {int k; DWORD o[4]; for(k=0;k<19;k++) {ctl(0xFFFFFD00UL+(DWORD)k,o); r[k]=o[0];}} /* .885 (R10-208): the saved registers' own range */
 static DWORD reg_read(const char *name,DWORD def) {HKEY k; DWORD v=def,t,n=4; if(RegOpenKeyExA(HKEY_LOCAL_MACHINE,"Software\\VX85598",0,KEY_READ,&k)==ERROR_SUCCESS) {if(RegQueryValueExA(k,name,NULL,&t,(BYTE*)&v,&n)!=ERROR_SUCCESS||t!=REG_DWORD) v=def; RegCloseKey(k);} return v;}
 
 int WINAPI WinMain(HINSTANCE hi,HINSTANCE hp,LPSTR cmdl,int sh) {

@@ -92,8 +92,10 @@ static void prt_ch(char c)
  if(serial_inited==0) { init_serial(); serial_inited=1; }
  /* A disconnected serial port must never stall Windows startup. */
  { unsigned long attempts=65536UL;
+   if(serial_inited==2) return; /* .900H (CRITIQUE_R18A R10-447): the port timed out once: no serial output until the next boot (each character
+                                  * waited up to 65,536 reads: seconds a line with nothing on the port) */
    while(!is_transmit_empty() && --attempts);
-   if(attempts) outp(INFO_PORT,c);
+   if(attempts) outp(INFO_PORT,c); else serial_inited=2;
  }
 #else
  (void)c;
@@ -277,6 +279,9 @@ void dbg_printf( const char *s, ... )
 #endif
                 } else if( conv == 'p' || conv == 'P' ) {
                     hexa = conv - 'P' + 'A';
+#ifdef VXD32
+                    prt_hex32( dword, 8, hexa ); /* .885 (CRITIQUE_884 R10-224c): a flat pointer, all 8 digits (it printed the low 16 bits) */
+#else
                     if( type_len == 'W' ) {
                         prt_hex32( dword >> 16, 4, hexa );
                         prt_ch( ':' );
@@ -284,14 +289,16 @@ void dbg_printf( const char *s, ... )
                     } else {
                         prt_hex32( word, 4, hexa );
                     }
+#endif
                 } else if( conv == 's' ) {
+                    /* .888 (CRITIQUE_R15A_887 R10-283e): a NULL (or a null selector) printed as (null), not dereferenced (a ring-0 fault with logging on) */
 #ifdef VXD32
-                    prt_str((const char *)dword);
+                    prt_str(dword ? (const char *)dword : "(null)");
 #else
                     if( type_len == 'W' )
-                        prt_str( (const char __far *)dword );
+                        prt_str( (dword >> 16) ? (const char __far *)dword : (const char __far *)"(null)" );
                     else
-                        prt_str( (const char *)word );
+                        prt_str( word ? (const char *)word : "(null)" );
 #endif
                 } else if( conv == 'x' || conv == 'X' ) {
                     hexa = conv - 'X' + 'A';

@@ -125,7 +125,7 @@ static GLuint check_output_changes( GLcontext *ctx )
 void _tnl_run_pipeline( GLcontext *ctx )
 {
    TNLcontext *tnl = TNL_CONTEXT(ctx);
-   unsigned short __tmp;
+   /* (.837 M6: __tmp, START_FAST_MATH's, gone) */
    GLuint i;
 
    if (!tnl->vb.Count)
@@ -155,15 +155,14 @@ void _tnl_run_pipeline( GLcontext *ctx )
 	 _tnl_notify_pipeline_output_change( ctx );
    }
 
-   START_FAST_MATH(__tmp);
-
+   /* VXGL .837 (the advisor's MASTER_836D M6): the program's x87 control word left as it is. START_FAST_MATH set 0x003F (24-bit) for
+    * every stage, the render stage included, so the core's double arithmetic in OpenGL draws (areas, clip interpolation) ran at single
+    * precision; it also cost two fldcw and an fnclex a draw. (Not -DNO_FAST_MATH: that sets 0x037F, extended, here.) */
    for (i = 0; i < tnl->pipeline.nr_stages ; i++) {
       struct tnl_pipeline_stage *s = &tnl->pipeline.stages[i];
       if (!s->run( ctx, s ))
 	 break;
    }
-
-   END_FAST_MATH(__tmp);
 }
 
 

@@ -243,6 +243,9 @@ void _vbo_DestroyContext( GLcontext *ctx )
 
    vbo_exec_destroy(ctx);
    vbo_save_destroy(ctx);
+   { struct vbo_context *v = vbo_context(ctx); /* VXGL .837 (L14): the kept rebase blocks */
+     if (v->vx_rb_block[0]) _mesa_free(v->vx_rb_block[0]);
+     if (v->vx_rb_block[1]) _mesa_free(v->vx_rb_block[1]); }
    FREE(vbo_context(ctx));
    ctx->swtnl_im = NULL;
 }

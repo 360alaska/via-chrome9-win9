@@ -1156,192 +1156,192 @@ static const char gl_string_table[] =
 /* FIXME: Having these (incorrect) prototypes here is ugly. */
 #if defined(NEED_FUNCTION_POINTER) || defined(GLX_INDIRECT_RENDERING)
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_343 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_343(GLenum target, GLenum format, GLenum type, GLvoid * table); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_343(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_344 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_344(GLenum target, GLenum pname, GLfloat * params); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_344(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_345 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_345(GLenum target, GLenum pname, GLint * params); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_345(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_356 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_356(GLenum target, GLenum format, GLenum type, GLvoid * image); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_356(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_357 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_357(GLenum target, GLenum pname, GLfloat * params); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_357(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_358 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_358(GLenum target, GLenum pname, GLint * params); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_358(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_359 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_359(GLenum target, GLenum format, GLenum type, GLvoid * row, GLvoid * column, GLvoid * span); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_359(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_361 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_361(GLenum target, GLboolean reset, GLenum format, GLenum type, GLvoid * values); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_361(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_362 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_362(GLenum target, GLenum pname, GLfloat * params); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_362(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_363 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_363(GLenum target, GLenum pname, GLint * params); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_363(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_364 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_364(GLenum target, GLboolean reset, GLenum format, GLenum type, GLvoid * values); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_364(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_365 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_365(GLenum target, GLenum pname, GLfloat * params); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_365(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_366 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_366(GLenum target, GLenum pname, GLint * params); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_366(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_562 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_562(GLenum pname, GLfloat * params); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_562(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_563 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_563(GLenum pname, GLint * params); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_563(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_564 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_564(GLenum pname, GLfloat param); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_564(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_565 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_565(GLenum pname, const GLfloat * params); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_565(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_566 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_566(GLenum pname, GLint param); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_566(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_567 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_567(GLenum pname, const GLint * params); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_567(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_568 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_568(GLclampf value, GLboolean invert); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_568(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_569 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_569(GLenum pattern); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_569(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_580 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_580(GLenum pname, GLdouble * params); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_580(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_581 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_581(GLenum pname, GLfloat * params); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_581(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_606 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_606(GLenum mode); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_606(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_648 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_648(const GLenum * mode, const GLint * first, const GLsizei * count, GLsizei primcount, GLint modestride); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_648(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_649 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_649(const GLenum * mode, const GLsizei * count, GLenum type, const GLvoid * const * indices, GLsizei primcount, GLint modestride); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_649(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_650 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_650(GLsizei n, const GLuint * fences); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_650(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_651 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_651(GLuint fence); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_651(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_652 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_652(GLsizei n, GLuint * fences); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_652(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_653 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_653(GLuint fence, GLenum pname, GLint * params); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_653(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_654 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern GLboolean GLAPIENTRY gl_dispatch_stub_654(GLuint fence); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_654(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_655 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_655(GLuint fence, GLenum condition); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_655(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_656 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern GLboolean GLAPIENTRY gl_dispatch_stub_656(GLuint fence); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_656(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_737 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_737(GLenum face); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_737(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_738 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_738(GLuint array); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_738(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_739 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_739(GLsizei n, const GLuint * arrays); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_739(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_740 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_740(GLsizei n, GLuint * arrays); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_740(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_741 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern GLboolean GLAPIENTRY gl_dispatch_stub_741(GLuint array); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_741(void);
 #endif
@@ -1353,37 +1353,37 @@ extern void GLAPIENTRY gl_dispatch_stub_748(GLclampd zmin, GLclampd zmax);
 extern void gl_dispatch_stub_748(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_749 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_749(GLenum modeRGB, GLenum modeA); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_749(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_767 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_767(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_767(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_768 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_768(GLenum frontfunc, GLenum backfunc, GLint ref, GLuint mask); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_768(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_769 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_769(GLenum target, GLuint index, GLsizei count, const GLfloat * params); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_769(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_770 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_770(GLenum target, GLuint index, GLsizei count, const GLfloat * params); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_770(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_771 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_771(GLuint id, GLenum pname, GLint64EXT * params); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_771(void);
 #endif
 #ifdef __WATCOMC__
-#define gl_dispatch_stub_772 0 /* VX855: Watcom decorates __stdcall names (_f@n); the stubs are left out of the name table */
+extern void GLAPIENTRY gl_dispatch_stub_772(GLuint id, GLenum pname, GLuint64EXT * params); /* VXGL .817 (second audit E-H1): its real prototype (Watcom names a __stdcall function by its argument bytes), so GetProcAddress gives it */
 #else
 extern void gl_dispatch_stub_772(void);
 #endif

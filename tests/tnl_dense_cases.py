@@ -13,7 +13,7 @@ DN=(U*4).in_dll(lib,'vx_d3d_tn_dense');ON=U.in_dll(lib,'vx_d3d_tn_dense_on');ZI=
 f2u=lambda f:struct.unpack('<I',struct.pack('<f',f))[0]
 def ctx(indexed):
  t=Contract('test_tnl');t.setUp()
- for n,v in [('vx_d3d_feat',ALLF),('vx_d3d_tnl',1),('vx_d3d_prepack',indexed),('vx_d3d_ixpass',indexed),('vx_d3d_indexed',indexed)]:U.in_dll(lib,n).value=v
+ for n,v in [('vx_d3d_tnl',1),('vx_d3d_prepack',indexed),('vx_d3d_ixpass',indexed),('vx_d3d_indexed',indexed)]:U.in_dll(lib,n).value=v
  return t
 def stream(t):
  o=b''

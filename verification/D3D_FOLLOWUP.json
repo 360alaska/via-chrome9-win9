@@ -106,7 +106,7 @@
       "passed": true
     },
     {
-      "name": "busy after progress: two triangles in one token",
+      "name": "busy after progress: a two-triangle strip token, then a state change and a triangle",
       "observed": [
         2289435074,
         1,
@@ -122,7 +122,7 @@
       "passed": true
     },
     {
-      "name": "busy after progress: two consecutive tokens",
+      "name": "busy after progress: two tokens with a state change between",
       "observed": [
         2289435074,
         1,
@@ -178,14 +178,14 @@
       "passed": true
     },
     {
-      "name": "first registration relocation loses the old direct context",
+      "name": "first registration relocation loses the old direct context, SceneCapture revives it (.870)",
       "observed": [
         0,
-        2289435074
+        0
       ],
       "expected": [
         0,
-        2289435074
+        0
       ],
       "passed": true
     },
@@ -238,9 +238,9 @@
       "passed": true
     },
     {
-      "name": "legacy target change rejects a stale mode generation",
-      "observed": 2289435074,
-      "expected": 2289435074,
+      "name": "legacy target change after a mode-generation change revives the context, its targets still valid (.851: revive for every program; was LOST)",
+      "observed": 0,
+      "expected": 0,
       "passed": true
     },
     {
@@ -301,11 +301,11 @@
       "name": "legacy Clear contains native loss",
       "observed": [
         2289435074,
-        2289435074
+        0
       ],
       "expected": [
         2289435074,
-        2289435074
+        0
       ],
       "passed": true
     },
@@ -325,11 +325,11 @@
       "name": "legacy Clear contains busy after a first rectangle",
       "observed": [
         2289435074,
-        2289435074
+        0
       ],
       "expected": [
         2289435074,
-        2289435074
+        0
       ],
       "passed": true
     },
@@ -358,13 +358,13 @@
       "passed": true
     }
   ],
-  "probe_sha256": "b991925fa0a2b4c715e454563aef6973f66929d380fbf646c5703b7552fb06aa",
+  "probe_sha256": "798743e49c7f61f5119de49d464eb9a03c553d22df7d90baccbd88e448330fc5",
   "production_source_sha256": {
-    "src/vx_d3d_core.c": "0189b97b88c8131127198d7b389577e543e0725f08e74f9c60c6cf6e402a1487",
-    "src/vx_d3d_core.h": "edb72be383c3e16284b633c0b65df7141778334546cd00cd036c7914633cfa45",
-    "src/vx_d3d_hal.c": "d4b7cb7823686d3c8a44b13e362218dd5c1e67b62c5f9b1a30589d64aaaa79af",
-    "src/vx_d3d_legacy.inc": "80736132d6000b477eb27f220690c43336f7a00424deb58399197ac46030cb61"
+    "src/vx_d3d_core.c": "0467c2823730b6d31410b69acfef9518b09476d2a8a963e75b035348d0e7072c",
+    "src/vx_d3d_core.h": "0a89144a4e765552870574c4c26d28ead1e3cacb5f68231df05a17ac53669f33",
+    "src/vx_d3d_hal.c": "0cb0d3305b3e7798865b93b93c731ac9b84c7514008496eec10bbf9633bad09d",
+    "src/vx_d3d_legacy.inc": "cff8fc952caa21ed55e91eeeecb4ed90ff8cf3f010292839e48adcebf633ab34"
   },
-  "tested_hal_sha256": "38447bfba25a45fa05dc755d376e558ff3365bf8e5f49ac500e658dcafb753eb",
-  "tested_host_library_sha256": "d7b3bec6016f5ae0750a1a57d5380a1e3e81f5f637276d51f03ea60c06ab8a30"
+  "tested_hal_sha256": "270c4bfc316271d737938aec81fed60d5fec3e89c98afed2f828b9daadcfc3b3",
+  "tested_host_library_sha256": "2688f6af204d4bde0ee4df753cbf454a9503987d31270c7c6792a4816edb425e"
 }

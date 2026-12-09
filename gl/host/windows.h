@@ -4,6 +4,7 @@
 #include <stdint.h>
 typedef void *HANDLE,*HWND,*HDC,*HMODULE,*HINSTANCE,*LPVOID;
 typedef uint32_t DWORD;typedef int BOOL;typedef uint16_t WORD;typedef uint8_t BYTE;typedef int32_t LONG; /* v10.330 (review #35): Win32's 32 bits (long is 64 on LP64) */
+typedef long long __int64; /* .894: vxgl.h's vs_tb (.883) */
 typedef struct {LONG left,top,right,bottom;} RECT;
 typedef struct {LONG x,y;} POINT;
 #define INVALID_HANDLE_VALUE ((HANDLE)(intptr_t)-1)

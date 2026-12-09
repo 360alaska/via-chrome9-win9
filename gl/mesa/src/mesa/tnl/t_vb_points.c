@@ -50,8 +50,11 @@ run_point_stage(GLcontext *ctx, struct tnl_pipeline_stage *stage)
    if (ctx->Point._Attenuated && !ctx->VertexProgram._Current) {
       struct point_stage_data *store = POINT_STAGE_DATA(stage);
       struct vertex_buffer *VB = &TNL_CONTEXT(ctx)->vb;
-      const GLfloat *eyeCoord = (GLfloat *) VB->EyePtr->data + 2;
-      const GLint eyeCoordStride = VB->EyePtr->stride / sizeof(GLfloat);
+      /* VX855 .802: eye coordinates of two components have no z: the distance is 0 (as t_vb_fog.c; this read the float after y) */
+      static const GLfloat noZ = 0.0F;
+      const GLboolean hasZ = VB->EyePtr->size >= 3;
+      const GLfloat *eyeCoord = hasZ ? (GLfloat *) VB->EyePtr->data + 2 : &noZ;
+      const GLint eyeCoordStride = hasZ ? (GLint) (VB->EyePtr->stride / sizeof(GLfloat)) : 0;
       const GLfloat p0 = ctx->Point.Params[0];
       const GLfloat p1 = ctx->Point.Params[1];
       const GLfloat p2 = ctx->Point.Params[2];

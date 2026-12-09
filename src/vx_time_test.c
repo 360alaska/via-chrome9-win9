@@ -135,7 +135,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 	(void)prev; (void)show;
 	memcpy(rates, all_rates, sizeof(rates));
 	logf = fopen("VXTIME.LOG", "w");
-	out("VXTIME v3.3 (driver .793): the driver's own timing where a VESA standard exists (and 60 Hz everywhere), full screen with five borders, 45 seconds a step\n");
+	out("VXTIME v3.3 (driver .820): the driver's own timing where a VESA standard exists (and 60 Hz everywhere), full screen with five borders, 45 seconds a step\n");
 	if(cmd && (strstr(cmd, "HI") || strstr(cmd, "hi"))) hi_only = 1;
 	if(cmd) { int v = atoi(cmd); if(v >= 50 && v <= 120) { rates[0] = (DWORD)v; nrates = 1; } }
 	vxd = CreateFileA("\\\\.\\VX85598", 0, 0, NULL, OPEN_EXISTING, 0, NULL);

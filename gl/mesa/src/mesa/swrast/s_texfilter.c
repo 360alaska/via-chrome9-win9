@@ -1248,7 +1248,7 @@ opt_sample_rgb_2d( GLcontext *ctx,
       GLchan *texel = ((GLchan *) img->Data) + 3*pos;
       rgba[k][RCOMP] = texel[0];
       rgba[k][GCOMP] = texel[1];
-      rgba[k][BCOMP] = texel[2];
+      rgba[k][BCOMP] = texel[2];      rgba[k][ACOMP] = CHAN_MAX; /* .816 (review 11): an RGB texel's alpha is 1, not the texel buffer's leftover byte */
    }
 }
 

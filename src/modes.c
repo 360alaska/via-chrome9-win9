@@ -67,6 +67,7 @@ DWORD hda_linear = 0;
  * EAX   = Amount of video memory used by VDD in bytes,
  *         or function code if VDD call failed.
  */
+WORD wVDDRegFails; /* .885 (R10-224b): VDD_DRIVER_REGISTER calls the VDD refused */
 extern DWORD CallVDDRegister( WORD Function, WORD wPitch, WORD wHeight, void _far *fRHR );
 #pragma aux CallVDDRegister =       \
     ".386"                          \
@@ -80,10 +81,19 @@ extern DWORD CallVDDRegister( WORD Function, WORD wPitch, WORD wHeight, void _fa
     "call   dword ptr VDDEntryPoint"\
     "mov    edx, eax"               \
     "shr    edx, 16"                \
-    parm [bx] [ax] [dx] [es di];
+    parm [bx] [ax] [dx] [es di]     \
+    value [dx ax]                   \
+    modify [bx cx si di es]; /* .836 (advisor, HANDOFF_827): the burst writes BX and CX and the VDD's entry may change SI, DI and ES; Watcom was told none of them */
 
 
 #pragma code_seg( _INIT );
+
+/* .900B (R10-418): the DirectDraw-only low-resolution sizes (the VxD shows them enlarged on the BIOS's 640x480, 800x600 or 1024x768: vxd_vesa.c VX_lowres_scale) */
+int wLowresOK;
+static int IsLowres( WORD x, WORD y )
+{
+    return (x == 320 && (y == 200 || y == 240)) || (x == 400 && y == 300) || (x == 512 && y == 384) || (x == 640 && y == 400);
+}
 
 /* Take a mode descriptor and change it to be a valid
  * mode if it isn't already. Return zero if mode needed
@@ -108,8 +118,11 @@ WORD FixModeInfo( LPMODEDESC lpMode )
 
     /* Validate mode. If resolution is under 640x480 in
      * either direction, force 640x480.
+     * .900B (R10-418): the DirectDraw-only low-resolution sizes pass while wLowresOK is set (ValidateMode and PhysicalEnable through
+     * IsModeOK, and ReEnable's ReadDisplayConfig: ChangeDisplaySettings, DirectDraw's SetDisplayMode); the boot's ReadDisplayConfig keeps
+     * the floor, so the desktop never comes up in one.
      */
-    if( lpMode->xRes < 640 || lpMode->yRes < 480 )
+    if( (lpMode->xRes < 640 || lpMode->yRes < 480) && !(wLowresOK && IsLowres( lpMode->xRes, lpMode->yRes )) )
     {
         lpMode->xRes = 640; /* Force 640x480. */
         lpMode->yRes = 480;
@@ -124,13 +137,15 @@ WORD FixModeInfo( LPMODEDESC lpMode )
 static int IsModeOK( WORD wXRes, WORD wYRes, WORD wBpp )
 {
     MODEDESC    mode;
+    WORD        ok;
 
     mode.bpp  = wBpp;
     mode.xRes = wXRes;
     mode.yRes = wYRes;
 
-    /* If mode needed fixing, it's not valid. */
-    if( !FixModeInfo( &mode ) )
+    /* If mode needed fixing, it's not valid. .900B (R10-418): a low-resolution size is valid here (the VxD answers whether it can be set) */
+    wLowresOK++; ok = FixModeInfo( &mode ); wLowresOK--;
+    if( !ok )
         return( 0 );
 
 
@@ -167,10 +182,11 @@ static int SetDisplayMode( WORD wXRes, WORD wYRes, int bFullSet )
 
 
 
+		hda->flags &= ~FB_VX_MODE_KEPT;
 		if(!VESA_setmode(wXRes, wYRes, wBpp, wFreqMin, wFreqMax))
 		{
             CallVDD( VDD_POST_MODE_CHANGE );
-            VESA_HIRES_disable();
+            if( !(hda->flags & FB_VX_MODE_KEPT) ) VESA_HIRES_disable(); /* .885 (review of R10-201): a refusal with the mode before set again whole keeps the desktop's driver state */
 			return 0;
 		}
 
@@ -181,7 +197,8 @@ static int SetDisplayMode( WORD wXRes, WORD wYRes, int bFullSet )
 
         BitBltDevProc     = NULL;       /* No acceleration implemented. */
 
-        wPDeviceFlags     = MINIDRIVER | VRAM | OFFSCREEN;
+        wPDeviceFlags     = MINIDRIVER | VRAM; /* .885 (CRITIQUE_884 U105): OFFSCREEN dropped, a false claim inherited from VMDisp9x (nothing here or in
+                                                * DIBENG uses offscreen regions; the HAL owns the memory past the screen). Board check: desktop and GDI */
         if( wBpp == 16 ) {
             wPDeviceFlags |= FIVE6FIVE; /* Needed for 16bpp modes. */
         }
@@ -196,20 +213,30 @@ static int SetDisplayMode( WORD wXRes, WORD wYRes, int bFullSet )
 /* Forward declaration. */
 void __far RestoreDesktopMode( void );
 
+/* .900 (CRITIQUE_R17A_897 R10-378): 1 when PhysicalEnable's failure touched nothing: IsModeOK refused, or the VxD refused the mode and set the
+ * one before again whole (FB_VX_MODE_KEPT). Enable then returns without tearing the desktop down, and ReEnable without a second mode set */
+int wPhysUntouched;
+/* .900A (CRITIQUE_R17B_897 R10-384): the VxD refused the mode and set the one before again whole (the mode on the screen is the desktop's):
+ * every caller of SetDisplayMode treats it as the hardware untouched */
+static int mode_kept( void ) {return (hda->flags & FB_VX_MODE_KEPT) != 0;}
+
 int PhysicalEnable( void )
 {
     DWORD   dwRegRet;
     
+    wPhysUntouched = 0;
     dbg_printf("PhysicalEnable: continue with %ux%u\n", wScrX, wScrY);
     if( !IsModeOK( wScrX, wScrY, wBpp ) ) {
         /* Can't find mode, oopsie. */
         dbg_printf( "PhysicalEnable: Mode not valid! wScrX=%u wScrY=%u wBpp=%u\n", wScrX, wScrY, wBpp );
+        wPhysUntouched = 1; /* .900 (R10-378) */
         return( 0 );
     }
 
     if( !SetDisplayMode( wScrX, wScrY, 1 ) ) {
         /* This is not good. */
         dbg_printf( "PhysicalEnable: SetDisplayMode failed! wScrX=%u wScrY=%u wBpp=%u\n", wScrX, wScrY, wBpp );
+        wPhysUntouched = mode_kept(); /* .900 (R10-378): the old mode is up, whole */
         return( 0 );
     }
     
@@ -219,15 +246,16 @@ int PhysicalEnable( void )
 
     dbg_printf( "PhysicalEnable: RestoreDesktopMode is at %WP\n", RestoreDesktopMode );
     dwRegRet = CallVDDRegister( VDD_DRIVER_REGISTER, wScreenPitchBytes, wScreenY, RestoreDesktopMode );
-    if( dwRegRet != VDD_DRIVER_REGISTER ) {
-        /* NB: It's not fatal if CallVDDRegister() fails. */
-        /// @todo What can we do with the returned value?
-    }
+    /* .885 (CRITIQUE_884 R10-224b): not fatal, but counted (it decides whether the VDD calls RestoreDesktopMode) */
+    if( dwRegRet == VDD_DRIVER_REGISTER ) wVDDRegFails++; /* .888 (CRITIQUE_R15A_887 R10-281): the VDD answers the function code itself on a failure (it counted every success) */
     
 
 
     /* VDD registration may change video state. Check this mode set too. */
-    if(!SetDisplayMode(wScrX,wScrY,0)) {
+    /* .900H (CRITIQUE_R18A R10-441): the first set succeeded, so a refusal here that kept "the mode before" kept the NEW mode, whole (as
+     * RestoreDesktopMode takes it): success, not "the old mode untouched" (.900A R10-384 set wPhysUntouched, and ReEnable then put the old
+     * size and depth back over the new mode; at boot Enable failed without unregistering the VDD) */
+    if(!SetDisplayMode(wScrX,wScrY,0) && !mode_kept()) {
         VESA_HIRES_disable();
         CallVDD(VDD_DRIVER_UNREGISTER);
         return 0;
@@ -265,7 +293,8 @@ UINT WINAPI __loadds ValidateMode( DISPVALMODE FAR *lpValMode )
             }
 
         if( !IsModeOK( lpValMode->dvmXRes, lpValMode->dvmYRes, lpValMode->dvmBpp ) ) {
-            rc = VALMODE_NO_NOMEM;
+            rc = VALMODE_NO_UNKNOWN; /* .900H (CRITIQUE_R18A R10-446): was NOMEM for every refusal (Display Properties told the user to free
+                                    * memory for a size or depth the driver does not have); the VxD's list does not say which refusals are memory */
         }
     } while( 0 );
 
@@ -291,7 +320,8 @@ void __far RestoreDesktopMode( void )
 
     /* Set the current desktop mode again. */
     if(!lpDriverPDevice) { wEnabled=0; return; }
-    if(!SetDisplayMode( wScreenX, wScreenY, 0 )) {
+    if(!SetDisplayMode( wScreenX, wScreenY, 0 ) && !mode_kept()) { /* .900A (CRITIQUE_R17B_897 R10-384): a refusal that set the desktop's mode
+        * again whole (its timing check failing where it passed at boot) carries on as a success: the desktop was left dead until the next change */
         lpDriverPDevice->deFlags |= BUSY;
         wEnabled=0;
         VESA_HIRES_disable();

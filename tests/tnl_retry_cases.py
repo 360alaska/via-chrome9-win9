@@ -31,7 +31,7 @@ def words(t):
  return out
 def setup():
  t=B();t.setUp()
- for n,v in [('vx_d3d_feat',T.ALLF),('vx_d3d_tnl',1),('vx_d3d_prepack',1),('vx_d3d_ixpass',1),('vx_d3d_indexed',1)]:ON(n).value=v
+ for n,v in [('vx_d3d_tnl',1),('vx_d3d_prepack',1),('vx_d3d_ixpass',1),('vx_d3d_indexed',1)]:ON(n).value=v
  t._stages([(0,1,2,0,1,2,0,0)]);t.take=None;t.nres=0
  def submit_n(_,p,n,done):
   k=n if t.take is None else min(n,t.take.pop(0) if isinstance(t.take,list) else t.take)

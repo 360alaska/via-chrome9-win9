@@ -7,6 +7,16 @@ from unicorn import UC_HOOK_CODE
 from unicorn.x86_const import *
 from validate import ROOT,u32
 
+def scene_ok(h,ctx,at=ARENA+0xd680): # .813: GetState is gone; SceneCapture (dwFlag 0) answers through the same context check (legacy_context)
+ h.u.mem_write(at,pack([ctx,0,0xffffffff]));h.call('_VX_D3D_Scene@4',(at,));return h.word(at+8)
+def rs_reader(h,dp2): # .813: a context's render-state array found in the HAL's context table (Watcom's map lists it as a static): two
+ # TEXTUREFACTOR values (render state 60) sent by DrawPrimitives2 must each appear at one place only, the same place
+ base=h.sym['static:contexts'];n=0x30000
+ def hits(v):
+  dp2(struct.pack('<BBHII',8,0,1,60,v));m=bytes(h.u.mem_read(base,n));return {k for k in range(0,n-3,4) if m[k:k+4]==struct.pack('<I',v)}
+ a=hits(0x13579BDF);b=hits(0x2468ACE1);assert len(a)==1 and a==b,(sorted(a)[:4],sorted(b)[:4]);rs0=base+min(a)-60*4
+ dp2(struct.pack('<BBHII',8,0,1,60,0xFFFFFFFF))
+ return lambda i:h.word(rs0+4*i)
 class D3D(HAL):
  def __init__(self,bpp=32,vram_bytes=0x1000000,ovl=0):
   self.native=[];self.native_results=[];self.pid=0x101;self.generation=1;self.fb_bytes=vram_bytes
@@ -17,11 +27,12 @@ class D3D(HAL):
   if 'vx_d3d_hold_on' in self.sym:self.u.mem_write(self.sym['vx_d3d_hold_on'],pack([0])) # .551: the HAL sets it at DriverInit; the cases that start DrawPrimitives2 themselves (emu_start) expect it off
   self.hold=0 # .550: the queue held across DrawPrimitives2 calls off for the cases written before it (each expects its call's packets sent)
  def call(self,n,args=()):
-  if n in ('_VX_D3D_DP2@4','_VX_D3D_RenderState@4','_VX_D3D_RenderPrimitive@4','_VX_D3D_Clear@4') and 'vx_d3d_hold_on' in self.sym:self.u.mem_write(self.sym['vx_d3d_hold_on'],pack([self.hold])) # .663: the legacy calls hold too
+  if n in ('_VX_D3D_DP2@4','_VX_D3D_Clear@4') and 'vx_d3d_hold_on' in self.sym:self.u.mem_write(self.sym['vx_d3d_hold_on'],pack([self.hold])) # .663: the legacy calls hold too
   return super().call(n,args)
  def import_call(self,u,a,z,data):
   name,dll=data;argc=None;ret=1
   if name=='GetCurrentProcessId':argc=0;ret=self.pid
+  elif name=='GetCurrentThreadId':argc=0;ret=getattr(self,'tid',0x2000) # .844
   elif name=='VirtualAlloc': # .517: the recorder's buffer
    argc=4;size=(self.arg(1)+0xFFFF)&~0xFFFF;base=0x40000000
    if getattr(self,'rec_mem',None)!=(base,size):u.mem_map(base,size);self.rec_mem=(base,size)
@@ -38,18 +49,20 @@ class D3D(HAL):
   elif name=='DeviceIoControl' and self.arg(1) in (0x85500020,0x85500021,0x85500024):
    argc=8
    if self.arg(1)==0x85500024: # v10.276: n packets in one call; each taken until one's result is not 0
-    n=self.arg(3)//32380;done=0;rc=0;self.submitn_calls=getattr(self,'submitn_calls',0)+1
+    n=self.arg(3)//32864;done=0;rc=0;self.submitn_calls=getattr(self,'submitn_calls',0)+1
     for k in range(n):
-     self.native.append(bytes(u.mem_read(self.arg(2)+32380*k,32380)));rc=self.native_results.pop(0) if self.native_results else 0
+     self.native.append(bytes(u.mem_read(self.arg(2)+32864*k,32864)));rc=self.native_results.pop(0) if self.native_results else 0
      if rc:self.native.pop();break
      done+=1
     blob=pack([rc,done])
+    if self.arg(5)>=16:blob+=pack([0,0]) # .878 (SPD878): words 2-3 the slots busy (none here)
+    if self.arg(5)>=32:blob+=pack([0,0,0,0]) # .878: the stamps moved to words 4-7
    elif self.arg(1)==0x85500020:
     h=self.gpu;self.info_calls=getattr(self,'info_calls',0)+1 # .522: the readiness questions asked
-    blob=pack([64,0x10000,1,self.generation,self.fb_bytes,h.pitch*48,64,48,h.pitch,h.bpp,0,0,0,0,0,0])
+    blob=pack([68,0x10000,1,self.generation,self.fb_bytes,h.pitch*48,64,48,h.pitch,h.bpp,0,0,0,0,0,0,getattr(self,'speed',0)]) # .872: no DLL switch left # .870 (R9-21): the speed word (.871: SPD870 bit 1, SPD871 bit 2)
    else:
     self.native.append(bytes(u.mem_read(self.arg(2),self.arg(3))));blob=pack([self.native_results.pop(0) if self.native_results else 0])
-   if self.arg(1)!=0x85500020 and self.arg(5)==len(blob)+16:blob+=pack([0,0,0,0]) # v10.414: the submits' entry/exit stamps (0: not known)
+   if self.arg(1) not in (0x85500020,0x85500024) and self.arg(5)==len(blob)+16:blob+=pack([0,0,0,0]) # v10.414: the submits' entry/exit stamps (0: not known)
    assert len(blob)==self.arg(5);u.mem_write(self.arg(4),blob);u.mem_write(self.arg(6),pack([len(blob)]))
   if argc is None:return super().import_call(u,a,z,data)
   sp=u.reg_read(UC_X86_REG_ESP);dest=self.word(sp);u.reg_write(UC_X86_REG_EAX,ret);u.reg_write(UC_X86_REG_ESP,sp+4+4*argc);u.reg_write(UC_X86_REG_EIP,dest)
@@ -93,7 +106,7 @@ def checks():
  u.mem_write(command,b'PAD!'+stream);u.mem_write(v,b''.join(struct.pack('<4fI',x,y,.5,1,c) for x,y,c in [(8,8,0xffff0000),(56,8,0xff00ff00),(8,40,0xff0000ff)]))
  fields=[context,1,0x44,h.src,4,len(stream),v,0,3,0,0,0,20,0];u.mem_write(dp,pack(fields))
  assert h.call('_VX_D3D_DP2@4',(dp,))==1 and h.word(dp+48)==0 and len(h.native)==1
- assert u32(h.native[0],0)==32380 and u32(h.native[0],4)==0x10000 and u32(h.native[0],108)==3
+ assert u32(h.native[0],0)==32864 and u32(h.native[0],4)==0x10005 and u32(h.native[0],108)==3
  cases.append('linked DP2 honors nonzero command offset, vertex count units and native packet ABI')
  # .550: the queue held across DrawPrimitives2 calls: two calls send nothing, then a Lock sends both packets in one VxD call
  h.hold=1;n0=len(h.native);s0=getattr(h,'submitn_calls',0);hs=h.sym['vx_d3d_hold_stat'];hw=lambda k:h.word(hs+4*k);st0=[hw(k) for k in range(6)]
@@ -102,7 +115,7 @@ def checks():
  assert hw(0)-st0[0]==2 and hw(1)-st0[1]==3 and hw(2)-st0[2]==1,[hw(k)-st0[k] for k in range(6)]
  lk=ARENA+0xf000;u.mem_write(lk,pack([0,h.dst])+bytes(40));h.call('_VXLock@4',(lk,))
  assert len(h.native)==n0+2 and getattr(h,'submitn_calls',0)==s0+1 and hw(4)-st0[4]==1 and hw(3)==st0[3],(len(h.native)-n0,[hw(k)-st0[k] for k in range(6)])
- assert h.native[n0][:32380-4]!=b'' and u32(h.native[n0+1],108)==3
+ assert h.native[n0][:32864-4]!=b'' and u32(h.native[n0+1],108)==3
  h.call('_VXLock@4',(lk,));assert len(h.native)==n0+2 and hw(4)-st0[4]==1 # nothing held: nothing sent
  # a held packet refused at the next call's send is dropped (its call answered DD_OK long ago); the next call's own packet still goes
  u.mem_write(dp,pack(fields));assert h.call('_VX_D3D_DP2@4',(dp,))==1 and len(h.native)==n0+2
@@ -111,37 +124,15 @@ def checks():
  assert hw(3)-st0[3]==1 and len(h.native)==n0+3 and h.word(h.sym['vx_d3d_hold_stat']+4*0)-st0[0]==4,(len(h.native)-n0,[hw(k)-st0[k] for k in range(6)])
  h.hold=0
  cases.append('.550: draw packets held across DrawPrimitives2 calls go in one VxD call at the next Lock; a refused held packet is dropped, not retried')
- # .663 (audit 01): a legacy RenderState between a held draw and the next Lock keeps the draw (the call start cleared it unsent)
- h.hold=1;u.mem_write(command,b'PAD!'+stream);u.mem_write(dp,pack(fields));assert h.call('_VX_D3D_DP2@4',(dp,))==1 and h.word(dp+48)==0;n1=len(h.native)
- st=ARENA+0xd400;u.mem_write(command+0x100,pack([9,1]));u.mem_write(st,pack([context,0x100,1,h.src,0]));h.call('_VX_D3D_RenderState@4',(st,))
- assert h.word(st+16)==0 and len(h.native)==n1,(h.word(st+16),len(h.native)-n1)
- h.call('_VXLock@4',(lk,));assert len(h.native)==n1+1 and u32(h.native[-1],108)==3,len(h.native)-n1
- cases.append('.663 (audit 01): a held draw survives a legacy RenderState call and goes at the next Lock')
+ # .813: .663's audit 01 case (a held draw across a legacy RenderState) gone with RenderState
  # .663 (audit 04): a legacy Clear sends the held draws before the clear
- u.mem_write(command,b'PAD!'+stream);u.mem_write(dp,pack(fields));assert h.call('_VX_D3D_DP2@4',(dp,))==1;n1=len(h.native)
+ h.hold=1;u.mem_write(command,b'PAD!'+stream);u.mem_write(dp,pack(fields));assert h.call('_VX_D3D_DP2@4',(dp,))==1;n1=len(h.native)
  cl=ARENA+0xd500;u.mem_write(cl,pack([context,1,0xff123456,0,0,0,0]));h.call('_VX_D3D_Clear@4',(cl,))
  assert h.word(cl+24)==0 and len(h.native)==n1+2 and u32(h.native[-2],108)==3 and u32(h.native[-1],12)==2,(len(h.native)-n1)
  h.hold=0
  cases.append('.663 (audit 04): a legacy Clear sends the held draws first, then the clear')
- # DX3/5 entry points share the parser and native backend. These exercise
- # the compiled stdcall ABI rather than calling a host-side reimplementation.
- state=ARENA+0xd000;get=ARENA+0xd100;one=ARENA+0xd200;indexed=ARENA+0xd300
- u.mem_write(command+4,pack([9,1,22,1]))
- u.mem_write(state,pack([context,4,2,h.src,0]));h.call('_VX_D3D_RenderState@4',(state,))
- assert h.word(state+16)==0
- u.mem_write(get,pack([context,4,9,0,0]));h.call('_VX_D3D_GetState@4',(get,))
- assert h.word(get+12)==1 and h.word(get+16)==0
- cases.append('linked legacy RenderState and GetState exchange the applied flat-shade state')
- u.mem_write(state,pack([context,0,0,0,0]));h.call('_VX_D3D_RenderState@4',(state,));assert h.word(state+16)==0
- cases.append('empty legacy state callback requires no execute-buffer allocation')
- u.mem_write(v,b''.join(struct.pack('<4fII2f',x,y,.5,1,c,0,0,0) for x,y,c in [(8,8,0xffff0000),(56,8,0xff00ff00),(8,40,0xff0000ff)]))
- previous=len(h.native)
- tl=ARENA+0xe000;tlg=ARENA+0xe100;prim=ARENA+0xe200
- u.mem_write(tl,bytes(128));u.mem_write(tl+4,pack([tlg]));u.mem_write(tl+32,pack([0x800000]))
- u.mem_write(tlg,bytes(72));u.mem_write(tlg+20,pack([v,96]));u.mem_write(command+4,struct.pack('<4H',0,1,2,0))
- u.mem_write(prim,pack([context,4,0,h.src,0,tl])+struct.pack('<BBH',3,8,1)+pack([0]))
- h.call('_VX_D3D_RenderPrimitive@4',(prim,));assert h.word(prim+28)==0 and len(h.native)==previous+1
- cases.append('linked execute-buffer TRIANGLE instruction translates to the same GPU path')
+ # .813: RenderState, GetState and RenderPrimitive are NULL in the callback table (the runtime turns execute buffers into DrawPrimitives2)
+ state=ARENA+0xd000;get=ARENA+0xd100
  clear=ARENA+0xe300;u.mem_write(clear,pack([context,1,0xff123456,0,0,0,0]));h.call('_VX_D3D_Clear@4',(clear,))
  assert h.word(clear+24)==0 and u32(h.native[-1],12)==2 and u32(h.native[-1],100)==0xff123456
  cases.append('linked legacy Clear submits an explicit synchronous color clear')
@@ -163,9 +154,9 @@ def checks():
  sv_('infocache',0);n0=h.info_calls;u.mem_write(dp,pack(fields));h.call('_VX_D3D_DP2@4',(dp,));u.mem_write(dp,pack(fields));h.call('_VX_D3D_DP2@4',(dp,))
  assert h.info_calls-n0==2,('.522: off, every call asks',h.info_calls-n0)
  cases.append('.522: ACCEL_D3D_INFOCACHE: with it on two DrawPrimitives2 calls ask the VxD for its readiness once, with it off each call asks')
- h.pid=0x101;h.generation=2;u.mem_write(dp,pack(fields));h.call('_VX_D3D_DP2@4',(dp,));assert h.word(dp+48)==0x887601c2
+ h.pid=0x101;h.generation=2;u.mem_write(dp,pack(fields));h.call('_VX_D3D_DP2@4',(dp,));assert h.word(dp+48)==0x88760bb8,hex(h.word(dp+48)) # .851: revive on for every program: the targets still valid, the context is bound again and the call goes on (its unknown token answered as before)
  sv_('infocache',1)
- cases.append('linked context is lost on a mode-generation change (.522: with the answer asked: the cache off)')
+ cases.append('linked context on a mode-generation change is revived, its targets still valid, and the call goes on (.851: revive for every program; .522: with the answer asked: the cache off)')
  u.mem_write(create,pack([context,0]));h.call('_VX_D3D_Destroy@4',(create,));assert h.word(create+4)==0
  cases.append('linked ContextDestroy releases the owned context')
  # Runtime's unknown-parser notification passes the function address
@@ -184,20 +175,70 @@ def checks():
  assert h.word(gi+32)==24
  cases.append('linked CALLBACKS3 has NULL obsolete/reserved entries and bounds its output copy')
  u.mem_write(out,b'\xa5'*64);u.mem_write(gi,pack([44,0])+guid+pack([8,out,0,0,0]));h.call('_VX_D3D_GetDriverInfo@4',(gi,))
- assert bytes(u.mem_read(out+8,56))==b'\xa5'*56 and h.word(gi+32)==8
- cases.append('linked capability query respects a truncated expected-size buffer')
+ assert bytes(u.mem_read(out+8,56))==b'\xa5'*56 and h.word(gi+32)==24 # .847 (REVIEW_846I 7f): 8 bytes copied, the full size (24) reported
+ cases.append('linked capability query copies only the expected size and reports the full size')
  # A context created directly from a surface must be invalidated on destroy
  # even when CreateSurfaceEx never assigned a runtime surface-handle record.
  h=D3D();u=h.u;dx7(h);u.mem_write(h.context+28,pf);h.surface(h.dst,h.dg,0,h.gpu.pitch,64,48)
  u.mem_write(create,pack([ARENA+0xb000,h.dst,0,h.pid,0,0]));h.call('_VX_D3D_Create@4',(create,));context=h.word(create+16)
  u.mem_write(state,pack([0,h.dst,0,0]));assert h.call('_VXDestroySurface@4',(state,))==0
- u.mem_write(get,pack([context,4,9,0,0]));h.call('_VX_D3D_GetState@4',(get,))
+ r649=scene_ok(h,context)
  # .649 (board, 3DMark 2001 on .648: a depth surface destroyed while bound lost the context for good, ValidateDevice failed): the
  # surface is unbound (its description and identity forgotten, so a surface made later at the same address is not drawn to), not lost
- assert h.word(get+16)!=0x887601c2
+ assert r649!=0x887601c2
  qp=ARENA+0xd000;assert h.call('_VX_D3D_QueryPhases@8',(qp,395))==395 and h.word(qp+394*4)>=1
  cases.append('destroying an unmapped context surface unbinds it from the context (not lost) before address reuse')
- return cases+audit_checks()+texture_checks()+memory_checks()+lock_checks()+alignment_checks()+audit319_checks()+phase_checks()+indexed_list_checks()+recorder_checks()
+ return cases+kept_checks()+audit_checks()+texture_checks()+memory_checks()+lock_checks()+alignment_checks()+audit319_checks()+phase_checks()+indexed_list_checks()+recorder_checks()
+
+def kept_checks(): # .814 (board, .813 VXALTTAB: the fix refused with an empty target): a mode change frees the bound surfaces through
+ # DestroySurface before Restore; the binding is kept aside and the fix (VX_D3D_TestSet 5) binds it again. A surface destroyed with the
+ # mode unchanged stays unbound (.649) and nothing is kept: after a later mode change the fix says why (reason 9)
+ cases=[];h=D3D();u=h.u;dx7(h)
+ pf=pack([32,0x40,0,32,0xff0000,0xff00,255,0]);u.mem_write(h.context+28,pf)
+ h.surface(h.dst,h.dg,0,h.gpu.pitch,64,48)
+ create=ARENA+0xa000;dp=ARENA+0xa100;command=ARENA+0xa200;ds=ARENA+0xa400;local=ARENA+0xb000
+ rt=lambda:u.mem_write(h.dst+32,pack([h.word(h.dst+32)|0x2000])) # DDSCAPS_3DDEVICE, as every Direct3D target has it (the fix checks the kept object's kind)
+ rt()
+ u.mem_write(h.src,bytes(128));u.mem_write(h.src+4,pack([h.sg]));u.mem_write(h.src+32,pack([0x800000]))
+ u.mem_write(h.sg,bytes(72));u.mem_write(h.sg+20,pack([command,256]))
+ kept=lambda k:h.word(h.sym['vx_d3d_kept']+4*k);why=lambda:h.word(h.sym['vx_d3d_revive_why'])&0xFF
+ def make():
+  u.mem_write(create,pack([local,h.dst,0,h.pid,0,0]));h.call('_VX_D3D_Create@4',(create,));return h.word(create+16)
+ def dp2(ctx):
+  st=struct.pack('<BBHII',8,0,1,22,1);u.mem_write(command,st)
+  u.mem_write(dp,pack([ctx,0,0x44,h.src,0,len(st),0,0,0,0,0,0,0,0]));assert h.call('_VX_D3D_DP2@4',(dp,))==1;return h.word(dp+48)
+ def destroy():u.mem_write(ds,pack([0,h.dst,0,0]));h.call('_VXDestroySurface@4',(ds,))
+ # .816: the DirectDraw object's surface list holds the target (DDRAWI_DIRECTDRAW_LCL.lpGbl at 4, DDRAWI_DIRECTDRAW_GBL.dsList at 0x174,
+ # DDRAWI_DDRAWSURFACE_INT lpLcl at 4 and lpLink at 8, as Watcom lays them out): a kept surface is taken back only while it is listed
+ ddg=ARENA+0xc800;sint=ARENA+0xc700;u.mem_write(local+4,pack([ddg]));u.mem_write(ddg+0x174,pack([sint]));u.mem_write(sint,pack([0,h.dst,0]))
+ u.mem_write(h.sym['vx_d3d_infocache'],pack([0])) # (.851: revive on for every program, no switch) every call asks the VxD (the kept answer would hide the generation)
+ c=make();assert dp2(c)==0
+ h.generation=2;k0=kept(0);destroy();assert kept(0)==k0+1,(kept(0),k0)
+ k1=kept(1);assert dp2(c)==0 and kept(1)==k1+1,(hex(dp2(c)),why())
+ assert dp2(c)==0
+ cases.append('.814: a target freed by the mode change (DestroySurface after the generation moved) is kept aside and bound again by the fix')
+ u.mem_write(create,pack([c,0]));h.call('_VX_D3D_Destroy@4',(create,))
+ # .815: freed before the generation moves (Alt+Tab): kept all the same, and taken back once the mode has moved
+ c=make();assert dp2(c)==0;k0=kept(0);destroy();assert kept(0)==k0+1
+ k1=kept(1);assert dp2(c)==0 and kept(1)==k1+1,(hex(h.word(dp+48)),why()) # .858 (REVIEW_857A 55d, 857B 56d): the mode unchanged, the kept object still DirectDraw's: lost at once, revive takes it back
+ h.generation=3;assert dp2(c)==0 and kept(1)==k1+1,(hex(h.word(dp+48)),why())
+ cases.append('.815 / .858: a target freed before the mode moves (Alt+Tab) is kept, and with the mode unchanged the next DrawPrimitives2 marks the context lost and takes it back (no generation change needed); a later mode change draws on')
+ u.mem_write(create,pack([c,0]));h.call('_VX_D3D_Destroy@4',(create,))
+ # a kept surface that is no longer the one it was (another size at that object) is refused: reason 10
+ c=make();assert dp2(c)==0;destroy()
+ h.surface(h.dst,h.dg,0,h.gpu.pitch,32,48);rt()
+ h.generation=4;assert dp2(c)==0x887601c2 and why()==10,(hex(h.word(dp+48)),why())
+ cases.append('.815: a kept surface of another size by then is not taken back (reason 10)')
+ u.mem_write(create,pack([c,0]));h.call('_VX_D3D_Destroy@4',(create,))
+ h.surface(h.dst,h.dg,0,h.gpu.pitch,64,48);rt()
+ c=make();assert dp2(c)==0;destroy();u.mem_write(sint+4,pack([0])) # released: DirectDraw no longer lists it
+ h.generation=5;assert dp2(c)==0x887601c2 and why()==11,(hex(h.word(dp+48)),why())
+ cases.append('.816: a kept surface DirectDraw no longer lists (destroyed for good) is not taken back (reason 11)')
+ u.mem_write(sint+4,pack([h.dst]))
+ u.mem_write(create,pack([c,0]));h.call('_VX_D3D_Destroy@4',(create,))
+ # .851: the .816 per-process switch case removed (revive is on for every program)
+ u.mem_write(h.sym['vx_d3d_infocache'],pack([1]))
+ return cases
 
 def audit_checks():
  cases=[];h=D3D();u=h.u;dx7(h)
@@ -213,8 +254,7 @@ def audit_checks():
   u.mem_write(dp,pack([context,flags,0x44,h.src,0,len(stream),vertex,offset,count,0,0,0,stride,0]))
   assert h.call('_VX_D3D_DP2@4',(dp,))==1
   return h.word(dp+48),h.word(dp+52)
- def alive(ctx=context):
-  u.mem_write(get,pack([ctx,4,22,0,0]));h.call('_VX_D3D_GetState@4',(get,));return h.word(get+16)
+ def alive(ctx=context):return scene_ok(h,ctx)
  state=struct.pack('<BBHII',8,0,1,22,1);tri=struct.pack('<BBHH',18,0,1,0)
  assert dp2(state,0xdead0000,0xffffffff,0xffffffff,0xffffffff)==(0,0)
  assert alive()==0
@@ -222,13 +262,13 @@ def audit_checks():
  assert dp2(state+tri,0,0,0,20,1)==(0x80070057,12)
  # v10.428: a render state the runtime recorded in its array (lpdwRStates) but never sent is taken from the array at the end of a call
  rsa=ARENA+0xe000
- def dp2r(stream,arr,flags=0):
+ def dp2r(stream,arr,flags=0,scene=1):
+  if scene:sc=h.sym['vx_d3d_scenes'];u.mem_write(sc,pack([h.word(sc)+1])) # .888 (S115 hard-coded): the look runs after a scene change; each of these calls is a frame of its own
   u.mem_write(command,stream);u.mem_write(rsa,pack(arr))
   u.mem_write(dp,pack([context,flags,0x44,h.src,0,len(stream),0,0,0,0,0,rsa,0,0]))
   assert h.call('_VX_D3D_DP2@4',(dp,))==1
   return h.word(dp+48)
- def rsv(i):
-  u.mem_write(get,pack([context,4,i,0,0]));h.call('_VX_D3D_GetState@4',(get,));assert h.word(get+16)==0;return h.word(get+12)
+ rsv=rs_reader(h,dp2) # .813: read from the context, GetState gone
  arr=[0]*256;arr[7]=1;arr[14]=1;arr[23]=4
  zw=lambda v:struct.pack('<BBHII',8,0,1,14,v)
  assert dp2r(zw(1),arr)==0 and rsv(14)==1 # the array kept in step with what was sent
@@ -238,10 +278,24 @@ def audit_checks():
  arr2=list(arr);arr2[14]=0;assert dp2r(struct.pack('<BBHII',8,0,1,22,1),arr2)==0 and rsv(14)==0 # changed in the array again, unsent
  assert dp2r(struct.pack('<BBHII',8,0,1,22,1),arr2)==0 and rsv(14)==0 # unchanged array: nothing more
  arr3=list(arr2);arr3[14]=1;assert dp2r(zw(1)+zw(0),arr3)==0 and rsv(14)==1,rsv(14) # sent 1 then 0 but the array says 1 (changed): the array wins at the end
- st=list(arr3);assert dp2r(zw(0),st)==0 and rsv(14)==0 and dp2r(zw(0),st)==0 and rsv(14)==0 # an array the runtime stopped keeping (unchanged, disagreeing): never taken
+ st=list(arr3);assert dp2r(zw(0),st)==0 and rsv(14)==1 # .888 (CRITIQUE_888B R10-296): a runtime seen keeping its array: the call set 0 and the array says 1 (recorded back, never sent): taken
  assert dp2r(zw(1),st)==0 and rsv(14)==1
- cases.append('v10.428: a value is taken only when the array changed since the last call; an array the runtime does not keep changes nothing')
+ cases.append('v10.428: a value is taken when the array changed since the last call; .888 (R10-296): and, once the runtime has been seen keeping its array, a state the call itself set that the array then holds otherwise')
  ex=[0]*256;ex[14]=0;assert dp2r(zw(1),ex,flags=2)==0 and rsv(14)==1;cases.append('v10.428: execute buffers (the HAL writes the array) are left alone')
+ s5=[0]*256;s5[7]=1;s5[14]=1;s5[23]=4;assert dp2r(zw(1),s5)==0 and rsv(14)==1
+ s5[14]=0;assert dp2r(struct.pack('<BBHII',8,0,1,22,1),s5,scene=0)==0 and rsv(14)==1 and dp2r(struct.pack('<BBHII',8,0,1,22,1),s5)==0 and rsv(14)==0
+ cases.append('.885 (S115, hard-coded .888): an array change with no state block, scene, flip or new context waits for the next look (a scene change takes it)')
+ # .891 (CRITIQUE_890 S144): a callback whose epoch bump only S114 needed (Destroy, here with no data) leaves the epoch alone with S144 on, and
+ # bumps it with S144 off; the recorded-back cases above ran with the whole sixth word on (the HAL took it from the emulated VxD), S144 too
+ # .896 (T893): S144 fixed on, the bumps deleted: Destroy leaves the epoch alone whatever the word holds (bit 21 now free)
+ ep=h.sym['vx_d3d_rs_epoch'];sw=h.sym['vx_d3d_spd888'];w0=h.word(sw);assert w0==0,hex(w0) # .900H: S163-S165, S194, S201 hard-coded, S205 deleted (the word empty); .900D: S168, S185, S187, S188, S190, S193 decided, S169 deleted; .900C: S201, S205 (bits 29, 30); .900B: S181-S184, S186, S192, S198 decided (no longer switches); .900A: S163-S165 (bits 11-13), S168, S169, S181 (bits 14-16), CRITIQUE_R17C's S182-S194 (bits 17-27), R17D's S198 (bit 28); S159 (bit 10) deleted
+ e0=h.word(ep);h.call('_VX_D3D_Destroy@4',(0,));e1=h.word(ep)
+ u.mem_write(sw,pack([0xFFFFFFFF]));h.call('_VX_D3D_Destroy@4',(0,));e2=h.word(ep);u.mem_write(sw,pack([0]));h.call('_VX_D3D_Destroy@4',(0,));e3=h.word(ep);u.mem_write(sw,pack([w0]))
+ assert e1==e0 and e2==e1 and e3==e1,(e0,e1,e2,e3)
+ s6=[0]*256;s6[7]=1;s6[14]=1;s6[23]=4;assert dp2r(zw(1),s6)==0 and rsv(14)==1;h.call('_VX_D3D_Destroy@4',(0,))
+ s6[14]=0;assert dp2r(struct.pack('<BBHII',8,0,1,22,1),s6,scene=0)==0 and rsv(14)==1 # S144 on: the Destroy did not end the skip; the scene change takes it
+ assert dp2r(struct.pack('<BBHII',8,0,1,22,1),s6)==0 and rsv(14)==0
+ cases.append('.891 (S144; .896 fixed on): S114-only epoch bumps gone whatever the speed word holds (the skip kept); recorded-back states still taken')
  cases.append('lazy vertex failure identifies the first consuming command after applying preceding states')
  assert dp2(tri,0xfffffff0,32,3,20,1)==(0x80070057,0)
  cases.append('user vertex pointer arithmetic rejects 32-bit address wrap')
@@ -256,10 +310,15 @@ def audit_checks():
   u.mem_write(out,b'\xa5'*256);u.mem_write(gi,pack([44,0])+guid+pack([size,out,0,0,0]))
   h.call('_VX_D3D_GetDriverInfo@4',(gi,));assert h.word(gi+36)==0
   return bytes(u.mem_read(out,size))
+ # .843 (REVIEW_841K 10b 8): the T&L offer is this caller's own: a process found with an emulated FPU (the emulator's, by an earlier case) is offered none
+ if h.word(h.sym['static:fpu_bad_n']):
+  e0=query(0x7de41f80,0x9d93,0x11d0,[0x89,0xab,0,0xa0,0xc9,5,0x41,0x29]);assert u32(e0,84)==0 and u32(e0,96)==0,'an emulated-FPU process offered T&L'
+  cases.append('.843: a process found with an emulated FPU is offered no T&L in its own caps')
+  h.u.mem_write(h.sym['static:fpu_bad_n'],pack([0])) # (the rest as a normal process)
  ext=query(0x7de41f80,0x9d93,0x11d0,[0x89,0xab,0,0xa0,0xc9,5,0x41,0x29])
- assert u32(ext,44)==16 and u32(ext,72)==3 and u32(ext,76)==0xFFFFFF and u32(ext,88)==0 # v10.206 (.734: three coordinate sets), + PM, PREMODULATE, the MODULATEINV ops, DOT3
+ assert u32(ext,44)==16 and u32(ext,72)==4 and u32(ext,76)==0xFFFFFF and u32(ext,88)==0 # .885 (four DirectX 7 stages: four coordinate sets); v10.206 (.734: three coordinate sets), + PM, PREMODULATE, the MODULATEINV ops, DOT3
  assert struct.unpack_from('<4I',ext,4)==(1,2048,1,2048) and u32(ext,36)==2048 and u32(ext,40)==2048 # v10.199: 2048
- assert struct.unpack_from('<HH',ext,80)==(3,3) and u32(ext,84)==8 and u32(ext,96)==0x3F and ext[100:]==bytes(16) # v10.206: three stages and textures; .601: the driver's T&L is offered by default (8 lights, the six vertex processing caps)
+ assert struct.unpack_from('<HH',ext,80)==(4,4) and u32(ext,84)==8 and u32(ext,96)==0x3F and ext[100:]==bytes(16) # v10.206: three stages and textures; .601: the driver's T&L is offered by default (8 lights, the six vertex processing caps)
  cases.append('v10.169 extended caps: one texture stage and sampler, one coordinate set, 1..1024 textures, op caps DISABLE, SELECTARG1/2, MODULATE/2X/4X, ADD, ADDSIGNED, BLENDDIFFUSEALPHA, BLENDTEXTUREALPHA (v10.172), anisotropy one, no W range, zero reserved fields')
  misc=query(0x406b2f00,0x3e5a,0x11d1,[0xb6,0x40,0,0xaa,0,0xa1,0xf9,0x6a],24)
  h.sym['audit_create_ex']=u32(misc,12);h.sym['audit_destroy_local']=u32(misc,20)
@@ -340,8 +399,9 @@ def audit_checks():
  current=surfaces[-1];u.mem_write(current[1]+20,pack([0]))
  assert register(current[0])==0 and alive()==0
  cases.append('video fpVidMem zero is not treated as a system-memory deletion notification')
- u.mem_write(current[1]+20,pack([FB+0xb0000]));assert register(current[0])==0 and alive()==0x887601c2
- cases.append('successful re-registration of a changed descriptor invalidates contexts using the old resource')
+ u.mem_write(current[1]+20,pack([FB+0xb0000]));assert register(current[0])==0
+ assert alive()==0 and dp2(clear)[0]==0 and u32(h.native[-1],20)==0xb0000,'.870 (CRITIQUE_R9_868 R9-22): SceneCapture revives as DrawPrimitives2 does: the target follows the changed descriptor'
+ cases.append('successful re-registration of a changed descriptor moves contexts off the old resource (.870: SceneCapture revives them onto the new one, as DrawPrimitives2)')
  # Fresh context for system-memory disassociation and attachment traversal.
  u.mem_write(create,pack([local,h.src,0,h.pid,0,0])) # h.src is a command buffer, use a real video surface.
  u.mem_write(create+4,pack([surfaces[0][0]]));h.call('_VX_D3D_Create@4',(create,));context=h.word(create+16);assert context
@@ -380,9 +440,9 @@ def audit_checks():
  u.mem_write(dp,pack([context,1,0x144,h.src,0,len(stream),vt,0,3,0,0,0,28,0]))
  assert h.call('_VX_D3D_DP2@4',(dp,))==1 and h.word(dp+48)==0 and len(h.native)==n+1
  # MAGFILTER is linear; MINFILTER retains its point default (packet mode 2).
- pk=h.native[-1];assert len(pk)==32380 and struct.unpack_from('<6I',pk,3952)==(1,0xf0000,256,64,64,5) and struct.unpack_from('<4I',pk,3976)==(2,1,2,1) and struct.unpack_from('<2I',pk,5528)==(1,0x01C00530) # v10.235: 192 vertices
- uv=lambda k:struct.unpack_from('<2f',pk,10456+40*k+24) if u32(pk,10452) else struct.unpack_from('<2f',pk,3992+8*k) # v10.441: the prepacked block (ACCEL_D3D_PREPACK, its default 1)
- assert u32(pk,10452)==1 and uv(1)==(1.0,0.0) and uv(2)==(0.0,1.0) and struct.unpack_from('<6I',pk,10456)[:5]==struct.unpack_from('<5I',struct.pack('<4fI',8,8,.5,1,0xffffffff))
+ pk=h.native[-1];assert len(pk)==32864 and struct.unpack_from('<6I',pk,3952)==(1,0xf0000,256,64,64,5) and struct.unpack_from('<4I',pk,3976)==(2,1,2,1) and struct.unpack_from('<2I',pk,5528)==(1,0x01C00530) # v10.235: 192 vertices
+ uv=lambda k:struct.unpack_from('<2f',pk,10940+40*k+24) if u32(pk,10936) else struct.unpack_from('<2f',pk,3992+8*k) # v10.441: the prepacked block (ACCEL_D3D_PREPACK, its default 1)
+ assert u32(pk,10936)==1 and uv(1)==(1.0,0.0) and uv(2)==(0.0,1.0) and struct.unpack_from('<6I',pk,10940)[:5]==struct.unpack_from('<5I',struct.pack('<4fI',8,8,.5,1,0xffffffff))
  cases.append('a registered 64x64 video texture bound in stage 0 reaches the native packet with its address, format, filter, address modes and coordinates (v10.441: in the prepacked block: XP\'s 10 words a vertex)')
  # v10.185: an ALLOCONLOAD texture has no memory when CreateSurfaceEx sees it (IDirect3DTexture::Load allocates it later); it is described at
  # its first use, and D3DRENDERSTATE_TEXTUREHANDLE (render state 1) binds it as stage 0's texture.
@@ -419,6 +479,35 @@ def audit_checks():
  u.mem_write(ow,pack([0]));assert tex4001(0)!=(1,0xf0000) and all(h.word(h.sym['fq_ptr']+4*k)==0 for k in range(32)) and h.word(ow)==0
  assert register(tex[0],local2)==0 and tex4001(0xf0000)==(1,0xf0000)
  cases.append('v10.466: DestroySurface with the callback lock held queues the surface; the next callback forgets it before drawing (its handle no longer draws)')
+ # .850 (REVIEW_849F 33a / 33b, GTA3's missing textures): a DestroySurface whose object lies where a live texture's CreateSurfaceEx
+ # object lay (Direct3D 8 uses that memory again) clears nothing of that texture: the pointer alone never clears a slot. Texture 4001 is
+ # registered from tex[0]'s object; then the same address carries another surface (handle 4002) that is destroyed: 4001 still draws, the
+ # pointer walk passed one slot over (QueryPhases 939) and no tombstone named 4001
+ rej0=h.word(h.sym['vx_d3d_p2rej'])
+ hm=h.word(tex[0]);u.mem_write(hm+handle_offset,pack([4002]))
+ u.mem_write(dsd,pack([0,tex[0],0xFFFFFFFF,0]));h.call('_VXDestroySurface@4',(dsd,));assert h.word(dsd+8)==0
+ assert tex4001(0xf0000)==(1,0xf0000),'a destroy of another handle at the same address cleared the live texture'
+ assert h.word(h.sym['vx_d3d_p2rej'])==rej0+1,(rej0,h.word(h.sym['vx_d3d_p2rej']))
+ u.mem_write(hm+handle_offset,pack([4001]))
+ cases.append('.850 (33b): a DestroySurface at a live texture\'s old address, under another handle, leaves the texture drawing (the pointer alone clears no slot)')
+ # .844 (REVIEW_843 1a): a thread that ends holding the lock gives it back and leaves a note; the next taker runs the clean-up (the shared
+ # T&L / SSE flags put back as offered) before its own work
+ if 'VX_D3D_thread_gone' in h.sym and 'static:cb_gone_tid' in h.sym:
+  tidv=getattr(h,'tid',0x2000);h.tid=tidv;u.mem_write(ow,pack([me]));u.mem_write(h.sym['cb_hpid'],pack([h.pid]));u.mem_write(h.sym['cb_htid'],pack([tidv]))
+  # .880 (R10-110): the holder fields count only when they describe this lock value (cb_hown, written by cb_took); stale fields from a
+  # taken-over holder: thread_gone gives nothing back
+  u.mem_write(h.sym['cb_hown'],pack([me^0x55]));g0=h.word(h.sym['vx_d3d_cb_thread_gone']) if 'vx_d3d_cb_thread_gone' in h.sym else None;h.call('VX_D3D_thread_gone',())
+  assert h.word(ow)==me and h.word(h.sym['static:cb_gone_tid'])!=tidv,'thread_gone acted on holder fields of another lock value'
+  cases.append('.880 (R10-110): a thread ending with holder fields that describe another lock value gives nothing back')
+  u.mem_write(h.sym['cb_hown'],pack([me]))
+  sk,th=h.sym['static:sse_known'],h.sym['static:tnl_hw'];old=(h.word(sk),h.word(th),h.word(h.sym['vx_d3d_tnl']))
+  u.mem_write(sk,pack([1]));u.mem_write(th,pack([1]));u.mem_write(h.sym['vx_d3d_tnl'],pack([0])) # (as a callback's save_mx leaves it for an emulated FPU)
+  c0=h.word(h.sym['vx_d3d_cb_gone_clean']);h.call('VX_D3D_thread_gone',())
+  assert h.word(ow)==0 and h.word(h.sym['static:cb_gone_tid'])==tidv,'the lock not given back, or no note'
+  dg=ARENA+0x1A000;u.mem_write(dg,pack([112])+bytes(108));h.call('_VX_D3D_QueryStats@4',(dg,)) # (a call that takes the lock: the take runs the clean-up first)
+  assert h.word(h.sym['static:cb_gone_tid'])==0 and h.word(h.sym['vx_d3d_cb_gone_clean'])==c0+1 and h.word(h.sym['vx_d3d_tnl'])==1 and h.word(ow)==0,'the clean-up did not run at the next take'
+  u.mem_write(sk,pack([old[0]]));u.mem_write(th,pack([old[1]]));u.mem_write(h.sym['vx_d3d_tnl'],pack([old[2]]))
+  cases.append('.844: a thread ending with the callback lock gives it back; the next taker restores the shared T&L flag (the clean-up counted)')
  # .736 (the crash write-up, fixes 2 and 3): DestroyDDLocal with the lock held waits a bounded time, then queues and answers DD_OK (it
  # answered WASSTILLDRAWING, and DDHELP's clean-up of a crashed program could not finish); the next callback does it. It matches on the
  # DDLocal, not the calling process (DDHELP calls it for a dead program).
@@ -432,6 +521,7 @@ def audit_checks():
  # next drain; one reserved by a running producer is left
  dk,dr=h.sym['dq_kind'],h.sym['dq_rpid'];r3=h.word(dq+12)
  u.mem_write(dk+4*14,pack([0x40000000|0x5001]));u.mem_write(dk+4*15,pack([0x40000000|me]))
+ u.mem_write(h.sym['static:q_dirty'],pack([1])) # .853: as dq_put marks a claim (the drain's gate is always on since HALFAST was hard-coded, 41a)
  tex4001(0);assert h.word(dk+4*14)==0 and h.word(dk+4*15)==(0x40000000|me) and h.word(dq+12)==r3+1,(hex(h.word(dk+4*14)),hex(h.word(dk+4*15)))
  u.mem_write(dk+4*15,pack([0]))
  cases.append('.737: a destroy-queue slot reserved by a dead producer is given back by the next drain; a live producer\'s reservation is kept')
@@ -476,18 +566,14 @@ def audit_checks():
  assert target(1129)==0 and waits()==w1+2,'the next change waits for the draws made into the texture after the refusal'
  assert target(1129)==0 and waits()==w1+2
  cases.append('v10.479: DP2 SETRENDERTARGET refused after its wait (bad depth handle): the render-target texture stays the target and marked; the next change waits again')
- u.mem_write(h.sym['vx_d3d_rttex'],pack([0]));assert target(5001)==0x80070057;u.mem_write(h.sym['vx_d3d_rttex'],pack([1]))
- cases.append('v10.456: ACCEL_D3D_RTTEX 0: a texture is refused as a render target, as before')
  # .518 (audit A1): a recorded SETRENDERTARGET and clear, with ACCEL_D3D_RTTEX on and off: the strict replay takes the answers the HAL gave
  # (target with it on, resolve with it off) and makes the same packets
- for rtv in (1,0):
-  u.mem_write(h.sym['vx_d3d_rttex'],pack([rtv]))
+ for rtv in (1,): # .810: the switch is gone (render-to-texture always on)
   assert h.call('_VX_D3D_Record@4',(1,))==1;h.call('VX_rec_flip',());n=len(h.native)
   assert target(1129)==0 and dp2(clear)[0]==0;h.call('VX_rec_flip',())
   st=h.call('_VX_D3D_Record@4',(0xFFFFFFFF,));assert st&255==3,hex(st)
   line=replay_strict(h.rec_file);assert line.startswith('1 frames, 2 DrawPrimitives2 calls: %d.0 packets'%(len(h.native)-n)),(rtv,line,len(h.native)-n)
- u.mem_write(h.sym['vx_d3d_rttex'],pack([1]))
- cases.append('.518: a recorded render-target change and clear replays strictly with ACCEL_D3D_RTTEX on and off (the target answers only when the HAL gave them)')
+ cases.append('.518: a recorded render-target change and clear replays strictly (the target answers only when the HAL gave them)')
  # v10.477 ACCEL_D3D_RTNOWAIT: a Blt of the target (a video surface, not a texture) into the render-target texture is submitted to the VxD
  # (its ring or its 2D engine order it after the draws) without the HAL's wait first; with the switch 0 the wait comes first, as v10.456
  order=[];gc,gs=h.gpu.call,h.gpu.submit
@@ -506,13 +592,27 @@ def audit_checks():
   h.u.mem_write(h.sym['vx_d3d_rtnowait'],pack([0]));rc,hr,o=rtblt();assert rc==1 and hr==0 and o[:2]==['wait','submit'],(rc,hex(hr),o)
  finally:h.gpu.call,h.gpu.submit=gc,gs;h.u.mem_write(h.sym['vx_d3d_rtnowait'],pack([1]))
  cases.append('v10.477 ACCEL_D3D_RTNOWAIT: a Blt of the target into a render-target texture goes to the VxD without the HAL waiting for the engine first (on by default); with it 0, the wait first, as v10.456')
- h.generation=2;assert validation(context)==(0x887601c2,0)
- cases.append('validation detects a changed mode generation and returns no successful pass count')
+ vr=lambda:h.word(h.sym['vx_d3d_val_revived']);v0=vr()
+ h.generation=2;r=validation(context);assert r[0]!=0x887601c2 and vr()==v0+1,(hex(r[0]),r[1],vr()-v0)
+ cases.append('.861 (REVIEW_860A 62k): validation after a changed mode generation revives the context first (its surfaces still there), as DrawPrimitives2 does, instead of answering SURFACELOST for good')
  # v10.470: an ID that already had a token (an ended process attached under it and never detached): its contexts are reclaimed on attach
  h.call('_DllMain@12',(h.base,1,0)) # this process's token exists now: a second attach is the stale case
  stream=struct.pack('<BBHII',8,0,1,1,4001)+struct.pack('<BBHH',18,0,1,0);u.mem_write(command,stream)
  u.mem_write(dp,pack([context,1,0x144,h.src,0,len(stream),vt,0,3,0,0,0,28,0]));h.call('_VX_D3D_DP2@4',(dp,));assert h.word(dp+48)!=0,'reclaimed'
  cases.append('v10.470: a DllMain attach under an ID that already had a token reclaims that ID\'s contexts (an ended process\'s)')
+ # .888 (R10-296): a second context whose runtime never keeps its array (it stays 1 whatever is sent): the call's states are never put back
+ u.mem_write(create,pack([local2,h.dst,0,h.pid,0,0]));h.call('_VX_D3D_Create@4',(create,));ctx2=h.word(create+16);assert ctx2 and ctx2!=context
+ def dp2c(stream,arr=None):
+  u.mem_write(command,stream)
+  if arr is not None:u.mem_write(rsa,pack(arr))
+  u.mem_write(dp,pack([ctx2,0,0x44,h.src,0,len(stream),0,0,0,0,0,rsa if arr is not None else 0,0,0]))
+  assert h.call('_VX_D3D_DP2@4',(dp,))==1
+  return h.word(dp+48),h.word(dp+52)
+ rsv2=rs_reader(h,dp2c)
+ stale=[0]*256;stale[7]=1;stale[14]=1;stale[23]=4
+ for k in range(3):assert dp2c(zw(0),stale)[0]==0 and rsv2(14)==0,(k,rsv2(14))
+ assert dp2c(zw(1),stale)[0]==0 and rsv2(14)==1 and dp2c(zw(0),stale)[0]==0 and rsv2(14)==0
+ cases.append('.888 (R10-296): a runtime never seen keeping its array (stale, disagreeing): the states its calls set are never put back to the array')
  return cases
 
 def indexed_list_checks():
@@ -527,10 +627,10 @@ def indexed_list_checks():
   for x in range(G):a=y*(G+1)+x;grid+=[(a,a+G+1,a+1),(a+1,a+G+1,a+G+2)]
  shuf=list(grid);random.Random(472).shuffle(shuf)
  def tris_of(p):
-  out=[];pre=u32(p,10452);w=lambda i:struct.unpack_from('<10I',p,10456+40*i)
+  out=[];pre=u32(p,10936);w=lambda i:struct.unpack_from('<10I',p,10940+40*i)
   if pre==2:
-   bw=u32(p,10064);ni=bw&0xFFFF;ix=struct.unpack_from('<%dH'%ni,p,112);vc=u32(p,108)
-   assert u32(p,10060)==1 and (bw>>16)&0xFCFF==2 and ni%3==0 and set(ix)<=set(range(vc)),(ni,vc) # .515: the cull bits (24, 25); a pass-through span may hold unused vertices
+   bw=u32(p,10548);ni=bw&0xFFFF;ix=struct.unpack_from('<%dH'%ni,p,112);vc=u32(p,108)
+   assert u32(p,10544)==1 and (bw>>16)&0xFCFF==2 and ni%3==0 and set(ix)<=set(range(vc)),(ni,vc) # .515: the cull bits (24, 25); a pass-through span may hold unused vertices
    f=lambda i,k:struct.unpack('<f',struct.pack('<I',w(i)[k]))[0]
    def eng(a,b,c): # .515: the engine's cull as the bits ask (VX3DN_IX_CCW culls area < 0, else area > 0)
     if not bw&0x01000000:return True
@@ -538,8 +638,8 @@ def indexed_list_checks():
     return not ((bw&0x02000000 and ar<0) or (not bw&0x02000000 and ar>0))
    return [tuple(sorted(w(ix[k+j]) for j in range(3))) for k in range(0,ni,3) if eng(*ix[k:k+3])]
   assert pre==1,pre;base=0
-  for r in range(u32(p,10060)):
-   b=u32(p,10064+4*r);t,c=b>>16,b&0xFFFF
+  for r in range(u32(p,10544)):
+   b=u32(p,10548+4*r);t,c=b>>16,b&0xFFFF
    out+=[tuple(sorted(w(base+k+j) for j in range(3))) for k in (range(0,c,3) if t==0 else range(c-2))];base+=c
   return out
  def draw(order,on,cull):
@@ -563,8 +663,8 @@ def indexed_list_checks():
   for cull in (1,2,3):
    pa,ta=draw(order,0,cull);pb,tb=draw(order,1,cull)
    assert sorted(ta)==sorted(tb),(name,cull,len(ta),len(tb));kept[cull]=len(tb)
-   assert all(u32(p,10452)==2 for p in pb) and (len(pb)<=len(pa) or cull!=1),(name,[u32(p,10452) for p in pb]) # .515: with the engine culling, the culled triangles travel in the packets
-   if cull!=1:hw_bits.update((u32(p,10064)>>24)&3 for p in pb)
+   assert all(u32(p,10936)==2 for p in pb) and (len(pb)<=len(pa) or cull!=1),(name,[u32(p,10936) for p in pb]) # .515: with the engine culling, the culled triangles travel in the packets
+   if cull!=1:hw_bits.update((u32(p,10548)>>24)&3 for p in pb)
   assert kept[1]==2*len(order) and sorted((kept[2],kept[3]))==[0,2*len(order)],(name,kept) # one winding: CW or CCW culls all of it
  assert hw_bits=={0},hw_bits # .529: the engine's cull removed: the HAL culls on the CPU, no bits
  cases.append('v10.472: the compiled indexed list loop draws the same triangles as the list and strip path (grid order and shuffled, cull none, CW and CCW), in well-formed indexed packets (.529: no cull bits, the HAL culls; IXPASS on as the VxD reports it)')
@@ -574,7 +674,8 @@ def replay_strict(rec):
  """.518: the host replay of a recording with its recorded switches (exits 1 when it diverged); its summary line"""
  import subprocess,tempfile,os
  exe=ROOT/'tests'/'vx_replay'
- if not exe.exists():subprocess.run(['gcc','-std=c99','-O2','-Isrc','tests/vx_replay.c','src/vx_d3d_core.c','src/vx_native3d_hw.c','-o',str(exe)],cwd=ROOT,check=True)
+ srcs=[ROOT/'tests'/'vx_replay.c',ROOT/'src'/'vx_d3d_core.c',ROOT/'src'/'vx_native3d_hw.c']+list((ROOT/'src').glob('vx_d3d_*.inc')) # .888: rebuilt when a source is newer (a stale replayer read version 2 recordings as foreign)
+ if not exe.exists() or any(s.stat().st_mtime>exe.stat().st_mtime for s in srcs):subprocess.run(['gcc','-std=c99','-O2','-Isrc','tests/vx_replay.c','src/vx_d3d_core.c','src/vx_native3d_hw.c','-o',str(exe)],cwd=ROOT,check=True)
  fd,path=tempfile.mkstemp(suffix='.REC');os.write(fd,rec);os.close(fd)
  try:r=subprocess.run([str(exe),path,'-q'],capture_output=True,text=True)
  finally:os.unlink(path)
@@ -614,9 +715,9 @@ def recorder_checks():
  rec=h.rec_file;assert rec[:4]==b'VXR1' and len(rec)>20000,len(rec)
  sent=h.native[n0:];tris=0
  for p in sent:
-  if u32(p,10452)==2:tris+=(u32(p,10064)&0xFFFF)//3
+  if u32(p,10936)==2:tris+=(u32(p,10548)&0xFFFF)//3
   else:
-   for r in range(u32(p,10060)):b=u32(p,10064+4*r);tris+=(b&0xFFFF)//3 if b>>16==0 else max((b&0xFFFF)-2,0)
+   for r in range(u32(p,10544)):b=u32(p,10548+4*r);tris+=(b&0xFFFF)//3 if b>>16==0 else max((b&0xFFFF)-2,0)
  line=replay_strict(rec);out=line
  import re
  m=re.match(r'(\d+) frames, (\d+) DrawPrimitives2 calls: ([\d.]+) packets a frame \(([\d.]+) indexed\), (\d+) triangles a frame',line)
@@ -651,8 +752,8 @@ def phase_checks():
  def query(n):
   assert h.call("_VX_D3D_QueryPhases@8",(q,n))==min(n&0x3FFFFFFF,220);return [h.word(q+4*i) for i in range(min(n&0x3FFFFFFF,220))]
  dp2();w=query(144);assert w[0]==0x431 and w[2]==0,w[:3]
- lk=getattr(h,'locks',[]);assert lk and all(x[0]==1 and x[2]>=0x10000 and not x[1]&0xFFF for x in lk),lk # v10.432: the create asked for the DLL's image
- w=query(148);assert w[144]==((lk[-1][1]+lk[-1][2]-1)>>12)-(lk[-1][1]>>12)+1 and w[145]==lk[-1][1] and w[146:148]==[1,1],w[144:148]
+ lk=getattr(h,'locks',[]);assert lk and all(x[0]==1 and x[2]>=32864 and not x[1]&3 for x in lk),lk # v10.432: the create asked for a lock; .849 (15b): the packets' own range (vx_pk), not the DLL's image
+ w=query(148);assert w[144]==((lk[-1][1]+lk[-1][2]-1)>>12)-(lk[-1][1]>>12)+1 and w[145]==lk[-1][1]&~0xFFF and w[146:148]==[1,1],w[144:148]
  query(144|0x80000000);dp2();dp2();w=query(144)
  assert w[2]==2 and sum(w[3:9])==2,w[:9]
  ph=lambda k:w[34+k*11:45+k*11]
@@ -684,8 +785,7 @@ def texture_checks():
  assert cancreate(64,64,0x7000,xrgb)==0 and cancreate(256,128,0x7000,r565)==0 and cancreate(4,4,0x7000,xrgb)==0
  assert cancreate(64,64,0x7000)==0 and cancreate(64,48,0x7000,xrgb)==0x80004001 and cancreate(64,64,0x407008,xrgb)==0x80004001 # v10.459: A8R8G8B8 taken
  assert cancreate(64,64,0x7000,pack([32,0x41,0,16,0x7c00,0x3e0,0x1f,0x8000]))==0x80004001,'A1R5G5B5 stays refused'
- rt=h.sym['vx_d3d_rttex'];u.mem_write(rt,pack([0]));assert cancreate(64,64,0x7000,xrgb)==0x80004001;u.mem_write(rt,pack([1]))
- cases.append('v10.456 ACCEL_D3D_RTTEX: CanCreate takes a render-target texture (TEXTURE | 3DDEVICE) in X8R8G8B8 or R5G6B5 (v10.459: and A8R8G8B8), power-of-two, one level; A1R5G5B5, other sizes, mip chains and RTTEX 0 refused')
+ cases.append('v10.456 ACCEL_D3D_RTTEX: CanCreate takes a render-target texture (TEXTURE | 3DDEVICE) in X8R8G8B8 or R5G6B5 (v10.459: and A8R8G8B8), power-of-two, one level; A1R5G5B5, other sizes, mip chains refused')
  tl,tg=h.dst,h.dg;h.surface(tl,tg,0xC8000,0,64,64);u.mem_write(tl+32,pack([0x7000]));u.mem_write(tl+28,pack([0x2000]));u.mem_write(tg+40,xrgb)
  cs=ARENA+0xa300;lst=ARENA+0xa400;u.mem_write(lst,pack([tl]));u.mem_write(cs,pack([0,desc,lst,1,0x1234,0]))
  assert h.call('_VXCreate@4',(cs,))==0 and h.word(cs+16)==0 and h.word(tg+24)==256
@@ -725,11 +825,15 @@ def texture_checks():
  cases.append('v10.172: an R5G6B5 texture loads by Blt with 2-byte texels (v10.200: rows of max(32, width*2) bytes)')
  # v10.279 (review): a wide system-memory surface in its own format is not held to the engine's pitch with the desktop's bytes per pixel
  wl,wg=h.src,h.sg;h.surface(wl,wg,0,0,5000,4);u.mem_write(wl+32,pack([0x800]));u.mem_write(wl+28,pack([0x2000]));u.mem_write(wg+40,rgb565)
+ u.mem_write(wg+20,pack([0])) # .880 (R10-125): no memory yet, as DirectDraw calls CreateSurface for a surface it will allocate (fpVidMem 0)
  u.mem_write(lst,pack([wl]));u.mem_write(cs,pack([0,desc,lst,1,0x1234,0]))
  assert h.call('_VXCreate@4',(cs,))==0 and h.word(cs+16)==0 and h.word(wg+24)==10000,(h.word(cs+16),h.word(wg+24))
+ u.mem_write(wg+20,pack([sysmem]));u.mem_write(wg+24,pack([10240]));u.mem_write(cs,pack([0,desc,lst,1,0x1234,0]))
+ assert h.call('_VXCreate@4',(cs,))==0 and h.word(wg+24)==10240,h.word(wg+24)
+ cases.append('.880 (R10-125): a system-memory surface on the application\'s own memory (fpVidMem set) keeps its own pitch')
  cases.append('CreateSurface: a 5000-pixel R5G6B5 system-memory surface on a 32 bpp desktop is made (rows of 10000 bytes), not refused for 20000')
  # v10.279 (review): DestroySurface of a video surface retires a 3D draw still in flight before the memory goes back to the heap
- seen=[];h.gpu.hook('VX3DN_busy',lambda:seen.append(1) or 0);h.surface(tl,tg,0xC0000,0,8,8)
+ seen=[];h.gpu.hook('VX3DN_busy',lambda:seen.append(1) or 0);h.gpu.hook('VX3DN_settle',lambda:seen.append(1) or 0);h.surface(tl,tg,0xC0000,0,8,8) # .856: LOCKFAST's retire (VX3DN_settle) or .855's
  ds=ARENA+0xa500;u.mem_write(ds,pack([0,tl,0,0]));h.call('_VXDestroySurface@4',(ds,));assert seen
  n=len(seen);u.mem_write(tl+32,pack([0x800]));h.call('_VXDestroySurface@4',(ds,));assert len(seen)==n
  cases.append('DestroySurface of a video surface waits for the 3D draw in flight (a system-memory one does not ask)')
@@ -739,7 +843,7 @@ def memory_checks():
  cases=[];mib=1024*1024
  for limit,offset,expected in [(16*mib,24*mib,0x80070057),(64*mib,24*mib,0),
                                (64*mib,64*mib-0x3000,0),(64*mib,64*mib-0x2f00,0x80070057),
-                               (128*mib,64*mib,0x80070057)]:
+                               (128*mib,64*mib,0),(128*mib,128*mib-0x2f00,0x80070057)]: # .817: VX_FB_LIMIT 512 MB, so 128 MB advertised is all taken (it was held to 64)
   h=D3D(vram_bytes=limit);u=h.u;dx7(h)
   u.mem_write(h.context+28,pack([32,0x40,0,32,0xff0000,0xff00,255,0]))
   h.surface(h.dst,h.dg,offset,256,64,48)
@@ -838,19 +942,28 @@ def audit319_checks():
  slot=h.handles[0]
  for k in range(5): # .725 (review of .723): a successful retry replaces the slot's handle and leaves the old one open (nothing tells this
   # process's own handles apart in the shared data; Windows closes them when the process ends). v10.322 closed it, .707 after an IOCTL to it
+  # .818 (F9): the slot carries a cookie this process keeps in its environment (VXDDRAW_DEV): the replaced handle is this process's own, so it is closed
   h.fail=1;assert h.call('_VXLock@4',(lock,))==0 and h.word(lock+32)==0;h.call('_VXUnlock@4',(unlock,))
-  assert slot not in h.closed_h,(hex(slot));slot=h.handles[-1]
- assert h.opened-o0==10 and h.closed-c0==5,(h.opened-o0,h.closed-c0)
+  assert slot in h.closed_h,(hex(slot));slot=h.handles[-1]
+ assert h.opened-o0==10 and h.closed-c0==10,(h.opened-o0,h.closed-c0)
  h.fail=0;n0=h.opened;assert h.call('_VXLock@4',(lock,))==0;h.call('_VXUnlock@4',(unlock,));assert h.opened==n0,'the last fresh handle is the slot\'s now'
- cases.append('.725 (review): a call that fails only on the slot handle: the fresh one replaces it and the replaced one is left open (5 retries: 5 opens, no close)')
+ cases.append('.818 (F9): a call that fails only on the slot handle: the fresh one replaces it and the replaced one, this process\'s own by its cookie, is closed (5 retries: 5 opens, 5 closes)')
  # .707 (board, T700/T702/T706: VXNOSYNC's log closed under it): a slot value that does not answer as this driver (an ended process's
  # number, in this process another program handle) is replaced but never closed
  slot=h.handles[-1];h.foreign={slot};c2=h.closed;o2=h.opened
+ h.envs[h.pid].pop('VXDDRAW_DEV',None);h.tid=0x2001 # .818 (F9): the slot is an ended process's under this ID: this process holds no cookie for it (.819: and runs on other threads)
  h.fail=1;assert h.call('_VXLock@4',(lock,))==0 and h.word(lock+32)==0;h.call('_VXUnlock@4',(unlock,))
- assert h.opened==o2+1 and h.closed==c2 and slot not in h.closed_h[-3:],(h.opened-o2,h.closed-c2)
+ # forgotten unasked (no request to it), a fresh handle opened; that one fails the call (fail=1), the retry's replaces it and it is closed (this process's)
+ assert h.opened==o2+2 and h.closed==c2+1 and slot not in h.closed_h,(h.opened-o2,h.closed-c2)
  assert getattr(h,'foreign_ioctl',0)==0,'.725: no request sent to a slot value that may not be ours'
  h.foreign=set();h.fail=0;n0=h.opened;assert h.call('_VXLock@4',(lock,))==0;h.call('_VXUnlock@4',(unlock,));assert h.opened==n0,'the fresh handle kept in the slot'
- cases.append('.707: a slot value that does not answer as this driver (another program\'s handle under a reused process ID) is replaced and left open')
+ cases.append('.707/.818 (F9): a slot value an ended process left under this ID (no cookie in this process) is forgotten, never asked and never closed')
+ r0=getattr(h,'env_reads',0)
+ for k in range(10):assert h.call('_VXLock@4',(lock,))==0;h.call('_VXUnlock@4',(unlock,))
+ assert getattr(h,'env_reads',0)==r0,('.819: the environment read again on the same thread',getattr(h,'env_reads',0)-r0)
+ h.tid=0x2002;assert h.call('_VXLock@4',(lock,))==0;h.call('_VXUnlock@4',(unlock,));assert getattr(h,'env_reads',0)==r0+1,'.819: another thread asks once'
+ assert h.call('_VXLock@4',(lock,))==0;h.call('_VXUnlock@4',(unlock,));assert getattr(h,'env_reads',0)==r0+1;h.tid=0x2001
+ cases.append('.819: the handle cookie is read from the environment once a thread, not on every call (10 Lock/Unlock pairs: no read; a new thread: one)')
  # a slot left under this process's ID by an ended process (Windows 98 gives the ID again) is forgotten at attach, not closed
  h.call('_DllMain@12',(h.base,1,0));c1=h.closed;h.fail=0;assert h.call('_VXLock@4',(lock,))==0;h.call('_VXUnlock@4',(unlock,))
  assert h.closed==c1 and h.opened==n0+1,'after attach the stale slot is not closed; a new handle is opened'
@@ -895,8 +1008,9 @@ def audit319_checks():
  hs=h.sym['cb_hsince']
  # under the caller's own ID (attached caller): taken over only after 5 s held (its own thread from before the attach cannot be told from
  # a dead predecessor, .737); GetTickCount is 1234 here: hsince 1234 is just taken, a wrapped -10000 is 11 s ago
+ hw=h.sym['cb_hown'] # .847: the lock value the holder fields describe (cb_took writes it last)
  for pid,since,taken in ((0x555,1234,True),(0x777,1234,False),(h.pid,(1234-10000)&0xFFFFFFFF,True),(h.pid,1234,False),(0,1234,False)):
-  r0=h.word(rf);u.mem_write(ow,pack([1]));u.mem_write(hp,pack([pid]));u.mem_write(hs,pack([since]));r=query();assert (r>=1)==taken,(hex(pid),r)
+  r0=h.word(rf);u.mem_write(ow,pack([1]));u.mem_write(hw,pack([1]));u.mem_write(hp,pack([pid]));u.mem_write(hs,pack([since]));r=query();assert (r>=1)==taken,(hex(pid),r)
   assert h.word(ow)==(0 if taken else 1) and h.word(rf)==r0+(0 if taken else 1),(hex(pid),h.word(rf),r0)
  u.mem_write(ow,pack([0]));u.mem_write(hp,pack([0]))
  cases.append('.736 (crash write-up fix 1): a token-1 lock holder is taken over when its process ended (or the caller has its ID again), waited for while it runs; refusals counted')

@@ -1,4 +1,6 @@
-/* VX2OVL v1.6 (driver .603): the three 16-bit key forms and their tries are gone: the key is the pixel value itself on every chip (VX800 .585, VX900 .602 on the boards; the widened forms showed no picture at 16 bits anywhere). A failed key step logs the key and compose registers once.
+/* VX2OVL v1.8 (driver .900A, CRITIQUE_R17C R10-394): DirectDraw mode asks about a source rectangle that starts at column 21 (no white strip at
+ * the picture's left edge). VX2OVL v1.7 (driver .880, CRITIQUE_R12_878 R10-130): the overlay mask is fixed in the driver (961): read, never set; the probe mode and
+ * the register probe gone (a failed key step's registers come from the read-only MMIO dump). VX2OVL v1.6 (driver .603): the three 16-bit key forms and their tries are gone: the key is the pixel value itself on every chip (VX800 .585, VX900 .602 on the boards; the widened forms showed no picture at 16 bits anywhere). A failed key step logs the key and compose registers once.
  * VX2OVL v1.0: video overlay (driver v10.106).
  * The VX855's V1 video unit can show a YUY2 picture on top of the desktop, scaled up, with the desktop's own pixels deciding where it shows (colour key).
  * ACCEL_OVERLAY is 0 until this test has passed.
@@ -159,9 +161,9 @@ static void set_key_window(HINSTANCE hi,int on) {(void)hi; keyrect=on; Invalidat
 /* returns a bit mask: 1 picture, 2 enlargement, 4 colour key, 8 flip, 16 move */
 static DWORD raw_variant(HINSTANCE hi,DWORD m,mem *a,mem *b) {
  DWORD ok=0,c[4]; int i;
- ctl(0xF8000000UL|m,c);
+ ctl(0xFFFFFE17UL,c); /* v1.7 (driver .880): the mask is read; the live setter is gone (R10-130) */
  logline("-- variant: ACCEL_OVERLAY %lu (register set %lu, %s width count, flips %s)\n",m,m&3,(m&8)?"width":"width-1",(m&32)?"plain address":"double buffer");
- if(c[0]!=m) {logline("   the driver did not take the live mask\n"); return 0;}
+ if(c[0]!=m) {logline("   variant %lu skipped: the driver's mask is fixed at %lu since .880\n",m,c[0]); return 0;}
  set_key_window(hi,0);
  if(!vxo(VXO_UPDATE,a,VXO_FMT_YUY2,0,0,PW,PH,20,20,20+PW,20+PH,0)) {logline("   refused (reason %lu)\n",last_reason); return 0;}
  wait_ms(1200);
@@ -248,7 +250,7 @@ static int mkpic(mem *m,int kind,int w,int h) {
 static int vxo2(DWORD fmt,const mem *m,int sw,int sh,DWORD flags,DWORD ckv,int dl,int dt,int dr,int db) {
  vx_ovl_req q; DWORD r[VXO_REPLY_DWORDS];
  memset(&q,0,sizeof(q)); q.cmd=VXO_UPDATE; q.fmt=fmt; q.offset=m->offset; q.pitch=m->pitch; q.sw=sw; q.sh=sh;
- q.sl=0; q.st=0; q.sr=sw; q.sb=sh; q.dl=dl; q.dt=dt; q.dr=dr; q.db=db; q.flags=flags; q.ckl=ckv; q.ckh=ckv; if(flags&VXO_ALPHA) q.key=ckv<<24; if(flags&VXO_KEY) q.key=depth==16?KEY16:KEY32;
+ q.sl=0; q.st=0; q.sr=sw; q.sb=sh; q.dl=dl; q.dt=dt; q.dr=dr; q.db=db; q.flags=flags; q.ckl=ckv; q.ckh=ckv; if(flags&VXO_KEY) q.key=depth==16?KEY16:KEY32;
  if(!ovl(&q,r)) return 0;
  last_reason=r[VXO_R_RESULT]==1?r[VXO_R_REASON]:0;
  logline("   update fmt %lu %dx%d flags %lu: result %lu reason %lu hqv %lu | V1 control %08lX compose %08lX start %08lX 3D0 %08lX\n",fmt,sw,sh,flags,r[VXO_R_RESULT],r[VXO_R_REASON],r[VXO_R_HQV],r[VXO_R_V1CTL],r[VXO_R_COMPOSE],r[VXO_R_START],r[VXO_R_HQVCTL]);
@@ -260,14 +262,13 @@ static void one_extra(HINSTANCE hi,DWORD *bm,DWORD bit,const char *name,int kind
  logline("-- extra: %s (mask bit %lu)\n",name,bit);
  if(aborted) return;
  if(!mkpic(&p,kind,sw,sh)) {logline("   %s: no video memory for the picture\n",name); return;}
- ctl(0xF8000000UL|*bm|bit,o);
+ (void)o; /* v1.7: the bit is in the driver's fixed mask (.880) */
  if(vxo2(fmt,&p,sw,sh,flags,ckv,20,20,20+dw,20+dh)) {
   wait_ms(1200);
   {char qq[900]; sprintf(qq,"%s (Compare the colours with the reference row drawn lower on the screen.)",q); if(ask(hi,qq)) ok=1;}
   logline("   %s: %s\n",name,ok?"yes":"no");
  } else logline("   %s refused (reason %lu)\n",name,last_reason);
  vxo(VXO_HIDE,NULL,0,0,0,0,0,0,0,0,0,0);
- ctl(0xF8000000UL|*bm,o);
  if(ok) *bm|=bit;
  IDirectDrawSurface_Release(p.s);
 }
@@ -277,7 +278,7 @@ static void bob_fields(HINSTANCE hi,DWORD *bm,const char *name,DWORD bit,int sw,
  logline("-- extra: %s (mask bits %lu)\n",name,bit);
  if(aborted) return;
  if(!mkpic(&p,4,sw,sh)) {logline("   %s: no video memory for the picture\n",name); return;}
- ctl(0xF8000000UL|*bm|bit,o);
+ (void)o; /* v1.7: the bit is in the driver's fixed mask (.880) */
  if(vxo2(VXO_FMT_YUY2,&p,sw,sh,VXO_BOB|VXO_INTERLEAVED,0,20,20,20+dw,20+dh)) {
   wait_ms(1500);
   for(i=0;i<4&&!aborted;i++) {vxo(VXO_FLIP,&p,VXO_FMT_YUY2,0,0,sw,sh,0,0,0,0,0); wait_ms(1500);}
@@ -285,7 +286,6 @@ static void bob_fields(HINSTANCE hi,DWORD *bm,const char *name,DWORD bit,int sw,
   logline("   %s: %s\n",name,ok?"yes":"no");
  } else logline("   %s refused (reason %lu)\n",name,last_reason);
  vxo(VXO_HIDE,NULL,0,0,0,0,0,0,0,0,0,0);
- ctl(0xF8000000UL|*bm,o);
  if(ok) *bm|=bit;
  IDirectDrawSurface_Release(p.s);
 }
@@ -296,71 +296,14 @@ static void extras(HINSTANCE hi,DWORD *bm) {
  one_extra(hi,bm,64,"RGB565 (HQV)",3,VXO_FMT_RGB16,PW,PH,0,0,PW,PH,"RGB 5-6-5 source: the same colour bar picture. Do the bars have the right colours (white, yellow, cyan, green, magenta, red, blue, black)?");
  one_extra(hi,bm,64,"RGB32 (HQV)",2,VXO_FMT_RGB32,PW,PH,0,0,PW,PH,"32-bit RGB source: the same colour bar picture. Right colours again?");
  one_extra(hi,bm,256,"source colour key",0,VXO_FMT_YUY2,PW,PH,VXO_SRCKEY,0x913622UL,2*PW,2*PH,"Source colour key on the green bar: the picture is shown at 320 x 240 and the green bar should be see-through (desktop blue instead of green). Correct, the other bars unchanged?");
- one_extra(hi,bm,1024,"constant alpha",0,VXO_FMT_YUY2,PW,PH,VXO_ALPHA,0x80,2*PW,2*PH,"Constant alpha 50%: the 320 x 240 bar picture should look half transparent, with the dark blue desktop shining through it (the colours are darker and mixed with blue). Is it translucent like that?");
+ /* v1.7 (.880, R10-130): the constant alpha step gone with the driver's alpha path (mask bit 10, off on every board) */
  bob_fields(hi,bm,"bob, interleaved fields (V1)",512,PW,PH,PW,PH);
  bob_fields(hi,bm,"bob, interleaved fields with shrink (HQV)",512|64,2*PW,2*PH,PW,PH);
  set_key_window(hi,0);
 }
 
-/* ---- probe mode (VX2OVL ALPHA): tries register combinations for the alpha blend, one question each ---- */
-static DWORD regw(DWORD cmd,DWORD off,DWORD val,DWORD fl) {
- vx_ovl_req q; DWORD r[VXO_REPLY_DWORDS];
- memset(&q,0,sizeof(q)); q.cmd=cmd; q.offset=off; q.key=val; q.flags=fl;
- if(!ovl(&q,r)||r[VXO_R_RESULT]==1) {logline("   register %03lX: refused (reason %lu)\n",off,r[VXO_R_REASON]); return 0xDEADBEEFUL;}
- return r[VXO_R_UPDATES];
-}
-/* one probe: a plain V1 overlay (no key unless asked), then the listed 0x210 / window writes, V1 update fired after the last write */
-static void probe_one(HINSTANCE hi,const char *name,int key,int shrink,const DWORD *w,int n) {
- mem p; int i,ok=0; DWORD rb,orig260=0,orig298=0,val;
- memset(&p,0,sizeof(p));
- logline("-- probe: %s\n",name);
- if(aborted) return;
- if(!mkpic(&p,0,shrink?2*PW:PW,shrink?2*PH:PH)) {logline("   no video memory\n"); return;}
- set_key_window(hi,key);
- if(!vxo2(VXO_FMT_YUY2,&p,shrink?2*PW:PW,shrink?2*PH:PH,key?VXO_KEY:0,0,20,20,20+(shrink?PW:2*PW),20+(shrink?PH:2*PH))) {logline("   refused (reason %lu)\n",last_reason); IDirectDrawSurface_Release(p.s); return;}
- orig260=regw(VXO_REGR,0x260,0,0); orig298=regw(VXO_REGR,0x298,0,0);
- logline("   before: 220=%08lX 264=%08lX 228=%08lX 210=%08lX 260=%08lX 298=%08lX\n",regw(VXO_REGR,0x220,0,0),regw(VXO_REGR,0x264,0,0),regw(VXO_REGR,0x228,0,0),regw(VXO_REGR,0x210,0,0),orig260,regw(VXO_REGR,0x298,0,0));
- for(i=0;i<n;i++) {
-  val=w[2*i+1]; /* 0x298: the value is the bits to CLEAR in its original; 0x260: the bits to SET in its original */
-  if(w[2*i]==0x298UL) val=orig298&~val; else if(w[2*i]==0x260UL) val=orig260|val;
-  rb=regw(VXO_REGW,w[2*i],val,(i==n-1)?VXO_FIRE:0); logline("   write %03lX = %08lX%s, read back %08lX\n",w[2*i],val,(i==n-1)?" + fire":"",rb);
- }
- logline("   after: 210=%08lX 298=%08lX\n",regw(VXO_REGR,0x210,0,0),regw(VXO_REGR,0x298,0,0));
- wait_ms(1500);
- if(ask(hi,"Probe: is the picture now different from a normal fully opaque picture (see-through, darker, mixed with the blue desktop, or gone)?")) ok=1;
- logline("   %s: %s\n",name,ok?"YES, the picture changed":"no");
- regw(VXO_REGW,0x208,0,0); regw(VXO_REGW,0x20C,0,0); regw(VXO_REGW,0x224,0,0); regw(VXO_REGW,0x260,orig260,0); regw(VXO_REGW,0x298,orig298&~0xC0000000UL,0); regw(VXO_REGW,0x210,0xFF00,VXO_FIRE);
- vxo(VXO_HIDE,NULL,0,0,0,0,0,0,0,0,0,0);
- set_key_window(hi,0);
- IDirectDrawSurface_Release(p.s);
-}
-static void probe_mode(HINSTANCE hi) {
- DDSURFACEDESC d; HRESULT hr; DWORD o[4];
- DWORD W0=(20UL<<16)|20UL, W1=((20UL+2*PW-1)<<16)|(20UL+2*PH-1);
- DWORD h1[4],h2[8],h3[8],h4[10],h5[4],h6[4];
- /* 0x298 entries: bits to clear (0x100000 = bit 20, "V3 on top" -> V1 on top); 0x260 entries: bits to set (4 = HI blending enable) */
- h1[0]=0x210; h1[1]=0x00088000UL; h1[2]=0x298; h1[3]=0x00100000UL;
- h2[0]=0x210; h2[1]=0x00088000UL; h2[2]=0x208; h2[3]=W0; h2[4]=0x20C; h2[5]=W1; h2[6]=0x298; h2[7]=0x00100000UL;
- h3[0]=0x210; h3[1]=0x00088000UL; h3[2]=0x208; h3[3]=W0; h3[4]=0x20C; h3[5]=W1; h3[6]=0x260; h3[7]=4UL;
- h4[0]=0x210; h4[1]=0x00088000UL; h4[2]=0x208; h4[3]=W0; h4[4]=0x20C; h4[5]=W1; h4[6]=0x260; h4[7]=4UL; h4[8]=0x298; h4[9]=0x00100000UL;
- h5[0]=0x210; h5[1]=0x00088002UL; h5[2]=0x298; h5[3]=0x00100000UL;
- h6[0]=0x210; h6[1]=0x00088000UL; h6[2]=0x298; h6[3]=0x00100000UL;
- memset(&d,0,sizeof(d)); d.dwSize=sizeof(d);
- hr=IDirectDrawSurface_Lock(prim,NULL,&d,DDLOCK_WAIT,NULL);
- if(FAILED(hr)) {finish("FAIL: could not lock the primary surface"); return;}
- primptr=(BYTE*)d.lpSurface; IDirectDrawSurface_Unlock(prim,d.lpSurface);
- ctl(0xF8000000UL|961UL|2048UL,o);
- logline("probe mode: live mask %lu\n",o[0]);
- if(!(o[0]&2048UL)) {finish("FAIL: the driver does not have the probe commands (older VX85598.VXD)"); return;}
- probe_one(hi,"H1: 0x210=50% and 0x298 bit 20 cleared (V1 on top), fire",0,0,h1,2);
- probe_one(hi,"H2: H1 plus alpha window",0,0,h2,4);
- probe_one(hi,"H3: 0x210=50%, window, 0x260 bit 2 set (HI blending), fire",0,0,h3,4);
- probe_one(hi,"H4: H3 plus 0x298 bit 20 cleared",0,0,h4,5);
- probe_one(hi,"H5: graphics-stream select with 0x298 bit 20 cleared",0,0,h5,2);
- probe_one(hi,"H6: H1 with the colour key on",1,0,h6,2);
- ctl(0xFFFFFFFFUL,NULL);
- finish("PROBE done: nothing written to the registry; send VX2OVL.TXT");
-}
+/* ---- probe mode (VX2OVL ALPHA): v1.7 (driver .880, R10-130): gone with the driver's register probe (VXO_M_PROBE, off on every board) ---- */
+static void probe_mode(HINSTANCE hi) {(void)hi; finish("the probe mode (VX2OVL ALPHA) went with the driver's overlay register probe in .880");}
 static int forceraw,forceprobe;
 static void raw_mode(HINSTANCE hi) {
  mem a,b,c; DWORD m,ok,best=0,bestm=0,v,orig[4];
@@ -505,10 +448,9 @@ static void dd_mode(HINSTANCE hi) {
  set_key_window(hi,1);
  if(!aborted&&ddshow(20,20,20+2*PW,20+2*PH,1)) {wait_ms(1000); if(ask(hi,"With the colour key: the picture should show only inside the 200 x 100 rectangle (dark blue around it). Correct?")) okm|=4; else pass=0;} else pass=0;
  /* v1.6 (.603): one key form (the pixel value itself: the driver's only one now); a key step that fails logs the key and compose registers */
- if(!aborted&&!(okm&4)) {static const DWORD rg[8]={0x220,0x264,0x298,0x230,0x210,0x228,0x22C,0x240}; int k2; DWORD c2[4]; ctl(0xFFFFFE17UL,c2);
-  ctl(0xF8000000UL|c2[0]|2048UL,NULL); logline("   the key step failed; registers:");
-  for(k2=0;k2<8;k2++) {vx_ovl_req rq; DWORD rr[VXO_REPLY_DWORDS]; memset(&rq,0,sizeof(rq)); rq.cmd=VXO_REGR; rq.offset=rg[k2]; if(ovl(&rq,rr)) logline(" %03lX=%08lX",rg[k2],rr[VXO_R_UPDATES]); else logline(" %03lX=?",rg[k2]);} logline("\n");
-  ctl(0xF8000000UL|c2[0],NULL);}
+ if(!aborted&&!(okm&4)) {static const DWORD rg[8]={0x220,0x264,0x298,0x230,0x210,0x228,0x22C,0x240}; int k2; /* v1.7 (.880): read through the VxD's read-only MMIO dump (0xFFFFFE80 + k: 0x000 + 16k .. + 12); the overlay register probe is gone */
+  logline("   the key step failed; registers:");
+  for(k2=0;k2<8;k2++) {DWORD d[4]; if(ctl(0xFFFFFE80UL+(rg[k2]>>4),d)) logline(" %03lX=%08lX",rg[k2],d[(rg[k2]&15UL)>>2]); else logline(" %03lX=?",rg[k2]);} logline("\n");}
  set_key_window(hi,0);
  if(!aborted&&oback&&ddshow(20,20,20+PW,20+PH,0)) {
   wait_ms(500);
@@ -519,6 +461,12 @@ static void dd_mode(HINSTANCE hi) {
   if(ask(hi,"The overlay was flipped three times (bars, reverse bars, bars, ...). Did the picture alternate between the two without flicker or damage? (After three flips it shows the reverse bars.)")) okm|=8; else pass=0;
   for(i=0;i<=10&&!aborted;i++) {hr=IDirectDrawSurface_SetOverlayPosition(ofront,20+i*28,20+i*8); if(FAILED(hr)) {logline("   SetOverlayPosition: %08lX\n",(DWORD)hr); pass=0; break;} wait_ms(300);}
   if(ask(hi,"The overlay was moved with SetOverlayPosition in 10 steps (0.3 s each) from the top left to the lower right. Did it move that way, cleanly?")) okm|=16; else pass=0;
+  /* v1.8 (driver .900A, CRITIQUE_R17C R10-394): a source rectangle that starts off the unit's alignment (column 21: the white bar ends at
+   * 20). Before .900A the unit read from column 16: a white strip of 5 source columns (10 on the screen) at the picture's left edge */
+  if(!aborted){RECT s,d;s.left=21;s.top=0;s.right=PW;s.bottom=PH;d.left=20;d.top=20;d.right=20+2*(PW-21);d.bottom=20+2*PH;
+   hr=IDirectDrawSurface_UpdateOverlay(ofront,&s,prim,&d,DDOVER_SHOW,NULL);logline("   UpdateOverlay source (21,0)-(%d,%d) to (20,20)-(%ld,%ld): %08lX\n",PW,PH,d.right,d.bottom,(DWORD)hr);
+   if(SUCCEEDED(hr)){wait_ms(1000);if(ask(hi,"A cropped source: the picture now starts with the YELLOW bar at its left edge (the white bar cut away). Is there NO white strip at its left edge?")) okm|=64; else pass=0;}
+   else pass=0;}
  } else pass=0;
  hr=IDirectDrawSurface_UpdateOverlay(ofront,NULL,prim,NULL,DDOVER_HIDE,NULL); logline("UpdateOverlay(hide): %08lX\n",(DWORD)hr);
  if(FAILED(hr)) pass=0;
@@ -536,7 +484,7 @@ int WINAPI WinMain(HINSTANCE hi,HINSTANCE prev,LPSTR cmd,int show_) {
  (void)prev;(void)show_; forceraw=(cmd&&(strstr(cmd,"raw")||strstr(cmd,"RAW")))?1:0; forceprobe=(cmd&&(strstr(cmd,"alpha")||strstr(cmd,"ALPHA")))?1:0;
  lf=fopen("VX2OVL.TXT","w"); if(!lf) return 1;
  finish("RUNNING");
- logline("VX2OVL v1.6 (driver .603; one key form: the pixel value itself)\n");
+ logline("VX2OVL v1.8 (driver .900A: a cropped source starts where it says, R10-394; .880: the overlay mask fixed at 961)\n");
  dev=CreateFileA("\\\\.\\VX85598",0,0,NULL,OPEN_EXISTING,0,NULL);
  if(dev==INVALID_HANDLE_VALUE||!DeviceIoControl(dev,VX_IOCTL_STATUS,NULL,0,&s,sizeof(s),&got,NULL)||got!=sizeof(s)||s.magic!=VX_MAGIC) {finish("FAIL: the VX85598 driver is not active"); return 1;}
  if(s.bpp!=16&&s.bpp!=32) {finish("FAIL: set the desktop to 16 or 32 bits per pixel first"); return 1;}

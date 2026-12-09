@@ -83,12 +83,19 @@ void *memcpy(void *dst, const void *src, unsigned int size)
 	return dst;
 }
 
+/* .883 (CRITIQUE_R12_880C S86): equal dwords skipped four bytes at a time; hard-coded (review of .883: only the start-up checks call it, no A/B to make) */
 int memcmp(const void *ptr1, const void *ptr2, unsigned int num)
 {
 	const unsigned char *p1 = (const unsigned char *)ptr1;
 	const unsigned char *p2 = (const unsigned char *)ptr2;
 
 	if(num == 0) return 0;
+	while(num > 4 && *(const unsigned long *)p1 == *(const unsigned long *)p2) /* (the last byte compared below decides, as before) */
+	{
+		p1 += 4;
+		p2 += 4;
+		num -= 4;
+	}
 
 	while(num > 1 && *p1 == *p2)
 	{
@@ -154,12 +161,13 @@ char *strcat(char *dst, const char *src)
 	return dst;
 }
 
-/* temp for reading registry */
-static union
+/* .892 (CRITIQUE_R16B_890 R10-350): the read buffer is RegReadConf's own local (68 bytes of ring-0 stack): since R10-295 the VSYNCOFF query
+ * reads the registry at each program's start, and the registry call can block, so two programs starting together shared the static one */
+typedef union
 {
 	DWORD dw;
 	char str[64];
-} RegReadConfBuf = {0};
+} RegReadConfBuf_t;
 
 /**
  * Read integer value from registry
@@ -172,6 +180,7 @@ BOOL RegReadConf(UINT root, const char *path, const char *name, DWORD *out)
 	 * anything else (a value of another length or type,
 	 * an empty or non-numeric string) leaves *out alone and returns FALSE, so the caller keeps its default (a short binary value took the
 	 * previous value's bytes, a string of 64 digits or spaces was read past the buffer) */
+	RegReadConfBuf_t RegReadConfBuf;
 	DWORD hKey;
 	DWORD type;
 	DWORD cbData = sizeof(RegReadConfBuf.str);
@@ -381,32 +390,14 @@ void __cdecl *Map_Flat(BYTE SegOffset, BYTE OffOffset)
 	return result;
 }
 
-void __cdecl Install_IO_Handler(DWORD port, DWORD callback)
-{
-/*
- * esi <- IOCallback
- * edx <- I/O port numbers
- */
-	_asm
-	{
-		push esi
-		push edx
-		mov esi, [callback]
-		mov edx, [port]
-	}
-	VMMCall(Install_IO_Handler);
-	_asm
-	{
-		pop edx
-		pop esi
-	}
-}
+/* .900L (R18_900K O03 B11): Install_IO_Handler deleted: nothing called it (its failure, the carry, was dropped as well) */
 
 /* .525: the VMM's paging counters (_GetDemandPageInfo fills a DemandInfoStruc: [6] DIPage_Faults, [7] DIPage_Ins, [8] DIPage_Outs,
  * [9] DIPage_Discards); d holds at least 16 dwords (the caller gives 32) */
 void __cdecl vx_demand_info(DWORD *d)
 {
-	DWORD *p = d;
+	DWORD *p = d, k;
+	for(k = 0; k < 16; k++) d[k] = 0; /* .900L (R18_900K O03 B12): the service gives no status: a structure it did not fill reads as 0, not as the caller's old words */
 	_asm
 	{
 		push edx
@@ -501,10 +492,7 @@ void __cdecl _Allocate_GDT_Selector(ULONG DescHigh, ULONG DescLow, ULONG flags, 
 	}
 }
 
-ULONG __declspec(naked) __cdecl _SetDescriptor(ULONG selector, ULONG vm, DWORD DescDWORD1, DWORD DescDWORD2, ULONG flags)
-{
-	VMMJmp(_SetDescriptor);
-}
+/* .900L: _SetDescriptor's wrapper deleted with update_pm16, its only caller */
 
 static ULONG __declspec(naked) __cdecl _PageAllocate_call(ULONG nPages, ULONG pType, ULONG VM, ULONG AlignMask, ULONG minPhys, ULONG maxPhys, ULONG *PhysAddr, ULONG flags)
 {
@@ -745,6 +733,7 @@ BOOL Get_Crit_Section_Status(DWORD *out_vm, DWORD *out_claims)
 	DWORD vm = 0;
 	DWORD claims = 0;
 	DWORD boost = 0;
+	_asm push ebx /* .843 (REVIEW_841K 8a 4): EBX is callee-saved; the service answers in it */
 	VMMCall(Get_Crit_Section_Status);
 	_asm
 	{
@@ -753,6 +742,7 @@ BOOL Get_Crit_Section_Status(DWORD *out_vm, DWORD *out_claims)
 		jnc no_boost
 		mov [boost], 1
 		no_boost:
+		pop ebx
 	}
 	
 	if(out_vm != NULL)

@@ -11,6 +11,7 @@
 #include "swrast_setup/swrast_setup.h"
 #include "tnl/tnl.h"
 #include "tnl/t_context.h"
+#include <math.h> /* .900L: floor (R18_900K R01 B4) */
 #include "tnl/t_pipeline.h"
 #include "tnl/t_vertex.h"
 #include "math/m_vector.h"
@@ -36,8 +37,10 @@ static uint32_t vert_no(const vxgl_ctx *c,const vxglVertex *v) {
  if(d<0x400000UL&&c->vs_rcp>0.0F){union {GLfloat f;uint32_t u;} x;x.f=(GLfloat)(int32_t)d*c->vs_rcp+12582912.0F;return x.u-0x4B400000UL;}
  return (uint32_t)(((const GLubyte*)v-c->verts)/c->vertex_size);
 }
+static void quad_flush(vxgl_ctx *c);static GLuint quad_n;static vxgl_ctx *quad_ctx; /* .846: the context the gathered quads were drawn by */
 static void hw_prim(vxgl_ctx *c,const vxglVertex *const *v,GLuint n) {
  uint32_t idx[3],k,rc;
+ if(quad_n)quad_flush(c); /* .846 (3o): points' quads still gathered go first */
  for(k=0;k<n;k++)idx[k]=vert_no(c,v[k]);
  {VXGL_PROF_BEGIN;rc=vx_d3d_gl_prim(&c->core,&c->sv,idx,n,c->join);VXGL_PROF_END(2);}
  c->stats[n==3?0:n==2?1:2]++;
@@ -59,18 +62,26 @@ static void vxgl_draw_triangle(vxgl_ctx *c,vxglVertexPtr v0,vxglVertexPtr v1,vxg
  * half its width along the minor axis, ends square to the major one; a point an s x s square of pixels, centred on the pixel holding it
  * for an odd size and on the nearest pixel corner for an even one). The four vertices are copies of the primitive's (colours, texture
  * coordinates) in a buffer of their own, named to the core for the two triangles and then the vertex buffer again. */
-int vxgl_gl_wide=1; /* ACCEL_OPENGL_WIDE */
 /* v10.301 (review: a diagonal wide line is a rectangle a pixel, each switching the core's vertex buffer): the quads of one line or point
  * gather in a buffer of their own (64 at most) and go to the core together, the vertex buffer named once, then the window's again */
 #define QUADS_MAX 64
-static GLubyte quad_buf[QUADS_MAX*4*64];static GLuint quad_n;
+static GLubyte quad_buf[QUADS_MAX*4*64];
 /* v10.330 (review #150): the core checks every vertex index against the store's real size (vx_d3d_gl_count); the window's store is tnl's
  * vertex buffer: (MaxArrayLockSize + 12) vertices of the largest layout (_tnl_init_vertices below), clipped vertices included */
-static uint32_t verts_cap(vxgl_ctx *c) {GLcontext *ctx=&c->gl;TNLcontext *tnl=TNL_CONTEXT(ctx);uint32_t vs=c->vertex_size?c->vertex_size:1;return (uint32_t)((ctx->Const.MaxArrayLockSize+12)*tnl->clipspace.max_vertex_size/vs);}
+static uint32_t verts_cap_x(vxgl_ctx *c) {GLcontext *ctx=&c->gl;TNLcontext *tnl=TNL_CONTEXT(ctx);uint32_t vs=c->vertex_size?c->vertex_size:1;return (uint32_t)((ctx->Const.MaxArrayLockSize+12)*tnl->clipspace.max_vertex_size/vs);}
+/* .871 (SPD871, CRITIQUE_R9_868_B S26): stip_count / stip_factor without a divide a pixel: the count one past the last one asked, under the
+ * same factor, steps the kept quotient and remainder; anything else (a reset, a saved count put back, a new factor) divides (exact either way) */
+static GLuint stip_q(vxgl_ctx *c) {const GLuint n=c->stip_count,f=c->stip_factor;
+ if(f==1U)return n;
+ if(!f)return n;
+ if(n&&n==c->stq_c+1U&&f==c->stq_f){if(++c->stq_r==f){c->stq_r=0;c->stq_q++;}}
+ else{c->stq_q=n/f;c->stq_r=n%f;c->stq_f=f;}
+ c->stq_c=n;return c->stq_q;}
+static uint32_t verts_cap(vxgl_ctx *c) {return c->vcap?c->vcap:verts_cap_x(c);} /* .871 (SPD871, S25): the divide once a layout */
 static void quad_flush(vxgl_ctx *c) {
  uint32_t cm=c->core.state.rs[22],rc=0;GLuint q,n=c->vertex_size;
  if(!quad_n)return;
- vx_d3d_gl_begin(quad_buf,n,c->fvf);vx_d3d_gl_count(quad_n*4);
+ vx_d3d_gl_noflip=!vxgl_flip(c);vx_d3d_gl_begin(quad_buf,n,c->fvf);vx_d3d_gl_count(quad_n*4);
  {VXGL_PROF_BEGIN;
  for(q=0;q<quad_n&&!rc;q++) {
   uint32_t t0[3],t1[3],*t[2];int j;GLuint o=q*4;t0[0]=o;t0[1]=o+1;t0[2]=o+2;t1[0]=o+2;t1[1]=o+1;t1[2]=o+3;t[0]=t0;t[1]=t1;
@@ -80,13 +91,13 @@ static void quad_flush(vxgl_ctx *c) {
    if((cm==2&&ar>0)||(cm==3&&ar<0)){uint32_t x=t[j][1];t[j][1]=t[j][2];t[j][2]=x;}}
   /* v10.350: the two triangles as one strip when they are o o+1 o+2 and o+2 o+1 o+3 (the strip o o+1 o+2 o+3) or both turned (the
    * strip o o+2 o+1 o+3: o o+2 o+1, then o+1 o+2 o+3): one call, the second triangle one vertex */
-  if(vxgl_gl_strips&&((t0[1]==o+1&&t1[1]==o+1)||(t0[1]==o+2&&t1[1]==o+3))){uint32_t s4[4];s4[0]=o;s4[1]=t0[1];s4[2]=t0[2];s4[3]=o+3;
+  if(((t0[1]==o+1&&t1[1]==o+1)||(t0[1]==o+2&&t1[1]==o+3))){uint32_t s4[4];s4[0]=o;s4[1]=t0[1];s4[2]=t0[2];s4[3]=o+3;
    rc=vx_d3d_gl_strip(&c->core,&c->sv,s4,4,0);}
   else{rc=vx_d3d_gl_prim(&c->core,&c->sv,t0,3,0);if(!rc)rc=vx_d3d_gl_prim(&c->core,&c->sv,t1,3,0);}
   c->stats[0]+=2;
  }
  VXGL_PROF_END(2);}
- vx_d3d_gl_begin(c->verts,c->vertex_size,c->fvf);vx_d3d_gl_count(verts_cap(c));
+ vx_d3d_gl_noflip=!vxgl_flip(c);vx_d3d_gl_begin(c->verts,c->vertex_size,c->fvf);vx_d3d_gl_count(verts_cap(c));
  quad_n=0;
  if(rc){static int logged;if(logged++<8)vxgl_log("wide primitive refused: %08lX\n",(unsigned long)rc);}
 }
@@ -94,7 +105,7 @@ static void hw_quad(vxgl_ctx *c,const vxglVertex *a,const vxglVertex *b,const vx
  GLuint k,n=c->vertex_size;const vxglVertex *src[4];
  if(n>64)return;
  if(quad_n==QUADS_MAX)quad_flush(c);
- src[0]=a;src[1]=b;src[2]=cc;src[3]=d;
+ src[0]=a;src[1]=b;src[2]=cc;src[3]=d;quad_ctx=c;
  for(k=0;k<4;k++){GLfloat *f=(GLfloat*)(quad_buf+(quad_n*4+k)*n);memcpy(f,src[k],n);f[0]=xy[k*2];f[1]=xy[k*2+1];}
  quad_n++;
 }
@@ -105,7 +116,7 @@ static void lerp_vertex(const vxgl_ctx *c,const vxglVertex *a,const vxglVertex *
  for(k=0;k<n&&k<16;k++) {
   if(k==c->coloroffset||(c->specoffset&&k==c->specoffset)){int j;for(j=0;j<4;j++){GLfloat x=(GLfloat)a->ub4[k][j]+t*((GLfloat)b->ub4[k][j]-(GLfloat)a->ub4[k][j])+0.5F;
    o->ub4[k][j]=ub_trunc(x);}} /* v10.350: as (x<0?0:x>255?255:(int)x) */
-  else if(k<3)o->f[k]=a->f[k]+t*(b->f[k]-a->f[k]);
+  else if(k<3){o->f[k]=a->f[k]+t*(b->f[k]-a->f[k]);if(k==2){if(o->f[2]<0.0F)o->f[2]=0.0F;else if(o->f[2]>1.0F)o->f[2]=1.0F;}} /* .837 (MASTER_836D L7): z kept in 0..1 (an end pixel of a wide or smooth line at the near plane was clipped away by the core) */
   else if(k==3)o->f[3]=w;
   else o->f[k]=w>0.0F?(a->f[k]*wa+t*(b->f[k]*wb-a->f[k]*wa))*iw:a->f[k]+t*(b->f[k]-a->f[k]);
  }
@@ -151,7 +162,7 @@ static void wide_line(vxgl_ctx *c,const vxglVertex *v0,const vxglVertex *v1,GLin
  if(xm){inc=dy+dy;err=inc-dx;dec=err-dx;mi=y0;}else{inc=dx+dx;err=inc-dy;dec=err-dy;mi=x0;}
  for(a=0,i=0;i<n;i++) {
   int last=i==n-1,step=err>=0,v=1; /* the minor coordinate moves after pixel i when step */
-  if(c->stip_on){v=(int)((c->stip_pattern>>((c->stip_count/c->stip_factor)&15U))&1U);c->stip_count++;}
+  if(c->stip_on){v=(int)((c->stip_pattern>>(stip_q(c)&15U))&1U); /* .862 (67t): factor 1 without the divide */c->stip_count++;}
   if(i==a)rv=v;else if(v!=rv){if(rv)line_run(c,v0,v1,a,i-1,mi,n,xm,x0,y0,xs,ys,start,width);a=i;rv=v;}
   if(step)err+=dec;else err+=inc;
   if(step||last){if(rv)line_run(c,v0,v1,a,i,mi,n,xm,x0,y0,xs,ys,start,width);a=i+1;if(step)mi+=xm?ys:xs;}
@@ -167,7 +178,6 @@ static void wide_line(vxgl_ctx *c,const vxglVertex *v0,const vxglVertex *v1,GLin
  * those pixel centres, as the wide lines' runs) whose corners carry the primitive's attributes there: the point's own; the line's at
  * the pixel's corner (s_aalinetemp.h solves its planes at (ix, iy)), a fraction of v0..v1; the triangle's planes at the pixel centre
  * (barycentric, extrapolated, rhw and s * rhw linear) - and the alpha times the coverage. Culled as swrast does (the area). */
-int vxgl_gl_smooth=1;
 typedef void (*aa_attr_fn)(vxgl_ctx *c,const void *d,GLfloat gx,GLfloat gy,vxglVertex *o); /* the vertex at GL window position (gx, gy) */
 /* .633 (FieldLines.scr: GL_LINE_SMOOTH with blending off, thousands of short wide segments, slow on every chip): the coverage only
  * scales the fragment's alpha, so with no blending, no alpha test and no alpha written to the target it changes no pixel. Then (flat)
@@ -179,8 +189,9 @@ typedef struct {aa_attr_fn f;const void *d;GLint iy,x0,x1;GLfloat cov;int open,f
 static int aa_flat(const vxgl_ctx *c) {const GLcontext *ctx=&c->gl;
  return !ctx->Color.BlendEnabled&&!ctx->Color.AlphaEnabled&&!c->aa_atest&&(!ctx->DrawBuffer->Visual.alphaBits||!ctx->Color.ColorMask[3]);}
 static void aa_run(vxgl_ctx *c,aa_rows *r) {
- static vxglVertex q[4];GLfloat xy[8],l=(GLfloat)r->x0-0.5F,rt=(GLfloat)r->x1+0.5F,t=vxgl_sy(c,(GLfloat)(r->iy+1)),b=vxgl_sy(c,(GLfloat)r->iy);int k; /* v10.321: through vxgl_sy */
+ static vxglVertex q[4];GLfloat xy[8],l,rt,t,b;int k; /* v10.321: through vxgl_sy */
  if(!r->open)return;
+ l=(GLfloat)r->x0-0.5F;rt=(GLfloat)r->x1+0.5F;t=vxgl_sy(c,(GLfloat)(r->iy+1));b=vxgl_sy(c,(GLfloat)r->iy); /* .816 (review 4): after the open test (a run never opened has no x0, x1, iy) */
  r->open=0;vxgl_aa_stat[r->flat?1:3]++;
  r->f(c,r->d,(GLfloat)r->x0,(GLfloat)(r->iy+1),&q[0]);r->f(c,r->d,(GLfloat)(r->x1+1),(GLfloat)(r->iy+1),&q[1]); /* top: GL's y + 1 */
  r->f(c,r->d,(GLfloat)r->x0,(GLfloat)r->iy,&q[2]);r->f(c,r->d,(GLfloat)(r->x1+1),(GLfloat)r->iy,&q[3]);
@@ -207,11 +218,11 @@ static void aa_point(vxgl_ctx *c,const vxglVertex *v0) {
  GLcontext *ctx=&c->gl;GLfloat wx=v0->v.x+0.5F,wy=vxgl_wy(c,v0->v.y),size=ctx->Point._Size,atten=1.0F,radius,rmin,rmax,rmin2,rmax2,cscale;
  GLint x,y,xmin,xmax,ymin,ymax;static vxglVertex base;aa_rows r;
  if(IS_INF_OR_NAN(wx+wy)||wx<-1e6F||wx>1e6F||wy<-1e6F||wy>1e6F)return;
- if(c->point_atten){struct vertex_buffer *VB=&TNL_CONTEXT(ctx)->vb;const GLvector4f *ps=VB->AttribPtr[_TNL_ATTRIB_POINTSIZE];GLuint idx=(GLuint)(((const GLubyte*)v0-c->verts)/c->vertex_size);
+ if(c->point_atten){struct vertex_buffer *VB=&TNL_CONTEXT(ctx)->vb;const GLvector4f *ps=VB->AttribPtr[_TNL_ATTRIB_POINTSIZE];GLuint idx=(GLuint)vert_no(c,(const vxglVertex*)v0); /* .871: SPD869 hard-coded */ /* .869 (SPD869, CRITIQUE_R8_866_U2 speed): vert_no's multiply (exact) */
   GLfloat s=size;if(ps&&ps->data&&idx<VB->Count)s=*(const GLfloat*)((const GLubyte*)ps->data+idx*ps->stride);
   size=CLAMP(s,ctx->Point.MinSize,ctx->Point.MaxSize);
-  if(ctx->Multisample.Enabled&&ctx->Point.Threshold>0.0F&&s<ctx->Point.Threshold){ /* E776 (outside audit, GL-20) */GLfloat f=s/ctx->Point.Threshold;atten=f*f;}}
- size=CLAMP(size,ctx->Const.MinPointSizeAA,ctx->Const.MaxPointSizeAA);
+  if(ctx->Multisample.Enabled&&ctx->Point.Threshold>0.0F&&size<ctx->Point.Threshold){ /* E776 (outside audit, GL-20); .855 (REVIEW_853B 47b): the derived size after its clamp (GL 1.4 3.3.1), not the unclamped one */GLfloat f=size/ctx->Point.Threshold;atten=f*f;size=ctx->Point.Threshold;}} /* .862 (REVIEW_860F 67h): drawn at the threshold size with the fade (GL 1.4 3.3.1; it was shrunk and faded twice) */
+ size=CLAMP(size,ctx->Const.MinPointSizeAA,ctx->Const.MaxPointSizeAA);if(!(size>0.0F))size=1.0F; /* .817 (first audit M9): a NaN size passed the clamp, as vxgl_draw_point's */
  radius=0.5F*size;rmin=radius-0.7071F;rmax=radius+0.7071F;rmin2=MAX2(0.0F,rmin*rmin);rmax2=rmax*rmax;cscale=1.0F/(rmax2-rmin2);
  xmin=(GLint)(wx-radius);xmax=(GLint)(wx+radius);ymin=(GLint)(wy-radius);ymax=(GLint)(wy+radius);
  memcpy(&base,v0,c->vertex_size>sizeof(base)?sizeof(base):c->vertex_size);
@@ -262,36 +273,46 @@ static void aa_span_end(vxgl_ctx *c,aa_rows *r) {GLint k;for(k=sp_min;k<=sp_max;
 static void aa_segment(vxgl_ctx *c,aa_lineinfo *l,GLfloat hw,GLfloat t0,GLfloat t1,aa_rows *r) {
  const GLfloat absDx=l->dx<0.0F?-l->dx:l->dx,absDy=l->dy<0.0F?-l->dy:l->dy,x0=l->x0+t0*l->dx,y0=l->y0+t0*l->dy,x1=l->x0+t1*l->dx,y1=l->y0+t1*l->dy;
  const GLfloat xAdj=l->dx/l->len*hw,yAdj=l->dy/l->len*hw;int k;
+ const GLint bw=c->gl.DrawBuffer->_Xmax<MAX_WIDTH?c->gl.DrawBuffer->_Xmax:MAX_WIDTH,bh=(GLint)c->gl.DrawBuffer->Height; /* .856 (53g) */
  l->qx[0]=x0-yAdj;l->qy[0]=y0+xAdj;l->qx[1]=x0+yAdj;l->qy[1]=y0-xAdj;l->qx[2]=x1+yAdj;l->qy[2]=y1-xAdj;l->qx[3]=x1-yAdj;l->qy[3]=y1+xAdj;
  for(k=0;k<4;k++){l->ex[k]=l->qx[(k+1)&3]-l->qx[k];l->ey[k]=l->qy[(k+1)&3]-l->qy[k];}
  if(absDx>absDy) {
-  GLfloat dydx=l->dy/l->dx,xLeft,xRight,yBot,yTop;GLint ix,ixRight;
+  GLfloat dydx=l->dy/l->dx,xLeft,xRight,yBot,yTop,xs;GLint ix,ixRight;
   if(x0<x1){xLeft=x0-hw;xRight=x1+hw;if(l->dy>=0.0F){yBot=y0-3.0F*hw;yTop=y0+hw;}else{yBot=y0-hw;yTop=y0+3.0F*hw;}}
   else {xLeft=x1-hw;xRight=x0+hw;if(l->dy<=0.0F){yBot=y1-3.0F*hw;yTop=y1+hw;}else{yBot=y1-hw;yTop=y1+3.0F*hw;}}
-  ixRight=(GLint)(xRight+1.0F);
-  for(ix=(GLint)xLeft;ix<ixRight;ix++){const GLint iyBot=(GLint)yBot,iyTop=(GLint)(yTop+1.0F);GLint iy;
-   for(iy=iyBot;iy<iyTop;iy++){GLfloat cv=aa_line_cov(l,ix,iy);if(cv!=0.0F)AA_PIX(ix,iy,cv);}
-   yBot+=dydx;yTop+=dydx;}
+  xs=xLeft;
+  ixRight=(GLint)(xRight+1.0F);ix=(GLint)xLeft;
+  /* .856 (REVIEW_854C 53g): the columns and rows of the buffer only (a smooth wide line far off the screen tested every pixel of its
+   * whole length, up to 40 million coverage tests: seconds), as aa_triangle's (E776 GL-11). .900L (R18_900K R01 B1): each column's rows
+   * from the column's own edges (ix and ix + 1), not from the fractional start moved a whole pixel a column (the window sat up to a
+   * pixel's slope off the column it was used for: a covered edge pixel of a wide line was missed) */
+  if(ix<0)ix=0;if(ixRight>bw)ixRight=bw;
+  for(;ix<ixRight;ix++){const GLfloat a=(GLfloat)ix-xs,b0=dydx*a,b1=b0+dydx,lo=b0<b1?b0:b1,hi=b0<b1?b1:b0;
+   GLint iyBot=(GLint)(yBot+lo),iyTop=(GLint)(yTop+hi+1.0F),iy;if(iyBot<0)iyBot=0;if(iyTop>bh)iyTop=bh;
+   for(iy=iyBot;iy<iyTop;iy++){GLfloat cv=aa_line_cov(l,ix,iy);if(cv!=0.0F)AA_PIX(ix,iy,cv);}}
  }
  else {
-  GLfloat dxdy=l->dx/l->dy,yBot,yTop,xLeft,xRight;GLint iy,iyTop;
+  GLfloat dxdy=l->dx/l->dy,yBot,yTop,xLeft,xRight,ys;GLint iy,iyTop;
   if(y0<y1){yBot=y0-hw;yTop=y1+hw;if(l->dx>=0.0F){xLeft=x0-3.0F*hw;xRight=x0+hw;}else{xLeft=x0-hw;xRight=x0+3.0F*hw;}}
   else {yBot=y1-hw;yTop=y0+hw;if(l->dx<=0.0F){xLeft=x1-3.0F*hw;xRight=x1+hw;}else{xLeft=x1-hw;xRight=x1+3.0F*hw;}}
-  iyTop=(GLint)(yTop+1.0F);
-  for(iy=(GLint)yBot;iy<iyTop;iy++){const GLint ixLeft=(GLint)xLeft,ixRight=(GLint)(xRight+1.0F);GLint ix;
-   for(ix=ixLeft;ix<ixRight;ix++){GLfloat cv=aa_line_cov(l,ix,iy);if(cv!=0.0F)AA_PIX(ix,iy,cv);}
-   xLeft+=dxdy;xRight+=dxdy;}
+  ys=yBot;
+  iyTop=(GLint)(yTop+1.0F);iy=(GLint)yBot;
+  if(iy<0)iy=0;if(iyTop>bh)iyTop=bh; /* .856 (53g) */
+  for(;iy<iyTop;iy++){const GLfloat a=(GLfloat)iy-ys,b0=dxdy*a,b1=b0+dxdy,lo=b0<b1?b0:b1,hi=b0<b1?b1:b0; /* .900L (R01 B1): the row's own edges */
+   GLint ixLeft=(GLint)(xLeft+lo),ixRight=(GLint)(xRight+hi+1.0F),ix;if(ixLeft<0)ixLeft=0;if(ixRight>bw)ixRight=bw;
+   for(ix=ixLeft;ix<ixRight;ix++){GLfloat cv=aa_line_cov(l,ix,iy);if(cv!=0.0F)AA_PIX(ix,iy,cv);}}
  }
  if(r->flat)aa_span_end(c,r);
 }
 #define AA_FLAT_GROW 0.45F
 static void aa_line(vxgl_ctx *c,const vxglVertex *v0,const vxglVertex *v1) {
- GLcontext *ctx=&c->gl;GLfloat hw=0.5F*ctx->Line._Width;static aa_lineinfo l;aa_rows r;
+ GLcontext *ctx=&c->gl;GLfloat lw=ctx->Line._Width,hw;static aa_lineinfo l;aa_rows r;
+ if(!(lw>0.0F))lw=1.0F;hw=0.5F*lw; /* .855 (REVIEW_853B 47d): a NaN width passed Mesa's <= 0 test and its clamp (the line was dropped) */
  l.v0=v0;l.v1=v1;l.x0=v0->v.x+0.5F;l.y0=vxgl_wy(c,v0->v.y);l.dx=v1->v.x-v0->v.x;l.dy=vxgl_wy(c,v1->v.y)-l.y0;l.wa=v0->f[3];l.wb=v1->f[3];
  if(IS_INF_OR_NAN(l.x0+l.y0+l.dx+l.dy)||l.x0<-1e6F||l.x0>1e6F||l.y0<-1e6F||l.y0>1e6F||l.dx<-1e6F||l.dx>1e6F||l.dy<-1e6F||l.dy>1e6F)return;
  l.len=(GLfloat)sqrt((double)(l.dx*l.dx+l.dy*l.dy));
  if(l.len==0.0F)return;
- if(c->aa_atest&&!alpha_pass(ctx,v0->ub4[c->coloroffset][3]))return; /* v10.353: both ends' alpha the same (run_pipeline): the line's own, tested as swrast does */
+ if(c->aa_atest&&!alpha_pass(ctx,v0->ub4[c->coloroffset][3])){if(c->stip_on)c->stip_count+=(GLuint)(GLint)l.len;return;} /* .900L (R18_900K R01 B6): the stipple still steps over the line's length (swrast's loop runs whatever the alpha test then drops: the next segment's pattern shifted) */ /* v10.353: both ends' alpha the same (run_pipeline): the line's own, tested as swrast does */
  r.f=aa_line_attr;r.d=&l;r.open=0;r.flat=aa_flat(c);vxgl_aa_stat[r.flat?0:2]++;
  /* .636 (board, .635, VXGL scene 63: the rectangles a row still took 287 ms against 25 for Microsoft's software; on the host two thirds
   * of a line's time was the core's work on its rectangles): a flat line without stipple is one quad, the line's own rectangle, each
@@ -310,7 +331,7 @@ static void aa_line(vxgl_ctx *c,const vxglVertex *v0,const vxglVertex *v1) {
    * ended at its last bit's start and stayed open after a one-bit run, so pattern 0x0001 drew the whole line. swrast (s_aalinetemp.h)
    * is changed the same way */
   for(i=0;i<iLen;i++) {
-   GLuint bit=(c->stip_count/c->stip_factor)&15U;
+   GLuint bit=stip_q(c)&15U; /* .862 (67t) */
    if((1U<<bit)&c->stip_pattern){if(!in){in=1;ts=(GLfloat)i/l.len;}te=(GLfloat)(i+1)/l.len;}
    else if(in){aa_segment(c,&l,hw,ts,te,&r);in=0;}
    c->stip_count++;
@@ -348,8 +369,8 @@ static void aa_tri_attr(vxgl_ctx *c,const void *d,GLfloat x,GLfloat y,vxglVertex
  iw=w>0.0F?1.0F/w:0.0F;
  for(k=0;k<n&&k<16;k++) {
   if(k==c->coloroffset||(c->specoffset&&k==c->specoffset)){for(j=0;j<4;j++){GLfloat s=b[0]*(GLfloat)v[0]->ub4[k][j]+b[1]*(GLfloat)v[1]->ub4[k][j]+b[2]*(GLfloat)v[2]->ub4[k][j]+0.5F;
-   o->ub4[k][j]=(GLubyte)(s<0.0F?0:s>255.0F?255:(int)s);}}
-  else if(k<3)o->f[k]=b[0]*v[0]->f[k]+b[1]*v[1]->f[k]+b[2]*v[2]->f[k];
+   o->ub4[k][j]=ub_trunc(s);}} /* .862 (REVIEW_860F 67t): no __CHP (the same byte: below 0 0, above 255 255, NaN 0) */
+  else if(k<3){o->f[k]=b[0]*v[0]->f[k]+b[1]*v[1]->f[k]+b[2]*v[2]->f[k];if(k==2){if(o->f[2]<0.0F)o->f[2]=0.0F;else if(o->f[2]>1.0F)o->f[2]=1.0F;}} /* .837 (L7) */
   else if(k==3)o->f[3]=w;
   else o->f[k]=w>0.0F?(b[0]*v[0]->f[k]*v[0]->f[3]+b[1]*v[1]->f[k]*v[1]->f[3]+b[2]*v[2]->f[k]*v[2]->f[3])*iw:b[0]*v[0]->f[k]+b[1]*v[1]->f[k]+b[2]*v[2]->f[k];
  }
@@ -377,16 +398,19 @@ static void aa_triangle(vxgl_ctx *c,const vxglVertex *v0,const vxglVertex *v1,co
  if(ar<0.0F) { /* the long edge on the left: scan left to right */
   const GLfloat dxdy=majDx/majDy,xAdj=dxdy<0.0F?-dxdy:0.0F;GLfloat x=pMin[0]-(yMin-(GLfloat)iyMin)*dxdy;
   for(iy=iyMin;iy<iyMax;iy++,x+=dxdy) {
-   GLint ix,startX=(GLint)(x-xAdj);GLfloat cv=0.0F;
+   GLint ix,startX;GLfloat cv=0.0F;const GLfloat sx=x-xAdj;
+   startX=sx<0.0F?0:sx>(GLfloat)MAX_WIDTH?MAX_WIDTH:(GLint)sx; /* .856 (REVIEW_854C 53g, E03-1): compared as a float first (a huge x made INT_MIN) */
    if(startX<0)startX=0; /* E776 (GL-11): a sliver's start far left of the buffer (or -2^31 from an infinite slope) walked every column up to it */
-   while(startX<MAX_WIDTH){cv=aa_tri_cov(pMin,pMid,pMax,startX,iy);if(cv>0.0F)break;startX++;}
-   for(ix=startX;cv>0.0F;){aa_pixel(c,&r,ix,iy,cv);ix++;cv=aa_tri_cov(pMin,pMid,pMax,ix,iy);}
+   {const GLint xe=ctx->DrawBuffer->_Xmax<MAX_WIDTH?ctx->DrawBuffer->_Xmax:MAX_WIDTH; /* .837 (MASTER_836D L8): a row with no coverage searched to the buffer's right edge only (was MAX_WIDTH, 4096) */
+   while(startX<xe){cv=aa_tri_cov(pMin,pMid,pMax,startX,iy);if(cv>0.0F)break;startX++;}
+   for(ix=startX;cv>0.0F&&ix<xe;){aa_pixel(c,&r,ix,iy,cv);ix++;cv=ix<xe?aa_tri_cov(pMin,pMid,pMax,ix,iy):0.0F;} /* .843 (REVIEW_841K 8e): the walk stops at the buffer's right edge too */}
   }
  }
  else { /* scan right to left */
   const GLfloat dxdy=majDx/majDy,xAdj=dxdy>0.0F?dxdy:0.0F;GLfloat x=pMin[0]-(yMin-(GLfloat)iyMin)*dxdy;
   for(iy=iyMin;iy<iyMax;iy++,x+=dxdy) {
-   GLint ix,startX=(GLint)(x+xAdj);GLfloat cv=0.0F;
+   GLint ix,startX;GLfloat cv=0.0F;const GLfloat sx=x+xAdj;
+   startX=!(sx<(GLfloat)ctx->DrawBuffer->_Xmax)?ctx->DrawBuffer->_Xmax-1:sx<-1.0F?-1:(GLint)sx; /* .862 (REVIEW_860F 67i): a NaN x is held too (both tests were false for it: INT_MIN) */ /* .856 (REVIEW_854C 53g, E03-1): compared as a float first (a huge x made INT_MIN, the row dropped) */
    if(startX>=ctx->DrawBuffer->_Xmax)startX=ctx->DrawBuffer->_Xmax-1;
    while(startX>=0){cv=aa_tri_cov(pMin,pMax,pMid,startX,iy);if(cv>0.0F)break;startX--;} /* .754 (outside review): column 0 too (was startX > 0) */
    for(ix=startX;cv>0.0F;){aa_pixel(c,&r,ix,iy,cv);ix--;if(ix<0)break;cv=aa_tri_cov(pMin,pMax,pMid,ix,iy);} /* .754: never left of column 0 */
@@ -395,15 +419,14 @@ static void aa_triangle(vxgl_ctx *c,const vxglVertex *v0,const vxglVertex *v1,co
  aa_run(c,&r);quad_flush(c);
 }
 static void vxgl_draw_line(vxgl_ctx *c,vxglVertexPtr v0,vxglVertexPtr v1) {
- const vxglVertex *v[2];if(c->twoside_stencil)vxgl_stencil_face(c,0);
+ const vxglVertex *v[2];if(c->twoside_stencil)vxgl_stencil_face(c,c->pl_face); /* .900L (R01 B3): an unfilled polygon's own face */
  if(c->aa_line){aa_line(c,v0,v1);return;} /* v10.321 */
  /* v10.300: stippled lines and textured one-pixel lines as runs too (ACCEL_OPENGL_LINES); plain one-pixel lines are the engine's own */
- if(c->wide_line>1.0F||c->stip_on||(c->tex_units&&vxgl_gl_lines)){wide_line(c,v0,v1,c->wide_line>1.0F?(GLint)c->wide_line:1);return;}
+ if(c->wide_line>1.0F||c->stip_on||c->tex_units){wide_line(c,v0,v1,c->wide_line>1.0F?(GLint)c->wide_line:1);return;}
  v[0]=v0;v[1]=v1;hw_prim(c,v,2);
 }
-int vxgl_gl_lines=1,vxgl_gl_points=1; /* v10.300: ACCEL_OPENGL_LINES, ACCEL_OPENGL_POINTS */
 static void vxgl_draw_point(vxgl_ctx *c,vxglVertexPtr v0) {
- const vxglVertex *v[1];GLcontext *ctx=&c->gl;if(c->twoside_stencil)vxgl_stencil_face(c,0);
+ const vxglVertex *v[1];GLcontext *ctx=&c->gl;if(c->twoside_stencil)vxgl_stencil_face(c,c->pl_face); /* .900L (R01 B3) */
  if(c->aa_point){aa_point(c,v0);return;} /* v10.321 */
  if(c->wide_point>1.0F||(c->wide_point>0.0F&&c->tex_units)||c->point_atten||c->point_sprite){
   /* v10.296 (host model: a size 9 point at a whole y came out a row low): the pixels as swrast picks them (s_pointtemp.h, not smooth),
@@ -414,13 +437,15 @@ static void vxgl_draw_point(vxgl_ctx *c,vxglVertexPtr v0) {
    * across it (UPPER_LEFT or LOWER_LEFT origin), set at the square's corners (linear across it, as swrast's per pixel) */
   GLfloat size=ctx->Point._Size,wx=v0->v.x+0.5F,wy=vxgl_wy(c,v0->v.y),xy[8],l,rt,t,b;GLint sz,r,x0,x1,y0,y1;
   if(IS_INF_OR_NAN(wx+wy)||wx<-1e6F||wx>1e6F||wy<-1e6F||wy>1e6F)return;
-  if(c->point_atten){struct vertex_buffer *VB=&TNL_CONTEXT(ctx)->vb;const GLvector4f *ps=VB->AttribPtr[_TNL_ATTRIB_POINTSIZE];GLuint idx=(GLuint)(((const GLubyte*)v0-c->verts)/c->vertex_size);
+  if(c->point_atten){struct vertex_buffer *VB=&TNL_CONTEXT(ctx)->vb;const GLvector4f *ps=VB->AttribPtr[_TNL_ATTRIB_POINTSIZE];GLuint idx=(GLuint)vert_no(c,(const vxglVertex*)v0); /* .871: SPD869 hard-coded */ /* .869 (SPD869, CRITIQUE_R8_866_U2 speed): vert_no's multiply (exact) */
    if(ps&&ps->data&&idx<VB->Count)size=*(const GLfloat*)((const GLubyte*)ps->data+idx*ps->stride);
    size=CLAMP(size,ctx->Point.MinSize,ctx->Point.MaxSize);}
   size=CLAMP(size,ctx->Const.MinPointSize,ctx->Const.MaxPointSize);if(!(size>0.0F))size=1.0F; /* E776 (GL-20): a NaN size passed the clamp */
   sz=(GLint)(size+0.5F);if(sz<1)sz=1;r=sz/2;
-  if(sz&1){x0=(GLint)(wx-(GLfloat)r);x1=(GLint)(wx+(GLfloat)r);y0=(GLint)(wy-(GLfloat)r);y1=(GLint)(wy+(GLfloat)r);}
-  else {x0=(GLint)(wx+0.5F)-r;x1=x0+sz-1;y0=(GLint)(wy+0.5F)-r;y1=y0+sz-1;}
+  /* .900L (R18_900K R01 B4): the centre's pixel by floor, not truncation toward 0 (a size-3 point at wx = -1.2 took column 0); the same
+   * pixels as before at every coordinate of 0 or more */
+  if(sz&1){const GLint cx=(GLint)floor((double)wx),cy=(GLint)floor((double)wy);x0=cx-r;x1=cx+r;y0=cy-r;y1=cy+r;}
+  else {x0=(GLint)floor((double)wx+0.5)-r;x1=x0+sz-1;y0=(GLint)floor((double)wy+0.5)-r;y1=y0+sz-1;}
   l=(GLfloat)x0-0.5F;rt=(GLfloat)x1+0.5F;t=vxgl_sy(c,(GLfloat)(y1+1));b=vxgl_sy(c,(GLfloat)y0); /* v10.321: through vxgl_sy */
   xy[0]=l;xy[1]=t;xy[2]=rt;xy[3]=t;xy[4]=l;xy[5]=b;xy[6]=rt;xy[7]=b;
   if(c->point_sprite&&c->tex_units){static vxglVertex q[4];GLuint k,st,o,base=(c->specoffset?c->specoffset:c->coloroffset)+1,n=c->vertex_size;
@@ -431,13 +456,22 @@ static void vxgl_draw_point(vxgl_ctx *c,vxglVertexPtr v0) {
      * layout and for set 1 with tex_set3, two otherwise); base + 2 st overwrote set 0's r or q with set 1's s, t */
     for(st=0,o=base;st<(GLuint)c->tex_sets;o+=((!st&&c->tex_layout)||(st==1&&c->tex_set3))?3U:2U,st++){GLuint u=(GLuint)c->tex_unit_of[st];GLfloat sv,tv;if(!ctx->Point.CoordReplace[u]||o+1>=16||(o+2)*4>n)continue;
      sv=0.5F+(gx[k]-wx)/size;tv=ctx->Point.SpriteOrigin==GL_LOWER_LEFT?0.5F+(gy[k]-wy)/size:0.5F-(gy[k]-wy)/size;
-     sv+=1.0F/8192.0F;tv+=1.0F/8192.0F; /* a centre at exactly 0 (a point on a half pixel) stays inside: interpolated it came out a hair below and wrapped (host model: the far row) */
-     q[k].f[o]=sv;q[k].f[o+1]=tv;}}
-   hw_quad(c,&q[0],&q[1],&q[2],&q[3],xy);quad_flush(c);return;}
-  hw_quad(c,v0,v0,v0,v0,xy);quad_flush(c);return;}
+     /* an edge at exactly 0 or 1 stays inside: interpolated it came out a hair below and wrapped (host model: the far row). .846: an outside review
+      * VXGL review 3c's shrink toward the centre tried and kept out: VXGL's sprite scene then differed from swrast in 558 pixels (this
+      * offset is what matches swrast's sampling) */
+     sv+=1.0F/8192.0F;tv+=1.0F/8192.0F;
+     if(c->tex_xf[st].on){sv=c->tex_xf[st].sa*sv+c->tex_xf[st].sb;tv=c->tex_xf[st].ta*tv+c->tex_xf[st].tb;} /* .882 (CRITIQUE_R12_880B R10-169): a padded copy
+      * (NPOT, border ring) takes its image area's transform, as xf_run gives every other vertex (q 1 here): 0..1 sampled the whole padded surface */
+     q[k].f[o]=sv;q[k].f[o+1]=tv;
+     /* .846 (3b): a set of three floats gets its third as swrast's sprite (s_pointtemp.h: r 0, q 1): q 1 in the projective layout
+      * (the vertex's q had been kept: q 2 sampled at half the coordinates), r 0 for a cube map or a volume */
+     if(((!st&&c->tex_layout)||(st==1&&c->tex_set3))&&(o+3)*4<=n&&o+2<16)q[k].f[o+2]=(!st&&c->tex_layout==2)?1.0F:0.0F;}}
+   hw_quad(c,&q[0],&q[1],&q[2],&q[3],xy);return;}
+  hw_quad(c,v0,v0,v0,v0,xy);return;} /* .846 (outside VXGL review 3o): the quads of a run of points go together (quad_flush at the next primitive, draw, or the run's end), not one call a point */
  v[0]=v0;hw_prim(c,v,1);
 }
 
+void vxgl_quad_flush(void) {if(quad_n&&quad_ctx)quad_flush(quad_ctx);} /* .846 (3o): for vxgl_hw_flush, with the context that drew them (review) */
 /* swrast for the odd primitive while the rest goes to the engine (not used yet: whole-pipeline fallbacks only) */
 #define LINE_FALLBACK (0)
 #define POINT_FALLBACK (0)
@@ -474,8 +508,10 @@ static struct {tnl_points_func points;tnl_line_func line;tnl_triangle_func trian
 #define VERTEX vxglVertex
 #define TAB rast_tab
 #define DEPTH_SCALE vctx->offset_scale
-#define UNFILLED_TRI unfilled_tri
-#define UNFILLED_QUAD unfilled_quad
+/* .900L (R18_900K R01 B3): the polygon's facing kept while its edges or points are drawn (vxgl_draw_line / point give them their face's
+ * stencil with two-sided stencil on; face 0 before) */
+#define UNFILLED_TRI(cx,m,a,b,d) do{vctx->pl_face=(int)facing;unfilled_tri(cx,m,a,b,d);vctx->pl_face=0;}while(0)
+#define UNFILLED_QUAD(cx,m,a,b,d,e) do{vctx->pl_face=(int)facing;unfilled_quad(cx,m,a,b,d,e);vctx->pl_face=0;}while(0)
 #define VERT_X(_v) _v->v.x
 #define VERT_Y(_v) _v->v.y
 #define VERT_Z(_v) _v->v.z
@@ -494,9 +530,11 @@ static struct {tnl_points_func points;tnl_line_func line;tnl_triangle_func trian
 #define LOCAL_VARS(n) vxgl_ctx *vctx=VXGL_CTX(ctx);GLuint color[n],spec[n];GLuint coloroffset=vctx->coloroffset;GLuint specoffset=vctx->specoffset;(void)color;(void)spec;(void)coloroffset;(void)specoffset;
 
 static const GLenum hwPrim[GL_POLYGON+2]={GL_POINTS,GL_LINES,GL_LINES,GL_LINES,GL_TRIANGLES,GL_TRIANGLES,GL_TRIANGLES,GL_TRIANGLES,GL_TRIANGLES,GL_TRIANGLES,GL_POLYGON+1};
-#define RASTERIZE(x) vxgl_raster_primitive(ctx,x,hwPrim[x])
+#define RASTERIZE(x) (VXGL_CTX(ctx)->hw_prim=hwPrim[x]) /* .837 (the advisor's MASTER_836D L6): t_dd_unfilled.h's RASTERIZE sets the hardware primitive only: render_prim (RENDER_PRIMITIVE) stays the one the render stage began, so an unfilled polygon's stipple phase is Mesa's (it saw GL_POLYGON never) */
 #define RENDER_PRIMITIVE vctx->render_prim
-static void vxgl_raster_primitive(GLcontext *ctx,GLenum glprim,GLenum hwprim) {VXGL_CTX(ctx)->render_prim=glprim;VXGL_CTX(ctx)->hw_prim=hwprim;}
+/* .855 (REVIEW_853B 47a): points' gathered quads go to the engine before any other primitive starts (the triangle, strip, polygon and clipped
+ * paths sent straight to the core: a GL_POINTS run then GL_TRIANGLES in one vertex buffer drew the points over the later triangles) */
+static void vxgl_raster_primitive(GLcontext *ctx,GLenum glprim,GLenum hwprim) {vxgl_ctx *c=VXGL_CTX(ctx);if(quad_n&&glprim!=GL_POINTS)quad_flush(c);c->render_prim=glprim;c->hw_prim=hwprim;}
 #define TAG(x) x
 #define IND VXGL_FLAT_BIT
 #include "tnl_dd/t_dd_unfilled.h"
@@ -590,31 +628,33 @@ static void init_rast_tab(void) {
 /* v10.323: triangle and quad strips of the plain path go to the core as strips (vx_d3d_gl_strip, ACCEL_OPENGL_STRIPS): one vertex a triangle in
  * one run, the same triangles as Mesa's (a quad strip pair-swapped: v1 v0 v3 v2 ..., each quad's diagonal as RENDER_QUAD's). Two-sided
  * stencil, smoothing and culling both faces keep the triangle-by-triangle path. */
-int vxgl_gl_strips=1;
-int vxgl_gl_fan=1; /* .505: ACCEL_OPENGL_GLFAN (vx_d3d_gl_fan: a polygon's, fan's or quads' strips in one core call) */
-int vxgl_gl_snap=1; /* v10.324: ACCEL_OPENGL_SNAP */
+/* .894 (CRITIQUE_R16C_890 R10-368a): STRIPS, GLFAN, SNAP, FLATSTRIP, FLATBATCH, HWFLATSTRIP, FLATNOCOPY, TRILIST and UBCOLOR fixed on: their
+ * variables and off branches gone (each had been on since its board run; no tester turned them off but the host's own compares) */
 #define STRIP_CHUNK 64
 static void (*plain_strip[2][2])(GLcontext *,GLuint,GLuint,GLuint); /* [elts][quad] Mesa's template functions */
 /* a strip of n vertex numbers to the core, in chunks of STRIP_CHUNK overlapping by two, the triangle parity carried on (quad: a quad strip's
  * pairs, parity fixed) */
-static void strip_send_t(vxgl_ctx *c,const uint32_t *v,GLuint n,int quad);
-static void strip_send(vxgl_ctx *c,const uint32_t *v,GLuint n,int quad) {VXT_BEGIN;strip_send_t(c,v,n,quad);VXT_END(2);} /* .506 */
-static void strip_send_t(vxgl_ctx *c,const uint32_t *v,GLuint n,int quad) {
+static int strip_send_t(vxgl_ctx *c,const uint32_t *v,GLuint n,int quad);
+static int strip_send(vxgl_ctx *c,const uint32_t *v,GLuint n,int quad) {int r;VXT_BEGIN;r=strip_send_t(c,v,n,quad);VXT_END(2);return r;} /* .506 */
+/* .900L (R18_900K R01 B9): 1 when the core answered the context lost (SURFACELOST): the strip's later chunks are not sent (the rest of
+ * the primitive with it); any other refusal stays that chunk's alone, as before */
+static int strip_send_t(vxgl_ctx *c,const uint32_t *v,GLuint n,int quad) {
  uint32_t s[STRIP_CHUNK],rc;GLuint i,k,m;
  for(i=0;i+2<n;i+=STRIP_CHUNK-2) {
   m=n-i<STRIP_CHUNK?n-i:STRIP_CHUNK;
   for(k=0;k<m;k++)s[k]=v[i+k];
   {VXGL_PROF_BEGIN;rc=vx_d3d_gl_strip(&c->core,&c->sv,s,m,quad?1:(int)(i&1));VXGL_PROF_END(2);}
   c->stats[0]+=m-2;
-  if(rc){static int logged;if(logged++<8)vxgl_log("strip refused: %08lX\n",(unsigned long)rc);}
+  if(rc){static int logged;if(logged++<8)vxgl_log("strip refused: %08lX\n",(unsigned long)rc);if(rc==VX_D3D_SURFACELOST)return 1;}
   if(m<STRIP_CHUNK)break;
  }
+ return 0;
 }
 #define POLY_MAX 512
 static uint32_t strip_v[POLY_MAX];
 static void strip_run(GLcontext *ctx,GLuint start,GLuint count,GLuint flags,int elts,int quad) {
  vxgl_ctx *c=VXGL_CTX(ctx);const GLuint *elt=TNL_CONTEXT(ctx)->vb.Elts;GLuint n,i,k,m;
- if(!vxgl_gl_strips||c->twoside_stencil||c->aa_tri||c->cull_all){plain_strip[elts][quad](ctx,start,count,flags);return;}
+ if(c->twoside_stencil||c->aa_tri||c->cull_all){plain_strip[elts][quad](ctx,start,count,flags);return;}
  vxgl_raster_primitive(ctx,quad?GL_QUAD_STRIP:GL_TRIANGLE_STRIP,GL_TRIANGLES);
  n=count>start?count-start:0;if(quad)n&=~1U;
  if(n<(quad?4U:3U))return;
@@ -622,7 +662,7 @@ static void strip_run(GLcontext *ctx,GLuint start,GLuint count,GLuint flags,int 
  for(i=0;i+2<n;i+=POLY_MAX-2) {
   m=n-i<POLY_MAX?n-i:POLY_MAX;
   for(k=0;k<m;k++){GLuint j=i+(quad?(k^1):k);strip_v[k]=elts?elt[start+j]:start+j;}
-  strip_send(c,strip_v,m,quad);
+  if(strip_send(c,strip_v,m,quad))break; /* .900L (R01 B9) */
   if(m<POLY_MAX)break;
  }
 }
@@ -638,23 +678,20 @@ static int poly_same_colour(vxgl_ctx *c,const GLuint *v,GLuint n) {
  return 1;
 }
 static int fan_strips(vxgl_ctx *c,const GLuint *v,GLuint n) {
- GLuint k;uint32_t s[5];
- if(!vxgl_gl_strips||c->twoside_stencil||c->aa_tri||c->cull_all||n<3)return 0;
+ if(c->twoside_stencil||c->aa_tri||c->cull_all||n<3)return 0;
  if(c->render_index&&(c->render_index!=VXGL_FLAT_BIT||!poly_same_colour(c,v,n)))return 0;
- if(vxgl_gl_fan){uint32_t rc;VXGL_PROF_BEGIN;VXT_BEGIN;rc=vx_d3d_gl_fan(&c->core,&c->sv,(const uint32_t*)v,n,0);VXT_END(2);VXGL_PROF_END(2);c->stats[0]+=n-2;
-  if(rc){static int logged;if(logged++<8)vxgl_log("strip refused: %08lX\n",(unsigned long)rc);}return 1;} /* .505 (ACCEL_OPENGL_GLFAN) */
- for(k=1;k+1<n;k+=3){GLuint m=0;s[m++]=v[k];s[m++]=v[k+1];s[m++]=v[0];if(k+2<n){s[m++]=v[k+2];if(k+3<n)s[m++]=v[k+3];}strip_send(c,s,m,0);}
+ {uint32_t rc;VXGL_PROF_BEGIN;VXT_BEGIN;rc=vx_d3d_gl_fan(&c->core,&c->sv,(const uint32_t*)v,n,0);VXT_END(2);VXGL_PROF_END(2);c->stats[0]+=n-2;
+  if(rc){static int logged;if(logged++<8)vxgl_log("strip refused: %08lX\n",(unsigned long)rc);}} /* .505 (ACCEL_OPENGL_GLFAN) */
  return 1;
 }
 static GLuint poly_idx[POLY_MAX];
 /* mode 0 a polygon, 1 a triangle fan, 2 quads: each quad a b c d as the strip a b d c, Mesa's two triangles b c d and a b d (QUAD above) */
 static int quads_strips(vxgl_ctx *c,const GLuint *v,GLuint n) {
- GLuint q;uint32_t s[4];
- if(!vxgl_gl_strips||c->twoside_stencil||c->aa_tri||c->cull_all)return 0;
+ GLuint q;
+ if(c->twoside_stencil||c->aa_tri||c->cull_all)return 0;
  if(c->render_index)for(q=0;q+3<n;q+=4)if(c->render_index!=VXGL_FLAT_BIT||!poly_same_colour(c,v+q,4))return 0;
- if(vxgl_gl_fan&&n>=4){uint32_t rc;VXGL_PROF_BEGIN;VXT_BEGIN;rc=vx_d3d_gl_fan(&c->core,&c->sv,(const uint32_t*)v,n,1);VXT_END(2);VXGL_PROF_END(2);c->stats[0]+=(n/4)*2;
-  if(rc){static int logged;if(logged++<8)vxgl_log("strip refused: %08lX\n",(unsigned long)rc);}return 1;} /* .505 */
- for(q=0;q+3<n;q+=4){s[0]=v[q];s[1]=v[q+1];s[2]=v[q+3];s[3]=v[q+2];strip_send(c,s,4,0);}
+ if(n>=4){uint32_t rc;VXGL_PROF_BEGIN;VXT_BEGIN;rc=vx_d3d_gl_fan(&c->core,&c->sv,(const uint32_t*)v,n,1);VXT_END(2);VXGL_PROF_END(2);c->stats[0]+=(n/4)*2;
+  if(rc){static int logged;if(logged++<8)vxgl_log("strip refused: %08lX\n",(unsigned long)rc);}} /* .505 */
  return 1;
 }
 static int hf_prims(GLcontext *ctx,GLuint start,GLuint count,int elts,int mode);static int hf_ok(vxgl_ctx *c);
@@ -686,7 +723,7 @@ static void quadstrip_elts(GLcontext *ctx,GLuint start,GLuint count,GLuint flags
  * smooth path's (strip_run). Otherwise, and with two-sided stencil, smoothing or both faces culled, Mesa's flat template as before.
  * ACCEL_OPENGL_FLATSTRIP = 0: always the template. vxgl_flat_stat: [0] strips sent whole, [1] their triangles, [2] strips left to the
  * template (colours differ), [3] their triangles (VXGL_FlatStats; the context's end in the log). */
-int vxgl_gl_flatstrips=1;uint32_t vxgl_flat_stat[10]; /* v10.484: [8] of [4] the engine's strips (HWFLATSTRIP), [9] their triangles; v10.483: [6] other flat primitives (lists, fans, polygons, quads) on the engine's flat shading, [7] their triangles */
+uint32_t vxgl_flat_stat[10]; /* v10.484: [8] of [4] the engine's strips (HWFLATSTRIP), [9] their triangles; v10.483: [6] other flat primitives (lists, fans, polygons, quads) on the engine's flat shading, [7] their triangles */
 /* v10.481 (board, Lattice v10.480: 1,057,235 flat strips left to the template against 2,033 sent whole: its lit colours differ along every
  * strip; the template and its calls 8% of the drawing thread, the core's triangle-at-a-time work about 21%): a flat strip whose colours
  * differ goes to the core as independent triangles from a buffer of their own, each triangle's three vertices copies of the strip's with
@@ -694,17 +731,16 @@ int vxgl_gl_flatstrips=1;uint32_t vxgl_flat_stat[10]; /* v10.484: [8] of [4] the
  * only when there is a secondary colour array) in the template's order: a triangle strip's triangle j-2+parity, j-1-parity, j; a quad
  * strip's quad j-1, j-3, j-2, j as the two triangles j-3 j-2 j and j-1 j-3 j, coloured from j. 64 triangles a call (vx_d3d_gl_tris);
  * the store named again after. ACCEL_OPENGL_FLATBATCH = 0: the template as v10.480. [4] strips batched, [5] their triangles. */
-int vxgl_gl_flatbatch=1;
 #define FB_TRIS 64
 static GLubyte fb_buf[FB_TRIS*3*64];static GLuint fb_n;
 static void quad_flush(vxgl_ctx *c);
 static void fb_send(vxgl_ctx *c) {
  uint32_t rc;
  if(!fb_n)return;
- vx_d3d_gl_begin(fb_buf,c->vertex_size,c->fvf);vx_d3d_gl_count(fb_n*3);
+ vx_d3d_gl_noflip=!vxgl_flip(c);vx_d3d_gl_begin(fb_buf,c->vertex_size,c->fvf);vx_d3d_gl_count(fb_n*3);
  {VXGL_PROF_BEGIN;rc=vx_d3d_gl_tris(&c->core,&c->sv,0,fb_n);VXGL_PROF_END(2);}
  c->stats[0]+=fb_n;fb_n=0;
- vx_d3d_gl_begin(c->verts,c->vertex_size,c->fvf);vx_d3d_gl_count(verts_cap(c));
+ vx_d3d_gl_noflip=!vxgl_flip(c);vx_d3d_gl_begin(c->verts,c->vertex_size,c->fvf);vx_d3d_gl_count(verts_cap(c));
  if(rc){static int logged;if(logged++<8)vxgl_log("flat triangles refused: %08lX\n",(unsigned long)rc);}
 }
 static void fb_tri(vxgl_ctx *c,GLuint a,GLuint b,GLuint p,int spec) {
@@ -719,7 +755,7 @@ static void flat_batch(GLcontext *ctx,GLuint start,GLuint count,int elts,int qua
  #define FE(x) (elts?elt[x]:(x))
  quad_flush(c);vx_d3d_gl_unjoin();
  vxgl_raster_primitive(ctx,quad?GL_QUAD_STRIP:GL_TRIANGLE_STRIP,GL_TRIANGLES);
- if(vx_d3d_gl_hwflat) { /* v10.481: the engine's flat shading (ACCEL_OPENGL_HWFLAT): each triangle turned to start at its provoking vertex
+ if(c->core.state.rs[9]==1) { /* .843 (REVIEW_841K 8e): only when the engine shades flat (rs 9 = 1), as flat_hwstrip tests */ /* v10.481: the engine's flat shading (ACCEL_OPENGL_HWFLAT): each triangle turned to start at its provoking vertex
    (p a b: the same winding), from the store itself, no copies */
   static uint32_t ix[FB_TRIS*3];GLuint m=0;uint32_t rc=0;
   #define FH(a,b,p) do{ix[m*3]=(p);ix[m*3+1]=(a);ix[m*3+2]=(b);if(++m==FB_TRIS){VXGL_PROF_BEGIN;rc|=vx_d3d_gl_tris(&c->core,&c->sv,ix,m);VXGL_PROF_END(2);c->stats[0]+=m;m=0;}}while(0)
@@ -741,52 +777,24 @@ static void (*flat_strip_mesa[2][2])(GLcontext *,GLuint,GLuint,GLuint); /* [elts
  * flat shading, its colours laid out for the engine's rule for strips, still unproven: 2 = each triangle takes its last strip vertex's
  * colours (GL's own rule: the strip goes as it is, no copy); 1 = its first (each vertex given the colours of the vertex two on, in a copy).
  * The core turns any triangle its strip run does not take to start at that vertex (vx_d3d_gl_flatpv). */
-int vxgl_gl_hwflatstrip=1; /* v10.483: rule 1 by default (board) */
-int vxgl_gl_flatnocopy=1; /* v10.492: ACCEL_OPENGL_FLATNOCOPY */
 static void flat_hwstrip(GLcontext *ctx,GLuint start,GLuint count,int elts,int quad) {
- vxgl_ctx *c=VXGL_CTX(ctx);const GLuint *elt=TNL_CONTEXT(ctx)->vb.Elts;
- if(vxgl_gl_hwflatstrip==2&&!quad){vx_d3d_gl_flatpv=2;strip_run(ctx,start,count,0,elts,0);vx_d3d_gl_flatpv=0;return;}
- if(vxgl_gl_flatnocopy){int spec=c->specoffset&&TNL_CONTEXT(ctx)->vb.SecondaryColorPtr[0]; /* v10.492: rule 1 without the copy: the core takes each vertex's
-  * colours from the vertex two on (vx_d3d_gl_flatpv 3, a quad strip 4), the same words the copy below held */
-  quad_flush(c);vx_d3d_gl_unjoin();vx_d3d_gl_flatspec=spec?1U:0U;vx_d3d_gl_flatpv=quad?4U:3U;strip_run(ctx,start,count,0,elts,quad);vx_d3d_gl_flatpv=0;vx_d3d_gl_flatspec=0;return;}
- /* rule 1 (board, VXFLAT v1.2: the engine's flat strip triangle takes its first strip vertex's colours): the strip in a copy, each vertex
-  * given the colours of the vertex that colours its triangle in GL: a triangle strip's vertex k those of k + 2; v10.483: a quad strip goes
-  * pair-swapped (v1 v0 v3 v2 ..., as strip_run sends it) and both vertices of a pair take the colours of the quad's last vertex (GL's
-  * provoking vertex for quads), the vertex two pairs on in the swapped order's first place */
- {GLuint n=count-start,vs=c->vertex_size,co=c->coloroffset,so=c->specoffset,cap=((GLuint)(sizeof(fb_buf)/vs)<POLY_MAX?(GLuint)(sizeof(fb_buf)/vs):POLY_MAX)&~1U,i,k,m;int spec=so&&TNL_CONTEXT(ctx)->vb.SecondaryColorPtr[0];
-  static uint32_t hs_xy[2*POLY_MAX];uint32_t ps_n=0,ps_mode=0;const uint8_t *ps_base=0;const uint32_t *ps_xy=vx_d3d_gl_presnap_get(&ps_n,&ps_mode,&ps_base); /* v10.490 */
-  #define HS_V(x) (c->verts+(elts?elt[start+(x)]:start+(x))*vs)
-  if(quad)n&=~1U;
-  quad_flush(c);vx_d3d_gl_unjoin();vxgl_raster_primitive(ctx,quad?GL_QUAD_STRIP:GL_TRIANGLE_STRIP,GL_TRIANGLES);
-  for(i=0;i+2<n;i+=cap-2){ /* chunks overlapping by two, an even step: the parity (and a quad strip's pairs) go on */
-   m=n-i<cap?n-i:cap;
-   for(k=0;k<m;k++)memcpy(fb_buf+k*vs,HS_V(i+(quad?(k^1):k)),vs);
-   for(k=0;k+2<m;k++){const GLuint *q=(const GLuint*)HS_V(i+(quad?((k&~1U)+3):k+2));GLuint *d=(GLuint*)(fb_buf+k*vs);
-    d[co]=q[co];if(spec)d[so]=(d[so]&0xFF000000U)|(q[so]&0x00FFFFFFU);}
-   for(k=0;k<m;k++)strip_v[k]=k;
-   /* v10.490 (board, VXFLAT v2.0: no snapped vertex taken in any scene: the strip went to the core from this copy, not the store the pass's
-    * words name): the pass's x y words go with the copy, vertex for vertex (a vertex past them, a clipper's: none for the chunk) */
-   if(ps_xy&&ps_base==c->verts){GLuint ok=1,ix;for(k=0;k<m&&ok;k++){ix=elts?elt[start+i+(quad?(k^1):k)]:start+i+(quad?(k^1):k);if(ix<ps_n){hs_xy[2*k]=ps_xy[2*ix];hs_xy[2*k+1]=ps_xy[2*ix+1];}else ok=0;}
-    vx_d3d_gl_presnap(ok?hs_xy:0,m,ps_mode,fb_buf);}
-   vx_d3d_gl_begin(fb_buf,vs,c->fvf);vx_d3d_gl_count(m);vx_d3d_gl_flatpv=1;strip_send(c,strip_v,m,quad);vx_d3d_gl_flatpv=0;
-   if(ps_xy&&ps_base==c->verts)vx_d3d_gl_presnap(ps_xy,ps_n,ps_mode,ps_base);
-   vx_d3d_gl_begin(c->verts,vs,c->fvf);vx_d3d_gl_count(verts_cap(c));
-   if(m<cap)break;}
-  #undef HS_V
- }
+ vxgl_ctx *c=VXGL_CTX(ctx);int spec=c->specoffset&&TNL_CONTEXT(ctx)->vb.SecondaryColorPtr[0];
+ /* v10.492 (FLATNOCOPY; .894 R10-368a: the only form, the copy it replaced deleted): rule 1 without a copy: the core takes each vertex's
+  * colours from the vertex two on (vx_d3d_gl_flatpv 3, a quad strip 4) */
+ quad_flush(c);vx_d3d_gl_unjoin();vx_d3d_gl_flatspec=spec?1U:0U;vx_d3d_gl_flatpv=quad?4U:3U;strip_run(ctx,start,count,0,elts,quad);vx_d3d_gl_flatpv=0;vx_d3d_gl_flatspec=0;
 }
 static void flat_strip_run(GLcontext *ctx,GLuint start,GLuint count,GLuint flags,int elts,int quad) {
  vxgl_ctx *c=VXGL_CTX(ctx);const GLuint *elt=TNL_CONTEXT(ctx)->vb.Elts;GLuint n=count>start?count-start:0,i,tris;
  if(quad)n&=~1U;
  tris=quad?(n>=4?n-2:0):(n>=3?n-2:0);
- if(tris&&vxgl_gl_flatstrips&&vxgl_gl_strips&&!c->twoside_stencil&&!c->aa_tri&&!c->cull_all) {
+ if(tris&&!c->twoside_stencil&&!c->aa_tri&&!c->cull_all) {
   const GLuint *p0=(const GLuint*)(c->verts+(elts?elt[start]:start)*c->vertex_size);GLuint co=c->coloroffset,so=c->specoffset;
   for(i=1;i<n;i++){const GLuint *p=(const GLuint*)(c->verts+(elts?elt[start+i]:start+i)*c->vertex_size);if(p[co]!=p0[co]||(so&&p[so]!=p0[so]))break;}
   if(i==n){vxgl_flat_stat[0]++;vxgl_flat_stat[1]+=tris;strip_run(ctx,start,count,flags,elts,quad);return;}
  }
  if(tris){vxgl_flat_stat[2]++;vxgl_flat_stat[3]+=tris;}
- if(tris&&!(quad&&vxgl_gl_hwflatstrip==2)&&vx_d3d_gl_hwflat&&vxgl_gl_hwflatstrip&&vxgl_gl_strips&&!c->twoside_stencil&&!c->aa_tri&&!c->cull_all&&c->vertex_size<=64&&c->core.state.rs[9]==1){flat_hwstrip(ctx,start,count,elts,quad);vxgl_flat_stat[4]++;vxgl_flat_stat[5]+=tris;vxgl_flat_stat[8]++;vxgl_flat_stat[9]+=tris;return;} /* v10.482; v10.483: quad strips too */
- if(tris&&vxgl_gl_flatbatch&&vxgl_gl_strips&&!c->twoside_stencil&&!c->aa_tri&&!c->cull_all&&c->vertex_size<=64){flat_batch(ctx,start,count,elts,quad,tris);return;} /* v10.481 */
+ if(tris&&!c->twoside_stencil&&!c->aa_tri&&!c->cull_all&&c->vertex_size<=64&&c->core.state.rs[9]==1){flat_hwstrip(ctx,start,count,elts,quad);vxgl_flat_stat[4]++;vxgl_flat_stat[5]+=tris;vxgl_flat_stat[8]++;vxgl_flat_stat[9]+=tris;return;} /* v10.482; v10.483: quad strips too */
+ if(tris&&!c->twoside_stencil&&!c->aa_tri&&!c->cull_all&&c->vertex_size<=64){flat_batch(ctx,start,count,elts,quad,tris);return;} /* v10.481 */
  flat_strip_mesa[elts][quad](ctx,start,count,flags);
 }
 /* v10.483: flat triangles, fans, polygons and quads whose colours differ, on the engine's flat shading (each triangle the colours of its
@@ -794,7 +802,7 @@ static void flat_strip_run(GLcontext *ctx,GLuint start,GLuint count,GLuint flags
  * vertex (the same winding), in Mesa's template's order: triangles j-2 j-1 j (provoking j); a fan start j-1 j (j); a polygon j-1 j start
  * (start: a polygon's first vertex, GL's rule, the clipper's too); a quad a b c d as b c d and a b d (d). No colour copies, no template. */
 static uint32_t hf_ix[FB_TRIS*3];static GLuint hf_m;static uint32_t hf_rc;
-static int hf_ok(vxgl_ctx *c) {return vx_d3d_gl_hwflat&&vxgl_gl_flatbatch&&c->core.state.rs[9]==1&&c->render_index==VXGL_FLAT_BIT&&!c->twoside_stencil&&!c->aa_tri&&!c->cull_all;}
+static int hf_ok(vxgl_ctx *c) {return c->core.state.rs[9]==1&&c->render_index==VXGL_FLAT_BIT&&!c->twoside_stencil&&!c->aa_tri&&!c->cull_all;}
 static void hf_flush(vxgl_ctx *c) {if(hf_m){VXGL_PROF_BEGIN;hf_rc|=vx_d3d_gl_tris(&c->core,&c->sv,hf_ix,hf_m);VXGL_PROF_END(2);c->stats[0]+=hf_m;vxgl_flat_stat[7]+=hf_m;hf_m=0;}}
 static void hf_add(vxgl_ctx *c,GLuint p,GLuint a,GLuint b) {hf_ix[hf_m*3]=p;hf_ix[hf_m*3+1]=a;hf_ix[hf_m*3+2]=b;if(++hf_m==FB_TRIS)hf_flush(c);}
 static void hf_end(vxgl_ctx *c) {hf_flush(c);if(hf_rc){static int logged;if(logged++<8)vxgl_log("flat triangles refused: %08lX\n",(unsigned long)hf_rc);}hf_rc=0;vxgl_flat_stat[6]++;}
@@ -819,10 +827,10 @@ static GLubyte pb_buf[PB_V*64];static uint32_t pb_ix[FB_TRIS*3];static GLuint pb
 static void pb_flush(vxgl_ctx *c) {
  uint32_t rc;
  if(!pb_nt)return;
- vx_d3d_gl_begin(pb_buf,c->vertex_size,c->fvf);vx_d3d_gl_count(pb_nv);
+ vx_d3d_gl_noflip=!vxgl_flip(c);vx_d3d_gl_begin(pb_buf,c->vertex_size,c->fvf);vx_d3d_gl_count(pb_nv);
  {VXGL_PROF_BEGIN;rc=vx_d3d_gl_tris(&c->core,&c->sv,pb_ix,pb_nt);VXGL_PROF_END(2);}
  c->stats[0]+=pb_nt;pb_nt=pb_nv=0;
- vx_d3d_gl_begin(c->verts,c->vertex_size,c->fvf);vx_d3d_gl_count(verts_cap(c));
+ vx_d3d_gl_noflip=!vxgl_flip(c);vx_d3d_gl_begin(c->verts,c->vertex_size,c->fvf);vx_d3d_gl_count(verts_cap(c));
  if(rc){static int logged;if(logged++<8)vxgl_log("clipped flat polygons refused: %08lX\n",(unsigned long)rc);}
 }
 void vxgl_clipflush(GLcontext *ctx) {pb_flush(VXGL_CTX(ctx));}
@@ -842,29 +850,28 @@ static void flat_strip_verts(GLcontext *ctx,GLuint start,GLuint count,GLuint fla
 static void flat_quadstrip_verts(GLcontext *ctx,GLuint start,GLuint count,GLuint flags) {flat_strip_run(ctx,start,count,flags,0,1);}
 static void flat_strip_elts(GLcontext *ctx,GLuint start,GLuint count,GLuint flags) {flat_strip_run(ctx,start,count,flags,1,0);}
 static void flat_quadstrip_elts(GLcontext *ctx,GLuint start,GLuint count,GLuint flags) {flat_strip_run(ctx,start,count,flags,1,1);}
-uint32_t __stdcall VXGL_FlatStats(uint32_t *o,uint32_t clear) {int k;if(o)for(k=0;k<4;k++)o[k]=vxgl_flat_stat[k];if(clear)for(k=0;k<10;k++)vxgl_flat_stat[k]=0;return (uint32_t)vxgl_gl_flatstrips;}
+uint32_t __stdcall VXGL_FlatStats(uint32_t *o,uint32_t clear) {int k;if(o)for(k=0;k<4;k++)o[k]=vxgl_flat_stat[k];if(clear)for(k=0;k<10;k++)vxgl_flat_stat[k]=0;return 1U;} /* .894 (R10-368a): the switch bits as constants (the testers' ABI) */
 /* v10.481: the six counts ([4] strips batched, [5] their triangles: of [2] and [3]); returns ACCEL_OPENGL_FLATSTRIP | FLATBATCH << 1 | EMIT << 2 */
-extern int _tnl_vx855_emit;
 /* v10.485: VXGL_ClipStats, the split strips' counts (t_vb_render.c: [0] strips split, [1] runs as strips, [2] their triangles, [3] triangles
  * inside alone, [4] triangles clipped); returns ACCEL_OPENGL_CLIPSTRIP, CLIPINT, LIGHTFAST and RSQRT as bits 0-3 */
 uint32_t __stdcall VXGL_ClipStats(uint32_t *o,uint32_t clear) {
- extern unsigned long _tnl_vx855_clipstrip_stat[5];extern int _tnl_vx855_clipstrip,_mesa_vx855_lightfast,_mesa_vx855_rsqrt;int k;
+ extern unsigned long _tnl_vx855_clipstrip_stat[5];extern int _mesa_vx855_rsqrt;int k;
  if(o)for(k=0;k<5;k++)o[k]=(uint32_t)_tnl_vx855_clipstrip_stat[k];if(clear)for(k=0;k<5;k++)_tnl_vx855_clipstrip_stat[k]=0;
- return (uint32_t)(_tnl_vx855_clipstrip!=0)|(uint32_t)(_mesa_vx855_lightfast!=0)<<2|(uint32_t)(_mesa_vx855_rsqrt!=0)<<3;
+ return 1U|4U|(uint32_t)(_mesa_vx855_rsqrt!=0)<<3; /* .894 (R10-368a): CLIPSTRIP and LIGHTFAST fixed on */
 }
 /* v10.484: VXGL_FlatStats10, the ten counts ([8] of the strips whose colours differ, those sent as the engine's strips, [9] their triangles; the
  * rest of [4] batched as triangles); returns as VXGL_FlatStats8 */
-uint32_t __stdcall VXGL_FlatStats10(uint32_t *o,uint32_t clear) {int k;if(o)for(k=0;k<10;k++)o[k]=vxgl_flat_stat[k];if(clear)for(k=0;k<10;k++)vxgl_flat_stat[k]=0;return (uint32_t)vxgl_gl_flatstrips|(uint32_t)vxgl_gl_flatbatch<<1|(uint32_t)(_tnl_vx855_emit!=0)<<2|(uint32_t)(vx_d3d_gl_hwflat!=0)<<3|(uint32_t)vxgl_gl_hwflatstrip<<4;}
+uint32_t __stdcall VXGL_FlatStats10(uint32_t *o,uint32_t clear) {int k;if(o)for(k=0;k<10;k++)o[k]=vxgl_flat_stat[k];if(clear)for(k=0;k<10;k++)vxgl_flat_stat[k]=0;return 0x1FU;}
 /* v10.483: VXGL_FlatStats8, the eight counts ([6] other flat primitives on the engine's flat shading, [7] their triangles) */
-uint32_t __stdcall VXGL_FlatStats8(uint32_t *o,uint32_t clear) {int k;if(o)for(k=0;k<8;k++)o[k]=vxgl_flat_stat[k];if(clear)for(k=0;k<10;k++)vxgl_flat_stat[k]=0;return (uint32_t)vxgl_gl_flatstrips|(uint32_t)vxgl_gl_flatbatch<<1|(uint32_t)(_tnl_vx855_emit!=0)<<2|(uint32_t)(vx_d3d_gl_hwflat!=0)<<3|(uint32_t)vxgl_gl_hwflatstrip<<4;}
-uint32_t __stdcall VXGL_FlatStats6(uint32_t *o,uint32_t clear) {int k;if(o)for(k=0;k<6;k++)o[k]=vxgl_flat_stat[k];if(clear)for(k=0;k<10;k++)vxgl_flat_stat[k]=0;return (uint32_t)vxgl_gl_flatstrips|(uint32_t)vxgl_gl_flatbatch<<1|(uint32_t)(_tnl_vx855_emit!=0)<<2;}
+uint32_t __stdcall VXGL_FlatStats8(uint32_t *o,uint32_t clear) {int k;if(o)for(k=0;k<8;k++)o[k]=vxgl_flat_stat[k];if(clear)for(k=0;k<10;k++)vxgl_flat_stat[k]=0;return 0x1FU;}
+uint32_t __stdcall VXGL_FlatStats6(uint32_t *o,uint32_t clear) {int k;if(o)for(k=0;k<6;k++)o[k]=vxgl_flat_stat[k];if(clear)for(k=0;k<10;k++)vxgl_flat_stat[k]=0;return 7U;}
 /* v10.500 (ACCEL_OPENGL_TRILIST; host bench, Quake 3's batches: GL_TRIANGLES from glDrawElements a triangle at a time through Mesa's template,
  * vxgl_draw_triangle, hw_prim's vertex numbers from pointers and vx_d3d_gl_prim): the plain path's triangle runs (a run of a draw, or of a
  * draw with clipping between the triangles the clipper takes: clip_elt_triangles) gathered 128 triangles at a time, their store numbers
  * straight from the elements, to vx_d3d_gl_trilist, which draws each as vx_d3d_gl_prim did. Two-sided stencil, smoothing and both faces
  * culled keep the template (vxgl_draw_triangle's own cases). 0: the template for every run. vxgl_trilist_stat: [0] runs, [1] triangles,
  * [2] runs left to the template */
-int vxgl_gl_trilist=1;uint32_t vxgl_trilist_stat[4];
+uint32_t vxgl_trilist_stat[4];
 static void (*plain_tris[2])(GLcontext *,GLuint,GLuint,GLuint); /* [elts] Mesa's template functions */
 #define TRI_CHUNK 640 /* .573 (was 128): a packet's indices, so a run goes to the core whole and its vertices are converted once (gl_ix_emit) */
 static uint32_t tri_ix[TRI_CHUNK*3];
@@ -872,14 +879,17 @@ static void tris_run_t(GLcontext *ctx,GLuint start,GLuint count,GLuint flags,int
 static void tris_run(GLcontext *ctx,GLuint start,GLuint count,GLuint flags,int elts) {VXT_BEGIN;tris_run_t(ctx,start,count,flags,elts);VXT_END(1);} /* .506 */
 static void tris_run_t(GLcontext *ctx,GLuint start,GLuint count,GLuint flags,int elts) {
  vxgl_ctx *c=VXGL_CTX(ctx);const GLuint *elt=TNL_CONTEXT(ctx)->vb.Elts;GLuint j=start+2,m;uint32_t bad,rc;
- if(!vxgl_gl_trilist||c->twoside_stencil||c->aa_tri||c->cull_all){vxgl_trilist_stat[2]++;plain_tris[elts](ctx,start,count,flags);return;}
+ if(c->twoside_stencil||c->aa_tri||c->cull_all){vxgl_trilist_stat[2]++;plain_tris[elts](ctx,start,count,flags);return;}
  vxgl_raster_primitive(ctx,GL_TRIANGLES,GL_TRIANGLES); /* the template's INIT(GL_TRIANGLES) */
  vxgl_trilist_stat[0]++;vx_d3d_gl_runstart(); /* .503 */
  while(j<count){
+  const uint32_t *ixp=tri_ix;
   m=0;
-  if(elts)for(;j<count&&m<TRI_CHUNK;j+=3,m++){tri_ix[3*m]=elt[j-2];tri_ix[3*m+1]=elt[j-1];tri_ix[3*m+2]=elt[j];}
+  /* .900L (S247, R18_900K R02 S8; fixed on .900M: T900L pitlane +0.58%, spread 0.19%): an indexed run's elements are already three a
+   * triangle in order: handed to the core where they lie (it reads them in the call only, never writes or keeps them), not copied first */
+  if(elts){const GLuint left=(count-j+2U)/3U;m=left<TRI_CHUNK?left:TRI_CHUNK;ixp=(const uint32_t*)(elt+(j-2U));j+=3U*m;}
   else for(;j<count&&m<TRI_CHUNK;j+=3,m++){tri_ix[3*m]=j-2;tri_ix[3*m+1]=j-1;tri_ix[3*m+2]=j;}
-  {VXGL_PROF_BEGIN;rc=vx_d3d_gl_trilist(&c->core,&c->sv,tri_ix,m,c->join,&bad);VXGL_PROF_END(2);}
+  {VXGL_PROF_BEGIN;rc=vx_d3d_gl_trilist(&c->core,&c->sv,ixp,m,c->join,&bad);VXGL_PROF_END(2);}
   c->stats[0]+=m;vxgl_trilist_stat[1]+=m;
   if(bad){static int logged;if(logged<8){logged++;vxgl_log("primitive refused: %08lX (%lu of a run)\n",(unsigned long)rc,(unsigned long)bad);}}
  }
@@ -890,35 +900,34 @@ static void tris_elts(GLcontext *ctx,GLuint start,GLuint count,GLuint flags) {tr
  * that took the locked-array transform results (CVACACHE), [4] draws that made them, [5] draws with the store's grid words (STORESNAP), [6]
  * their vertices, [7] times glapi went to per-thread dispatch, [8] times it came back (GLAPIONE); cleared when clear is set. Returns the
  * switches: 1 TRILIST, 2 CVACACHE, 4 FASTVTX, 8 STORESNAP, 16 GLAPIONE */
-extern unsigned long _tnl_vx855_cva_stat[2],_glapi_vx855_switches[2];extern int _tnl_vx855_cvacache,_vbo_vx855_fastvtx,vxgl_gl_glapione,vxgl_gl_storesnap;extern uint32_t vxgl_storesnap_stat[2];
+extern unsigned long _tnl_vx855_cva_stat[2],_glapi_vx855_switches[2];extern int vxgl_gl_storesnap;extern uint32_t vxgl_storesnap_stat[2];
 /* v10.501: VXGL_Stats500's nine and [9] draws whose colours went as bytes (UBCOLOR), [10] of them converted after all, [11] packets sent
  * prepacked (PREPACK), [12] triangles in indexed packets (INDEXED); switches 32 UBCOLOR, 64 PREPACK, 128 INDEXED besides VXGL_Stats500's */
-extern unsigned long _tnl_vx855_ub_stat[2];extern uint32_t vx_d3d_pre_stat[2],vx_d3d_ix[4],vx_d3d_prepack,vx_d3d_indexed;extern int vxgl_gl_ubcolor;
+extern unsigned long _tnl_vx855_ub_stat[2];extern uint32_t vx_d3d_pre_stat[2],vx_d3d_ix[4],vx_d3d_prepack,vx_d3d_indexed;
 uint32_t __stdcall VXGL_Stats500(uint32_t *o,uint32_t clear);
 uint32_t __stdcall VXGL_Stats501(uint32_t *o,uint32_t clear) {
  uint32_t sw=VXGL_Stats500(o,0);
  if(o){o[9]=(uint32_t)_tnl_vx855_ub_stat[0];o[10]=(uint32_t)_tnl_vx855_ub_stat[1];o[11]=vx_d3d_pre_stat[0];o[12]=vx_d3d_ix[0];}
  if(clear){VXGL_Stats500(0,1);_tnl_vx855_ub_stat[0]=_tnl_vx855_ub_stat[1]=0;vx_d3d_pre_stat[0]=vx_d3d_pre_stat[1]=0;vx_d3d_ix[0]=0;}
- return sw|(vxgl_gl_ubcolor?32U:0U)|(vx_d3d_prepack?64U:0U)|(vx_d3d_indexed?128U:0U);
+ return sw|32U|(vx_d3d_prepack?64U:0U)|(vx_d3d_indexed?128U:0U);
 }
 /* .503: VXGL_Stats501's thirteen and [13] vertices written from the recipe (GLWORDS), [14] triangles through the triangle-list run's own
  * checks (GLLIST), [15] draws whose lighting waited for the triangles (SSEDEFER), [16] their groups lit, [17] left unlit; switches 256 GLLIST,
  * 512 GLWORDS, 1024 SSE2, 2048 SSEDEFER besides VXGL_Stats501's */
-extern uint32_t vxgl_ssepass_defer_stat[3];extern int vxgl_ssepass_sse2,vxgl_ssepass_defer;
+extern uint32_t vxgl_ssepass_defer_stat[3];extern int vxgl_ssepass_sse2;
 uint32_t __stdcall VXGL_Stats503(uint32_t *o,uint32_t clear) {
  uint32_t sw=VXGL_Stats501(o,0);
  if(o){o[13]=vx_d3d_gw[0];o[14]=vx_d3d_gw[2];o[15]=vxgl_ssepass_defer_stat[0];o[16]=vxgl_ssepass_defer_stat[1];o[17]=vxgl_ssepass_defer_stat[2];}
  if(clear){VXGL_Stats501(0,1);vx_d3d_gw[0]=vx_d3d_gw[2]=0;vxgl_ssepass_defer_stat[0]=vxgl_ssepass_defer_stat[1]=vxgl_ssepass_defer_stat[2]=0;}
- return sw|(vx_d3d_gl_gllist?256U:0U)|(vx_d3d_gl_glwords?512U:0U)|(vxgl_ssepass_sse2?1024U:0U)|(vxgl_ssepass_defer?2048U:0U);
+ return sw|256U|512U|(vxgl_ssepass_sse2?1024U:0U)|2048U; /* .894 (R10-368a): GLLIST, GLWORDS and SSEDEFER fixed on */
 }
 /* .505: VXGL_Stats503's eighteen and [18] vertices by the fixed layouts (GLWORDS 2), [19] polygons, fans and quads in one call (GLFAN);
  * switches 4096 GLWORDS 2, 8192 GLFAN, 16384 SSERANGE besides VXGL_Stats503's */
-extern uint32_t vx_d3d_gw_fixed;extern int vxgl_ssepass_range;
 uint32_t __stdcall VXGL_Stats505(uint32_t *o,uint32_t clear) {
  uint32_t sw=VXGL_Stats503(o,0);
  if(o){o[18]=vx_d3d_gw[1];o[19]=vx_d3d_gw[3];}
  if(clear){VXGL_Stats503(0,1);vx_d3d_gw[1]=vx_d3d_gw[3]=0;}
- return sw|(vx_d3d_gw_fixed&&vx_d3d_gl_glwords?4096U:0U)|(vxgl_gl_fan?8192U:0U)|(vxgl_ssepass_range?16384U:0U);
+ return sw|4096U|8192U|16384U; /* .894 (R10-368a): GLWORDS 2, GLFAN and SSERANGE fixed on */
 }
 /* .506: VXGL_Stats505's twenty and [20..26] the CPU's cycles / 256 in the ICD's parts (ACCEL_OPENGL_TSCPROF: vxgl.h's VXT list), [27]
  * triangles whose decisions came from the last draw's plan (PLAN), [28] index scans by SSE2 (MINMAX2), [29] 0 (.506's indexed polygons, removed in .509);
@@ -926,15 +935,15 @@ uint32_t __stdcall VXGL_Stats505(uint32_t *o,uint32_t clear) {
 extern int _vbo_vx855_minmax2;extern unsigned long _vbo_vx855_minmax2_n;
 uint32_t __stdcall VXGL_Stats506(uint32_t *o,uint32_t clear) {
  uint32_t sw=VXGL_Stats505(o,0);int k;
- if(o){for(k=0;k<7;k++)o[20+k]=(uint32_t)(vxgl_tsc[k]/256.0);o[27]=vx_d3d_plan_stat[0];o[28]=(uint32_t)_vbo_vx855_minmax2_n;o[29]=0;} /* .509: [29] (polygons into an indexed packet) gone with INDEXED */
+ if(o){for(k=0;k<7;k++){const double v=vxgl_tsc[k]/256.0;o[20+k]=v>=4294967295.0?0xFFFFFFFFUL:(uint32_t)v;} /* .900L (R18_900K R02 B7): held at the top (past 2^32 the conversion is undefined) */o[27]=vx_d3d_plan_stat[0];o[28]=(uint32_t)_vbo_vx855_minmax2_n;o[29]=0;} /* .509: [29] (polygons into an indexed packet) gone with INDEXED */
  if(clear){VXGL_Stats505(0,1);for(k=0;k<8;k++){vxgl_tsc[k]=0;vxgl_tsc_n[k]=0;}vx_d3d_plan_stat[0]=vx_d3d_plan_stat[1]=vx_d3d_plan_stat[2]=0;_vbo_vx855_minmax2_n=0;}
- return sw|(vx_d3d_gl_plan?32768U:0U)|(_vbo_vx855_minmax2?65536U:0U)|(vxgl_tsc_on?131072U:0U);
+ return sw|32768U|(_vbo_vx855_minmax2?65536U:0U)|(vxgl_tsc_on?131072U:0U);
 }
 uint32_t __stdcall VXGL_Stats500(uint32_t *o,uint32_t clear) {
  if(o){o[0]=vxgl_trilist_stat[0];o[1]=vxgl_trilist_stat[1];o[2]=vxgl_trilist_stat[2];o[3]=(uint32_t)_tnl_vx855_cva_stat[0];o[4]=(uint32_t)_tnl_vx855_cva_stat[1];
   o[5]=vxgl_storesnap_stat[0];o[6]=vxgl_storesnap_stat[1];o[7]=(uint32_t)_glapi_vx855_switches[0];o[8]=(uint32_t)_glapi_vx855_switches[1];}
- if(clear){int k;for(k=0;k<4;k++)vxgl_trilist_stat[k]=0;_tnl_vx855_cva_stat[0]=_tnl_vx855_cva_stat[1]=0;vxgl_storesnap_stat[0]=vxgl_storesnap_stat[1]=0;}
- return (vxgl_gl_trilist?1U:0U)|(_tnl_vx855_cvacache?2U:0U)|(_vbo_vx855_fastvtx?4U:0U)|(vxgl_gl_storesnap?8U:0U)|(vxgl_gl_glapione?16U:0U);
+ if(clear){int k;for(k=0;k<4;k++)vxgl_trilist_stat[k]=0;_tnl_vx855_cva_stat[0]=_tnl_vx855_cva_stat[1]=0;vxgl_storesnap_stat[0]=vxgl_storesnap_stat[1]=0;_glapi_vx855_switches[0]=_glapi_vx855_switches[1]=0;} /* .900L (R18_900K R02 B6): the switch counts cleared too */
+ return 1U|2U|4U|(vxgl_gl_storesnap?8U:0U)|16U; /* .894 (R10-368a): TRILIST, CVACACHE, FASTVTX and GLAPIONE fixed on */
 }
 static void strips_install(void) {
  plain_tris[0]=vxgl_render_tab_verts[GL_TRIANGLES];plain_tris[1]=vxgl_render_tab_elts[GL_TRIANGLES]; /* v10.500 */
@@ -967,6 +976,7 @@ static void clipped_line(GLcontext *ctx,GLuint ii,GLuint jj) {vx_d3d_gl_unjoin()
 static void fast_clipped_poly(GLcontext *ctx,const GLuint *elts,GLuint n) {
  vxgl_ctx *c=VXGL_CTX(ctx);GLuint i;vxglVertex *v0=(vxglVertex*)(c->verts+elts[0]*c->vertex_size);
  vx_d3d_gl_unjoin(); /* v10.360: the clipper's new vertices reuse slots: no join to the last clipped polygon's (vx_d3d_gl_unjoin) */
+ if(quad_n)quad_flush(c); /* .855 (47a) */
  if(fan_strips(c,elts,n))return; /* v10.348: the clipper's polygon as fan strips */
  for(i=2;i<n;i++)vxgl_draw_triangle(c,(vxglVertex*)(c->verts+elts[i-1]*c->vertex_size),(vxglVertex*)(c->verts+elts[i]*c->vertex_size),v0);
 }
@@ -974,10 +984,12 @@ static void fast_clipped_poly(GLcontext *ctx,const GLuint *elts,GLuint n) {
 void vxgl_choose_render_state(GLcontext *ctx) {
  TNLcontext *tnl=TNL_CONTEXT(ctx);vxgl_ctx *c=VXGL_CTX(ctx);GLuint flags=ctx->_TriangleCaps,index=0;
  if(flags&ANY_RASTER_FLAGS) {
-  if(ctx->Light.Enabled&&ctx->Light.Model.TwoSide)index|=VXGL_TWOSIDE_BIT;
   if(ctx->Polygon.FrontMode!=GL_FILL||ctx->Polygon.BackMode!=GL_FILL)index|=VXGL_UNFILLED_BIT;
   if(flags&DD_TRI_OFFSET)index|=VXGL_OFFSET_BIT;
  }
+ /* .837 (the advisor's MASTER_836D E5): two-sided as Mesa's own setup decides it (ss_triangle.c), outside the raster-flags test: a vertex
+  * program's GL_VERTEX_PROGRAM_TWO_SIDE too (back faces drew front colours on the hardware path) */
+ if((ctx->Light.Enabled&&ctx->Light.Model.TwoSide)||(ctx->VertexProgram._Current&&ctx->VertexProgram.TwoSideEnabled))index|=VXGL_TWOSIDE_BIT;
  if(ctx->Light.ShadeModel==GL_FLAT)index|=VXGL_FLAT_BIT;
  c->join=index==0; /* the vertices are not changed per triangle */
  if(c->render_index!=index) {
@@ -1015,25 +1027,38 @@ void vxgl_choose_vertex_state(GLcontext *ctx) { /* v10.487: called by the SSE pa
  {int s;for(s=0;s<c->tex_sets;s++)EMIT_ATTR(_TNL_ATTRIB_TEX0+c->tex_unit_of[s],((!s&&c->tex_layout)||(s==1&&c->tex_set3))?EMIT_3F:EMIT_2F);fvf|=(GLuint)c->tex_sets<<8; /* v10.307: tex_sets (a third stage shares one) */ /* v10.268: D3DFVF_TEXn, 2D sets */
   if(c->tex_units&&c->tex_layout)fvf|=1UL<<16; /* v10.295: D3DFVF_TEXCOORDSIZE3(0): a cube map's s t r, or projective s t q (vxgl_proj) */
   if(c->tex_units>1&&c->tex_set3)fvf|=1UL<<18;} /* v10.321: D3DFVF_TEXCOORDSIZE3(1): stage 1's cube map or volume */
- c->vertex_size=_tnl_install_attrs(ctx,c->attrs,c->attr_count,c->ViewportMatrix.m,0);c->vs_rcp=c->vertex_size?1.0F/(GLfloat)c->vertex_size:0.0F; /* v10.481 */
- c->fvf=fvf;
+ c->vertex_size=_tnl_install_attrs(ctx,c->attrs,c->attr_count,c->ViewportMatrix.m,0);c->vs_rcp=c->vertex_size?1.0F/(GLfloat)c->vertex_size:0.0F;c->vcap=verts_cap_x(c); /* .871 (S25) */ /* v10.481 */
+ c->fvf=fvf;c->vs_chosen=c->pl_no; /* .835 (B11) */
 }
 
+/* .672: the lock stage's record (below) */
+typedef struct {int valid,pend,creating;const GLcontext *ctx;unsigned long lockgen,xg;GLuint count,vs,fvf;const GLubyte *verts;GLfloat vp[16];
+ const void *data[VERT_ATTRIB_GENERIC0];GLuint stride[VERT_ATTRIB_GENERIC0],size[VERT_ATTRIB_GENERIC0];GLfloat cur[VERT_ATTRIB_GENERIC0][4];const void *ub; /* (the generic attributes: vertex programs only, which take no hit) */
+ const void *cap[16],*cab[16];GLuint cas[16],cat[16]; /* .837 (the advisor's MASTER_836D E6): the client arrays themselves and the converted-data generation */
+ struct vertex_buffer vb;GLuint *w,wn,wm;const GLubyte *wverts;} vxgl_lw;
+static vxgl_lw lw,lw_new;
 static void render_start(GLcontext *ctx) {
  vxgl_ctx *c=VXGL_CTX(ctx);TNLcontext *tnl=TNL_CONTEXT(ctx);struct vertex_buffer *VB=&tnl->vb;
- if(c->new_state)vxgl_translate_state(c);
- if(c->fallback){tnl->Driver.Render.Start(ctx);return;} /* swrast_setup took over (vxgl_fallback) */
- vxgl_choose_vertex_state(ctx);
+ int tr=0;
+ if(c->new_state){vxgl_translate_state(c);tr=1;}
+ if(c->fallback){c->vs_chosen=~0U;tnl->Driver.Render.Start(ctx);return;} /* swrast_setup took over (vxgl_fallback) */
+ /* .835 (design check B11): the fused stage or the SSE pass already chose this draw's layout (the same inputs, the same answer): kept,
+  * unless the state was translated since; the mark is used once */
+ if(tr||c->vs_chosen!=c->pl_no)vxgl_choose_vertex_state(ctx);
+ c->vs_chosen=~0U;
+ /* .837 (the advisor's MASTER_836D E14, speed): the lock-wide entry being made was keyed before this translation and layout choice: keyed
+  * as after them, or the next draw of the lock missed once per state change */
+ if(lw.creating&&lw.valid&&lw.ctx==ctx){extern unsigned long vxgl_xlate_gen;lw.xg=vxgl_xlate_gen;lw.vs=c->vertex_size;lw.fvf=c->fvf;lw.verts=c->verts;}
  vxgl_choose_render_state(ctx);
  VB->AttribPtr[VERT_ATTRIB_POS]=VB->NdcPtr;
- vx_d3d_gl_begin(c->verts,c->vertex_size,c->fvf);vx_d3d_gl_count(verts_cap(c));
- { extern uint32_t vx_d3d_gl_snap; vx_d3d_gl_snap=vxgl_gl_snap?(vxgl_flip(c)?2U:1U):0U; } /* v10.324: triangles on swrast's 1/16 grid, y up with the window's flip */
+ vx_d3d_gl_noflip=!vxgl_flip(c);vx_d3d_gl_begin(c->verts,c->vertex_size,c->fvf);vx_d3d_gl_count(verts_cap(c));
+ { extern uint32_t vx_d3d_gl_snap; vx_d3d_gl_snap=vxgl_flip(c)?2U:1U; } /* v10.324: triangles on swrast's 1/16 grid, y up with the window's flip */
  /* .506 (ACCEL_OPENGL_PLAN): the store's window vertices are the last draw's when the positions are the locked range's kept transform results
   * (the same clip coordinates), the viewport, the store, its layout and the vertex count the same: the core takes the last draw's triangle
   * decisions (vx_d3d_gl_plan_begin) */
- {extern int _tnl_vx855_cva_hit;static GLfloat vp[16];static const vxgl_ctx *pc;static const GLubyte *pv;static GLuint ps,pf,pn;
-  int same=_tnl_vx855_cva_hit&&pc==c&&pv==c->verts&&ps==c->vertex_size&&pf==c->fvf&&pn==VB->Count&&!memcmp(vp,c->ViewportMatrix.m,sizeof(vp));
-  memcpy(vp,c->ViewportMatrix.m,sizeof(vp));pc=c;pv=c->verts;ps=c->vertex_size;pf=c->fvf;pn=VB->Count;
+ {static GLfloat vp[16];static const vxgl_ctx *pc;static const GLubyte *pv;static GLuint ps,pf,pn;static int pfl;static vx3dn_surface pt; /* .900L (R18_900K R02 B1): the y flip and the target in the key (a window and a framebuffer object of the same store, count and viewport shared the other's cull and clip decisions) */
+  int same=TNL_CONTEXT(ctx)->vx855_cva_hit&&pc==c&&pv==c->verts&&ps==c->vertex_size&&pf==c->fvf&&pn==VB->Count&&pfl==c->vp_flip&&!VXGL_SURF_NE(&pt,&c->core.target)&&vxgl_eqw(vp,c->ViewportMatrix.m,sizeof(vp)); /* .823B (S6) */
+  if(!same){memcpy(vp,c->ViewportMatrix.m,sizeof(vp));pc=c;pv=c->verts;ps=c->vertex_size;pf=c->fvf;pn=VB->Count;pfl=c->vp_flip;pt=c->core.target;} /* .871 (SPD871, S27): same proved them equal */
   vx_d3d_gl_plan_begin(same);}
 }
 /* v10.500 (ACCEL_OPENGL_STORESNAP): after Mesa builds the store's vertices for a draw, their grid words (the snap the core makes for every
@@ -1041,21 +1066,91 @@ static void render_start(GLcontext *ctx) {
  * this draw (vx_d3d_gl_presnap, as the SSE pass's: used by vertex number below the draw's count, so not for the clipper's new vertices); taken
  * back at the render's end. Not when the snap is off or something else's words are given. vxgl_storesnap_stat: [0] draws, [1] vertices */
 int vxgl_gl_storesnap=1;uint32_t vxgl_storesnap_stat[2];static int ss_set;
-/* .672: the lock stage's record (below) */
-typedef struct {int valid,pend,creating;const GLcontext *ctx;unsigned long lockgen,xg;GLuint count,vs,fvf;const GLubyte *verts;GLfloat vp[16];
- const void *data[VERT_ATTRIB_GENERIC0];GLuint stride[VERT_ATTRIB_GENERIC0],size[VERT_ATTRIB_GENERIC0];GLfloat cur[VERT_ATTRIB_GENERIC0][4];const void *ub; /* (the generic attributes: vertex programs only, which take no hit) */
- struct vertex_buffer vb;GLuint *w,wn,wm;const GLubyte *wverts;} vxgl_lw;
-static vxgl_lw lw,lw_new;
-extern GLuint *vxgl_ssepass_snapstore(const GLubyte *verts,GLuint vs,GLuint n,int up);
-static void build_vertices(GLcontext *ctx,GLuint start,GLuint end,GLuint newinputs) {
+extern GLuint *vxgl_ssepass_snapstore(vxgl_ctx *c,const GLubyte *verts,GLuint vs,GLuint n,int up);
+/* .818 (findings after VXCRACK on .816, F4): MXCSR 0x1F80 (round to nearest, every exception masked) set once around the pipeline's stages
+ * and put back after: the SSE pass, the fused stage, the core's span and T&L kernels and Mesa's SSE lighting helpers no longer run under the
+ * program's own MXCSR (an unmasked SSE exception was an illegal-instruction fault in our code with OSXMMEXCPT clear; its flush-to-zero or
+ * rounding changed pixels). Only with SSE in use (vxgl_sse_ok, which vxgl_fpu_check turns off for a thread whose FPU is emulated) */
+extern int vxgl_sse_ok,vxgl_ssepass_on; /* .856 (53n): the store-time snap's gate */
+#ifdef __WATCOMC__
+/* .823B (S5): LDMXCSR only when the value changes; the leave reads MXCSR again (flags the work raised cleared as before) */
+static unsigned pl_mx_get(void);
+#pragma aux pl_mx_get = ".686" ".xmm2" "push eax" "stmxcsr [esp]" "pop eax" value [eax] modify exact [eax];
+static void pl_mx_set(unsigned v);
+#pragma aux pl_mx_set = ".686" ".xmm2" "push eax" "ldmxcsr [esp]" "add esp,4" parm [eax] modify exact [];
+static unsigned pl_mx_enter(void) {unsigned o=pl_mx_get();if((o&0xFFC0U)!=0x1F80U)pl_mx_set(0x1F80U);return o;} /* .840: the control bits only (a review: comparing the flags too moved the reload here) */
+static void pl_mx_leave(unsigned old) { /* .883 (T882AB): S84 dumped */
+ if((pl_mx_get()^old)&0xFFC0U)pl_mx_set(old);} /* .840 (the advisor's MASTER_836D D S3): the control bits only: the exception flags the work raised (nearly every draw: precision) cost a serializing LDMXCSR a draw; they are sticky status bits, which a program clears itself */
+static unsigned pl_cw_get(void);
+#pragma aux pl_cw_get = "push eax" "fnstcw [esp]" "pop eax" "and eax,0FFFFh" value [eax] modify exact [eax];
+static void pl_cw_set(unsigned v);
+#pragma aux pl_cw_set = "push eax" "fnclex" "fldcw [esp]" "add esp,4" parm [eax] modify exact [];
+#else
+#include <xmmintrin.h>
+static unsigned pl_mx_enter(void) {unsigned o=_mm_getcsr();_mm_setcsr(0x1F80);return o;}
+static void pl_mx_leave(unsigned o) {_mm_setcsr(o);}
+static unsigned pl_cw_get(void) {unsigned short c;__asm__ volatile("fnstcw %0":"=m"(c));return c;}
+static void pl_cw_set(unsigned v) {unsigned short c=(unsigned short)v;__asm__ volatile("fnclex\n\tfldcw %0"::"m"(c));}
+#endif
+/* .837B (a review of .837): M6 took START_FAST_MATH out (its 24-bit precision hurt the core's doubles), and with it the masking of every
+ * x87 exception and round-to-nearest it also set: a program running with exceptions unmasked (Delphi and C++Builder's default, 1332h)
+ * stopped inside the ICD at Mesa's first 1/w of 0 or zero-length normal, and a truncating program changed every rounding. The pipeline
+ * now runs with all six masked and round-to-nearest, the program's precision kept; the program's word put back after (exceptions the
+ * work raised cleared first). The usual word (all masked, nearest) costs one fnstcw. */
+/* .900L (R18_900K R02 B2): a program at 24-bit precision (Direct3D's default without FPU_PRESERVE) gets 53 bits for the pipeline: the
+ * precision the comment above says the core's doubles need (53 and 64 kept as the program had them) */
+#define PL_CW_OK(o) (((o)&0x0C3FU)==0x003FU&&((o)&0x0300U))
+static unsigned pl_cw_enter(void) {const unsigned o=pl_cw_get();if(!PL_CW_OK(o))pl_cw_set(((o|0x3FU)&~0x0C00U)|(((o)&0x0300U)?0U:0x0200U));return o;}
+static void pl_cw_leave(unsigned o) {if(!PL_CW_OK(o))pl_cw_set(o);}
+/* .835 (design check B8): while the pipeline runs under pl_run's MXCSR 0x1F80, the SSE transform's and the SSE pass's own enter / leave do
+ * nothing (vxgl_mx_held): each left a reload behind it whenever the work raised a flag (precision: nearly always), a serializing LDMXCSR
+ * per call inside a pipeline that already holds the value they want. pl_run's own leave puts the caller's MXCSR back once. */
+/* .888 (CRITIQUE_886 R10-241): held per thread: the owner's thread ID, not a flag for the process (A in, B in saving 1, A out writing 0, B
+ * out writing 1: the flag stayed 1 with nobody inside, and every SSE enter after it, on any thread, left the program's MXCSR in force).
+ * A thread counts it held only while it set it itself; it gives it back only if it is still its own and it did not hold it before */
+volatile DWORD vxgl_mx_owner;
+int vxgl_mx_held_me(void) {const DWORD o=vxgl_mx_owner;return o&&o==GetCurrentThreadId();}
+static void pl_run(GLcontext *ctx) {const int sse=vxgl_sse_ok;const DWORD me=GetCurrentThreadId();const int held=vxgl_mx_owner==me;unsigned mx=0;const unsigned cw=pl_cw_enter();
+ if(sse){mx=pl_mx_enter();vxgl_mx_owner=me;}
+ if(++VXGL_CTX(ctx)->pl_no==~0U)VXGL_CTX(ctx)->pl_no=0; /* .835 (B11): a draw's number, for the vertex layout chosen once; .837 (C-15): never ~0U (render_start's "not chosen" mark) */
+ _tnl_run_pipeline(ctx);
+ if(sse){if(!held&&vxgl_mx_owner==me)vxgl_mx_owner=0;pl_mx_leave(mx);}
+ pl_cw_leave(cw);}
+/* .802: the store's vertices are built (by Mesa's emit, or by the fused stage's kernel): their grid words, and the lock stage's record of them */
+/* .802: the clipper's new vertex and the provoking vertex's copy, for what the vertex store does not hold. Mesa's _tnl_interp and
+ * _tnl_copy_pv, which stood here alone, make the store's vertex only; the template's two-sided path takes a back-facing triangle's
+ * colours from the lighting's back colours by vertex number, and its unfilled path asks VB->EdgeFlag by vertex number. For a vertex the
+ * clipper made, neither was ever written: a clipped back-facing triangle under two-sided lighting was coloured from whatever that slot
+ * held, and a clipped polygon in line or point mode drew or dropped its cut edges by the allocation's contents (the host test's random
+ * states: two runs of one case, other points). As every Mesa driver that uses these templates does (interp_extras, copy_pv_extras). */
+static void interp_extras(GLcontext *ctx,GLfloat t,GLuint dst,GLuint out,GLuint in,GLboolean force_boundary) {
+ struct vertex_buffer *VB=&TNL_CONTEXT(ctx)->vb;
+ if(VB->ColorPtr[1]&&VB->ColorPtr[1]->stride) /* .817 (second audit E-L4): a constant (stride 0) back colour is not per vertex (as Mesa's _tnl_generic_interp_extras) */
+  INTERP_4F(t,VB->ColorPtr[1]->data[dst],VB->ColorPtr[1]->data[out],VB->ColorPtr[1]->data[in]);
+ if(VB->SecondaryColorPtr[1]&&VB->SecondaryColorPtr[1]->stride)INTERP_3F(t,VB->SecondaryColorPtr[1]->data[dst],VB->SecondaryColorPtr[1]->data[out],VB->SecondaryColorPtr[1]->data[in]); /* .855 (REVIEW_853B 47c): tested on its own, as Mesa does (it sat inside the primary's test: a constant back primary left the back secondary uninterpolated) */
+ if(VB->EdgeFlag)VB->EdgeFlag[dst]=VB->EdgeFlag[out]||force_boundary;
+ _tnl_interp(ctx,t,dst,out,in,force_boundary);
+}
+static void copy_pv_extras(GLcontext *ctx,GLuint dst,GLuint src) {
+ struct vertex_buffer *VB=&TNL_CONTEXT(ctx)->vb;
+ if(VB->ColorPtr[1]&&VB->ColorPtr[1]->stride) /* .817 (E-L4) */
+  COPY_4FV(VB->ColorPtr[1]->data[dst],VB->ColorPtr[1]->data[src]);
+ if(VB->SecondaryColorPtr[1]&&VB->SecondaryColorPtr[1]->stride)COPY_4FV(VB->SecondaryColorPtr[1]->data[dst],VB->SecondaryColorPtr[1]->data[src]); /* .855 (47c) */
+ _tnl_copy_pv(ctx,dst,src);
+}
+static void store_built(GLcontext *ctx,GLuint start,GLuint end) {
  vxgl_ctx *c=VXGL_CTX(ctx);extern uint32_t vx_d3d_gl_snap;
- {VXT_BEGIN;_tnl_build_vertices(ctx,start,end,newinputs);VXT_END(4);} /* .506 */
- if(vxgl_gl_storesnap&&!start&&end&&vx_d3d_gl_snap&&!c->fallback){uint32_t pn,pm;const uint8_t *pb;
-  if(!vx_d3d_gl_presnap_get(&pn,&pm,&pb)){GLuint *w=vxgl_ssepass_snapstore(c->verts,c->vertex_size,end,vx_d3d_gl_snap==2);
+ if(vxgl_gl_storesnap&&vxgl_ssepass_on&&!start&&end&&vx_d3d_gl_snap&&!c->fallback){uint32_t pn,pm;const uint8_t *pb; /* .856 (REVIEW_854C 53n): vxgl_ssepass_snapstore is SSE: not after the FPU guard turned the SSE pass off (vxgl_fpu_guard clears vxgl_ssepass_on) */
+  if(!vx_d3d_gl_presnap_get(&pn,&pm,&pb)){GLuint *w=vxgl_ssepass_snapstore(c,c->verts,c->vertex_size,end,vx_d3d_gl_snap==2);
    if(w){vx_d3d_gl_presnap(w,end,vx_d3d_gl_snap,c->verts);ss_set=1;vxgl_storesnap_stat[0]++;vxgl_storesnap_stat[1]+=end;
     if(lw.creating&&lw.valid){lw.w=w;lw.wn=end;lw.wm=vx_d3d_gl_snap;lw.wverts=c->verts;}}}}
  lw.creating=0; /* .672: the lock stage's grid words are this build's only */
 }
+static void build_vertices(GLcontext *ctx,GLuint start,GLuint end,GLuint newinputs) {
+ {VXT_BEGIN;_tnl_build_vertices(ctx,start,end,newinputs);VXT_END(4);} /* .506 */
+ store_built(ctx,start,end);
+}
+static void built_already(GLcontext *ctx,GLuint start,GLuint end,GLuint newinputs) {(void)newinputs;store_built(ctx,start,end);}
 /* .672 (ACCEL_OPENGL_LOCKDRAW until .674, now always on; with t_draw.c): a lock-wide draw (_tnl_vx855_lw_draw: the whole locked range bound) whose inputs are the
  * last lock-wide run's (the same context, lock, vertex count, every input array's pointer, stride and size, the constant inputs' values,
  * the colour bytes), with no state validated and no state translated since and the store, its layout and the viewport the same, takes
@@ -1066,8 +1161,7 @@ static void build_vertices(GLcontext *ctx,GLuint start,GLuint end,GLuint newinpu
  * a fragment program's fog option or GL_FRONT_AND_BACK. Every run that is not a hit forgets it; vxgl_lockdraw_stat: [0] hits, [1] runs kept */
 int vxgl_gl_lockdraw=1;uint32_t vxgl_lockdraw_stat[2];
 static int lw_ok(GLcontext *ctx,const vxgl_ctx *c) {
- extern int _tnl_vx855_lw_draw;
- return vxgl_gl_lockdraw&&_tnl_vx855_lw_draw&&!c->fallback&&ctx->RenderMode==GL_RENDER&&ctx->Light.ShadeModel==GL_SMOOTH&&!(ctx->Light.Enabled&&ctx->Light.Model.TwoSide)&&
+ return vxgl_gl_lockdraw&&TNL_CONTEXT(ctx)->vx855_lw_draw&&!c->fallback&&ctx->RenderMode==GL_RENDER&&ctx->Light.ShadeModel==GL_SMOOTH&&!(ctx->Light.Enabled&&ctx->Light.Model.TwoSide)&&
   ctx->Polygon.FrontMode==GL_FILL&&ctx->Polygon.BackMode==GL_FILL&&!ctx->VertexProgram._Enabled&&!c->both&&!ctx->FragmentProgram._Current;
 }
 static void lw_key(GLcontext *ctx,const vxgl_ctx *c,vxgl_lw *k) {
@@ -1077,10 +1171,19 @@ static void lw_key(GLcontext *ctx,const vxgl_ctx *c,vxgl_lw *k) {
   k->data[i]=v?(const void*)v->data:0;k->stride[i]=v?v->stride:0;k->size[i]=v?v->size:0;
   if(v&&!v->stride&&v->data){const GLfloat *f=(const GLfloat*)v->data;GLuint j;for(j=0;j<4;j++)k->cur[i][j]=j<v->size?f[j]:0.0F;}else memset(k->cur[i],0,sizeof(k->cur[i]));}
  k->ub=tnl->vx855_ub_active?(const void*)tnl->vx855_ub_ptr:0;
+ /* .837 (E6): the key held VB->AttribPtr's data, but a non-float array is converted into a block usually reused at the same address: inside
+  * one glLockArraysEXT a changed GL_SHORT texcoord array drew the old one. The client arrays (pointer, stride, type, buffer object) are
+  * keyed (.837B: not the conversion's generation, which moves at every converted draw) */
+ {const struct gl_array_object *o=ctx->Array.ArrayObj;const struct gl_client_array *ca[16];GLuint n=0,u;
+  ca[n++]=&o->Vertex;ca[n++]=&o->Normal;ca[n++]=&o->Color;ca[n++]=&o->SecondaryColor;ca[n++]=&o->FogCoord;ca[n++]=&o->Index;ca[n++]=&o->EdgeFlag;
+  for(u=0;u<8&&u<MAX_TEXTURE_COORD_UNITS;u++)ca[n++]=&o->TexCoord[u];
+  for(i=0;i<16;i++){const struct gl_client_array *a=i<n?ca[i]:0;const int on=a&&a->Enabled;
+   k->cap[i]=on?(const void*)a->Ptr:0;k->cab[i]=on?(const void*)a->BufferObj:0;k->cas[i]=on?a->StrideB:0;k->cat[i]=on?a->Type|(GLuint)a->Size<<16:0;}}
 }
 static int lw_same(const vxgl_lw *a,const vxgl_lw *b) {
- return a->ctx==b->ctx&&a->lockgen==b->lockgen&&a->xg==b->xg&&a->count==b->count&&a->vs==b->vs&&a->fvf==b->fvf&&a->verts==b->verts&&!memcmp(a->vp,b->vp,sizeof(a->vp))&&
-  !memcmp(a->data,b->data,sizeof(a->data))&&!memcmp(a->stride,b->stride,sizeof(a->stride))&&!memcmp(a->size,b->size,sizeof(a->size))&&!memcmp(a->cur,b->cur,sizeof(a->cur))&&a->ub==b->ub;
+ return a->ctx==b->ctx&&a->lockgen==b->lockgen&&a->xg==b->xg&&a->count==b->count&&a->vs==b->vs&&a->fvf==b->fvf&&a->verts==b->verts&&vxgl_eqw(a->vp,b->vp,sizeof(a->vp))&&
+  vxgl_eqw(a->data,b->data,sizeof(a->data))&&vxgl_eqw(a->stride,b->stride,sizeof(a->stride))&&vxgl_eqw(a->size,b->size,sizeof(a->size))&&vxgl_eqw(a->cur,b->cur,sizeof(a->cur))&&a->ub==b->ub&&
+  vxgl_eqw(a->cap,b->cap,sizeof(a->cap))&&vxgl_eqw(a->cab,b->cab,sizeof(a->cab))&&vxgl_eqw(a->cas,b->cas,sizeof(a->cas))&&vxgl_eqw(a->cat,b->cat,sizeof(a->cat)); /* .823B (S6): words; .837 (E6); .837B: no conversion generation (a review: it moved at every draw of a non-float position array, so none hit) */
 }
 static void lw_nobuild(GLcontext *ctx,GLuint start,GLuint end,GLuint newinputs) {(void)ctx;(void)start;(void)end;(void)newinputs;}
 static GLboolean lw_run(GLcontext *ctx,struct tnl_pipeline_stage *st) { /* first in the pipeline */
@@ -1094,7 +1197,7 @@ static GLboolean lw_run(GLcontext *ctx,struct tnl_pipeline_stage *st) { /* first
   tnl->Driver.Render.BuildVertices=lw_nobuild;
   if(lw.w&&lw.wverts==c->verts&&vxgl_gl_storesnap){uint32_t pn,pm;const uint8_t *pb;if(!vx_d3d_gl_presnap_get(&pn,&pm,&pb)){vx_d3d_gl_presnap(lw.w,lw.wn,lw.wm,c->verts);ss_set=1;}}
   _tnl_render_stage.run(ctx,(struct tnl_pipeline_stage*)&_tnl_render_stage);
-  tnl->Driver.Render.BuildVertices=build;
+  if(tnl->Driver.Render.BuildVertices==lw_nobuild)tnl->Driver.Render.BuildVertices=build; /* .843 (REVIEW_841K 8e): only if still ours (a switch to the software path inside put its own) */
   return GL_FALSE;}
  lw.valid=0;lw_new.pend=1;
  return GL_TRUE;
@@ -1108,9 +1211,19 @@ static GLboolean lw_mark(GLcontext *ctx,struct tnl_pipeline_stage *st) { /* just
 }
 static const struct tnl_pipeline_stage vxgl_lw_stage={"vxgl lock-wide draws",NULL,NULL,NULL,lw_validate,lw_run};
 static const struct tnl_pipeline_stage vxgl_lwmark_stage={"vxgl lock-wide draws kept",NULL,NULL,NULL,NULL,lw_mark};
+/* .802 (vxgl_fuse.c): the render stage for a draw whose vertices are in the store already. As the pipeline's last two stages: the lock
+ * stage's record of this run, then the render with Mesa's emit left out (the store's grid words made as after an emit). The build is put
+ * back only while it is still ours (a fallback begun inside the render's start has put swrast's in). */
+void vxgl_render_built(GLcontext *ctx) {
+ TNLcontext *tnl=TNL_CONTEXT(ctx);tnl_setup_func build=tnl->Driver.Render.BuildVertices;
+ (void)lw_mark(ctx,0);
+ tnl->Driver.Render.BuildVertices=built_already;
+ _tnl_render_stage.run(ctx,(struct tnl_pipeline_stage*)&_tnl_render_stage);
+ if(tnl->Driver.Render.BuildVertices==built_already)tnl->Driver.Render.BuildVertices=build;
+}
 
-static void render_finish(GLcontext *ctx) {(void)ctx;if(ss_set){vx_d3d_gl_presnap(0,0,0,0);ss_set=0;}} /* the batch stays open (vxgl_hw_flush); v10.500: the store's grid words taken back */
-static void render_primitive(GLcontext *ctx,GLenum prim) {vxgl_raster_primitive(ctx,prim,hwPrim[prim]);}
+static void render_finish(GLcontext *ctx) {if(quad_n)quad_flush(VXGL_CTX(ctx)); /* .846 (3o) */if(ss_set){vx_d3d_gl_presnap(0,0,0,0);ss_set=0;}} /* the batch stays open (vxgl_hw_flush); v10.500: the store's grid words taken back */
+static void render_primitive(GLcontext *ctx,GLenum prim) {if(quad_n)quad_flush(VXGL_CTX(ctx)); /* .846 (3o) */vxgl_raster_primitive(ctx,prim,hwPrim[prim]);}
 static void reset_line_stipple(GLcontext *ctx) {VXGL_CTX(ctx)->stip_count=0;} /* v10.300: swrast's _swrast_ResetLineStipple */
 
 void vxgl_fallback(vxgl_ctx *c,GLuint bit,GLboolean on) {
@@ -1119,17 +1232,17 @@ void vxgl_fallback(vxgl_ctx *c,GLuint bit,GLboolean on) {
   c->fallback|=bit;
   if(!old){vxgl_hw_flush(c);_swsetup_Wakeup(ctx);c->render_index=~0U;c->stats[6]++;
    if(c->stats[6]<=32){ /* v10.336: the condition behind the bits (vxgl_state.c fall_why) */
-    static const char *const wn[11]={"polygon stipple off (ACCEL_OPENGL_PSTIPPLE 0)","smooth points","smooth lines","smooth polygons","with the alpha test on (swrast tests before the coverage)",
-     "line stipple","attenuated points or point sprites","a wide line","a point size other than 1","the texture state","the stage does not carry the coverage alpha"};
+    static const char *const wn[12]={"polygon stipple off (ACCEL_OPENGL_PSTIPPLE 0)","smooth points","smooth lines","smooth polygons","with the alpha test on (swrast tests before the coverage)",
+     "(retired .884: line stipple)","(retired .884: attenuated points)","(retired .884: a wide line)","(retired .884: point size)","the texture state","the stage does not carry the coverage alpha","a fragment program's kill with smoothing or the alpha test"}; /* .884: bits 5-8 never set (the switches folded); bit 11 named */
     char why[400];GLuint k;why[0]=0;
-    for(k=0;k<11;k++)if(c->fall_why&(1U<<k)){if(why[0])strcat(why,", ");strcat(why,wn[k]);}
+    for(k=0;k<12;k++)if(c->fall_why&(1U<<k)){if(why[0])strcat(why,", ");strcat(why,wn[k]);}
     vxgl_log("fallback on: %04lX%s%s%s%s\n",(unsigned long)c->fallback,why[0]?" (":"",why,why[0]?")":"",c->stats[6]==32?" (the first 32 of this context; the count at its end)":"");}}
  } else {
   c->fallback&=~bit;
   if(old&&!c->fallback) {
    _swrast_flush(ctx);
    tnl->Driver.Render.Start=render_start;tnl->Driver.Render.PrimitiveNotify=render_primitive;tnl->Driver.Render.Finish=render_finish;
-   tnl->Driver.Render.BuildVertices=build_vertices;tnl->Driver.Render.CopyPV=_tnl_copy_pv;tnl->Driver.Render.Interp=_tnl_interp;
+   tnl->Driver.Render.BuildVertices=build_vertices;tnl->Driver.Render.CopyPV=copy_pv_extras;tnl->Driver.Render.Interp=interp_extras;
    tnl->Driver.Render.ResetLineStipple=reset_line_stipple;
    _tnl_invalidate_vertex_state(ctx,~0);_tnl_invalidate_vertices(ctx,~0);
    _tnl_install_attrs(ctx,c->attrs,c->attr_count,c->ViewportMatrix.m,0);
@@ -1151,7 +1264,7 @@ void vxgl_fallback_bits(vxgl_ctx *c,GLuint mask,GLuint bits) {
 /* v10.501 (ACCEL_OPENGL_UBCOLOR, t_draw.c): whether a draw's byte colours may stay bytes: only the vertex emit reads them (no lighting, no
  * program, the engine drawing; the SSE pass takes lit draws only); run_pipeline converts them after all when this draw turns out to go to
  * software (its fallbacks are decided there), and the pass converts them before reading */
-int vxgl_gl_ubcolor=1;
+GLuint vxgl_both_soft; /* .882 (R10-170): GL_FRONT_AND_BACK draws whose front pass swrast drew */
 extern int _tnl_vx855_ubcolor;extern int (*_tnl_vx855_ub_ok)(GLcontext*);extern void _tnl_vx855_ub_float(GLcontext*);
 static int ub_ok(GLcontext *ctx) {
  vxgl_ctx *c=VXGL_CTX(ctx);
@@ -1161,15 +1274,16 @@ static void run_pipeline_t(GLcontext *ctx);
 static void run_pipeline(GLcontext *ctx) {VXT_BEGIN;run_pipeline_t(ctx);VXT_END(0);} /* .506 */
 static void run_pipeline_t(GLcontext *ctx) {
  vxgl_ctx *c=VXGL_CTX(ctx);
- {extern int _tnl_vx855_cva_hit;_tnl_vx855_cva_hit=0;} /* .506: set by this run's vertex stage only */
  vxgl_engine_lock(); /* render start to finish: the core's vertex buffer (vx_d3d_gl_begin) and batch are this context's throughout */
+ TNL_CONTEXT(ctx)->vx855_cva_hit=0; /* .506: set by this run's vertex stage only; .837 (the advisor's MASTER_836D L14): under the engine lock (another drawing thread's run could clear it mid-way) */
+ if(c->fb&&c->fb_made!=c->fb->made)vxgl_core_targets(c); /* .873 (CRITIQUE_R10_869_U2 R10-31): the window's surfaces made again by another thread (a SwapBuffers with no current context, vxgl_fb_validate(0,f)): the core's targets refreshed before anything is drawn (it drew to the old target, which may be someone else's memory now) */
  if(vxgl_batch_ctx!=c){vxgl_hw_flush(0);vxgl_batch_ctx=c;} /* v10.288 (review): another context's batch is sent by that context (the core's own flush would send it through this one: this context's window settled, not the one drawn into) */
  if(c->new_state)vxgl_translate_state(c);
  /* v10.317: the engine draws into the front surface (vxgl_state.c): filled from the window again after a swap; a surface made again or gone
   * since the state was translated is looked at again (the core's target is its offset) */
  if(c->front_hw&&c->fb){if(!(c->fb->fstate&1)){vxgl_hw_flush(c);if(!vxgl_front_load(c->fb)){c->new_state|=VXGL_STATE_MASK;vxgl_translate_state(c);}} /* .705 (a review of .703): a front not loaded (its copy and fill failed) is not drawn by the engine: the state again, whose test loads it or takes the engine off the front */
-  if(!c->fb->front||c->fb->fsoft||!c->fb->sfront.format||memcmp(&c->core.target,&c->fb->sfront,sizeof(vx3dn_surface))){c->new_state|=VXGL_STATE_MASK;vxgl_translate_state(c);}}
- if(c->fb&&c->fb->zdirty&&vxgl_z_written(c->fb))c->fb->zdirty=0; /* v10.301 (review): a notice that failed goes before the next engine draw */
+  if(!c->fb->front||c->fb->fsoft||!c->fb->sfront.format||VXGL_SURF_NE(&c->core.target,&c->fb->sfront)){c->new_state|=VXGL_STATE_MASK;vxgl_translate_state(c);}} /* .886 (CRITIQUE_884 S96, live A/B S96): by words, as S77's other surface compares */
+ if(c->fb&&c->fb->zdirty){vxgl_hw_flush(c);if(vxgl_z_written(c->fb))c->fb->zdirty=0;} /* v10.301 (review): a notice that failed goes before the next engine draw; .843 (M2): after the queue */
  /* v10.342 (review): when it failed again the engine's Coarse Z records may still be the old depth: a draw that tests depth on the engine
   * stays in software until the notice goes through (the flag stays set; it is tried again at every draw) */
  {int bad=c->fb&&c->fb->zdirty&&!c->rtt&&c->gl.Depth.Test&&c->core.depth.format;
@@ -1189,22 +1303,24 @@ static void run_pipeline_t(GLcontext *ctx) {
     if((c->fall_pt&&(pts||(tri&&pm)))||(c->fall_ln&&(lns||(tri&&lm))))bad=1;}}
   /* v10.353: smooth points / lines tested here (c->aa_atest): the draw's points and lines alone (the engine's alpha test is off for them),
    * filled polygons, both ends of each line with one alpha (lighting off: the colours as given), one target */
-  if(!bad&&c->aa_atest){int pl=0,other=0;
+  if(!bad&&c->aa_atest){int pl=0,other=0,sln=0;
    if(ctx->Polygon.FrontMode!=GL_FILL||ctx->Polygon.BackMode!=GL_FILL||c->both)bad=1;
-   for(i=0;i<VB->PrimitiveCount&&!bad;i++){GLenum m=VB->Primitive[i].mode;if(m==GL_POINTS||m==GL_LINES||m==GL_LINE_LOOP||m==GL_LINE_STRIP)pl=1;else other=1;}
+   for(i=0;i<VB->PrimitiveCount&&!bad;i++){GLenum m=VB->Primitive[i].mode;const int pt=m==GL_POINTS,ln=m==GL_LINES||m==GL_LINE_LOOP||m==GL_LINE_STRIP;
+    if((pt&&c->aa_point)||(ln&&c->aa_line)){pl=1;if(ln)sln=1;}else other=1;} /* .817 (first audit H12): a point counts as smooth only with point smoothing on, a line only with line smoothing (the other kind keeps the engine's alpha test) */
    if(pl&&other)bad=1;
-   if(!bad&&pl&&c->aa_line){const GLvector4f *col;_tnl_vx855_ub_float(ctx);col=VB->ColorPtr[0]; /* v10.501: the floats */
-    if(ctx->Light.Enabled||!col)bad=1;
-    else if(col->stride&&col->size>=4&&VB->Count>1){ /* (fewer than 4 components: the alpha is 1 throughout) */GLuint k;const GLubyte *p=(const GLubyte*)col->data;GLfloat a0=((const GLfloat*)p)[3];
+   if(!bad&&sln){const GLvector4f *col; /* .900L (R18_900K R01ge B6): when the draw has smooth lines (it tested line smoothing being on: a points-only draw went through the lines' alpha test) */_tnl_vx855_ub_float(ctx);col=VB->ColorPtr[0]; /* v10.501: the floats */
+    if(ctx->Light.Enabled||ctx->VertexProgram._Enabled||!col)bad=1; /* .817 (first audit M8): a vertex program makes the alpha */
+    else if(col->stride&&col->size>=4&&VB->Count>1){ /* (fewer than 4 components: the alpha is 1 throughout) */GLuint k;const GLubyte *p=(const GLubyte*)col->data;GLfloat a0=((const GLfloat*)p)[3];int a0n=1; /* .886 (S96; T887 noise, kept: .888): a0 from the first vertex a line uses (an unused vertex 0 with another alpha sent smooth lines to software for nothing) */
      for(i=0;i<VB->PrimitiveCount&&!bad;i++){GLenum m=VB->Primitive[i].mode;if(m!=GL_LINES&&m!=GL_LINE_LOOP&&m!=GL_LINE_STRIP)continue;
       for(k=VB->Primitive[i].start;k<VB->Primitive[i].start+VB->Primitive[i].count;k++){const GLuint e=VB->Elts?VB->Elts[k]:k; /* .729 (review of .723, #3): an indexed draw's positions are places in Elts */
+       if(e<VB->Count&&a0n){a0=((const GLfloat*)(p+e*col->stride))[3];a0n=0;}
        if(e<VB->Count&&((const GLfloat*)(p+e*col->stride))[3]!=a0){bad=1;break;}}}}}
    c->atest_off=!bad&&pl;}
   else c->atest_off=0;
   if(bad!=((c->fallback&VXGL_FB_PRIMSTATE)!=0))vxgl_fallback(c,VXGL_FB_PRIMSTATE,bad?GL_TRUE:GL_FALSE);}
 
  if(c->fallback||ctx->RenderMode!=GL_RENDER)_tnl_vx855_ub_float(ctx); /* v10.501: software reads the colours as floats */
- if(c->fallback){GLuint k;c->stats[3]++;for(k=0;k<17;k++)if(c->fallback&(1U<<k))c->fb_draws[k]++;for(k=0;k<11;k++)if(c->fall_why&(1U<<k))c->fb_why_draws[k]++;} /* v10.500: by bit and reason */
+ if(c->fallback){GLuint k;c->stats[3]++;for(k=0;k<17;k++)if(c->fallback&(1U<<k))c->fb_draws[k]++;for(k=0;k<12;k++)if(c->fall_why&(1U<<k))c->fb_why_draws[k]++;} /* v10.500: by bit and reason */
  if(vxgl_framelog&&c->fl_after_clear&&c->fl_len<(int)sizeof(c->fl_buf)-140){GLcontext *g=&c->gl; /* v10.343: the first draw after a clear: its depth state */
 
   c->fl_len+=_snprintf(c->fl_buf+c->fl_len,sizeof(c->fl_buf)-1-c->fl_len," draw[%s test %d func %X mask %d range %.3f-%.3f zsurf %lX/%lu tgt %lX]",c->fallback?"sw":"hw",(int)g->Depth.Test,(unsigned)g->Depth.Func,(int)g->Depth.Mask,
@@ -1215,20 +1331,31 @@ static void run_pipeline_t(GLcontext *ctx) {
   * choice follows only the hint, t_context.c): fogged twice in software, and coordinates sent to the engine as factors under NICEST.
   * Coordinates when swrast draws and wants them, factors otherwise; set here, after every fallback of this draw is known. */
  TNL_CONTEXT(ctx)->_DoVertexFog=!(c->fallback&&(ctx->FragmentProgram._Current||ctx->Hint.Fog==GL_NICEST));
- {GLuint st0=c->stip_count;
+ {GLuint st0=c->stip_count;static struct vertex_buffer vb_in; /* .817 (H13) */
   /* v10.353: a fragment program's fog option: tnl's fog stage runs only with GL_FOG and in its mode; for the engine's draw, GL_FOG on in the
    * option's mode meanwhile (no state is validated in between: the pipeline's stages read them as they run) */
   const struct gl_fragment_program *ffp=ctx->FragmentProgram._Current;GLboolean fog_en=ctx->Fog.Enabled;GLenum fog_mode=ctx->Fog.Mode;
   int fog_swap=!c->fallback&&ffp&&ffp->Base.Target==GL_FRAGMENT_PROGRAM_ARB&&ffp->FogOption!=GL_NONE&&(!fog_en||fog_mode!=ffp->FogOption);
   if(fog_swap){ctx->Fog.Enabled=GL_TRUE;ctx->Fog.Mode=ffp->FogOption;}
   if(c->atest_off&&!c->fallback){vxgl_hw_flush(c);c->core.state.rs[15]=0;vx_d3d_gl_state();} /* v10.353: tested per primitive (aa_point, aa_line) */
-  {VXGL_PROF_BEGIN;_tnl_run_pipeline(ctx);VXGL_PROF_END(1);}
+  /* .817 (first audit H13): vb_in, the inputs as bound, for GL_FRONT_AND_BACK's second run (the stages put their outputs in VB->AttribPtr[]: the second run applied the texture matrix, the fog coordinates and our own stages to the first run's outputs) */
+  if(c->both&&!c->fallback&&c->fb)vb_in=TNL_CONTEXT(ctx)->vb;
+  c->prim_draw=1;{VXGL_PROF_BEGIN;pl_run(ctx);VXGL_PROF_END(1);}c->prim_draw=0; /* .845 (review): vxgl_span_start leaves out only primitives (not a clear or accum) */
   if(c->atest_off&&!c->fallback){vxgl_hw_flush(c);c->core.state.rs[15]=ctx->Color.AlphaEnabled?1:0;vx_d3d_gl_state();}
   /* v10.340: GL_FRONT_AND_BACK: the same draw again into the front surface (the line stipple from where it began), then the back again
    * as the target for the next draw */
   if(c->both&&!c->fallback&&c->fb) {
    c->stip_count=st0;c->both_front=1;c->new_state|=VXGL_STATE_MASK;vxgl_translate_state(c);
-   if(c->both&&c->front_hw&&!c->fallback){{VXGL_PROF_BEGIN;_tnl_run_pipeline(ctx);VXGL_PROF_END(1);}c->fb->fstate|=3;}
+   if(c->both&&c->front_hw&&!c->fallback){TNL_CONTEXT(ctx)->vb=vb_in;{VXGL_PROF_BEGIN;pl_run(ctx);VXGL_PROF_END(1);}c->fb->fstate|=3;} /* .817 (H13): from the same inputs */
+   else if(c->fallback){struct gl_framebuffer *dfb=ctx->DrawBuffer; /* .882 (CRITIQUE_R12_880B R10-170): the front pass cannot go to the engine (its translation fell
+     * back, or the front left video memory): the front drawn by swrast alone (the back has the draw), not left without it */
+    if(dfb&&dfb->_NumColorDrawBuffers[0]==2&&dfb->_ColorDrawBuffers[0][0]==dfb->Attachment[BUFFER_FRONT_LEFT].Renderbuffer){const GLbitfield bm=dfb->_ColorDrawBufferMask[0];TNLcontext *tl=TNL_CONTEXT(ctx);const GLboolean dvf=tl->_DoVertexFog;
+     if(fog_swap){ctx->Fog.Enabled=fog_en;ctx->Fog.Mode=fog_mode;} /* (swrast does the program's fog option itself) */
+     dfb->_NumColorDrawBuffers[0]=1;dfb->_ColorDrawBufferMask[0]=BUFFER_BIT_FRONT_LEFT;_tnl_vx855_ub_float(ctx);
+     tl->_DoVertexFog=!(ctx->FragmentProgram._Current||ctx->Hint.Fog==GL_NICEST);tl->vb=vb_in;
+     c->prim_draw=1;{VXGL_PROF_BEGIN;pl_run(ctx);VXGL_PROF_END(1);}_swrast_flush(ctx);c->prim_draw=0; /* (review of .882: span_start's guard for primitives, as the first pass) */
+     dfb->_NumColorDrawBuffers[0]=2;dfb->_ColorDrawBufferMask[0]=bm;tl->_DoVertexFog=dvf;vxgl_both_soft++;
+     if(fog_swap){ctx->Fog.Enabled=GL_TRUE;ctx->Fog.Mode=ffp->FogOption;}}}
    c->both_front=0;c->new_state|=VXGL_STATE_MASK;vxgl_translate_state(c);
   }
   if(fog_swap){ctx->Fog.Enabled=fog_en;ctx->Fog.Mode=fog_mode;}}
@@ -1254,7 +1381,8 @@ static GLboolean proj_run(GLcontext *ctx,struct tnl_pipeline_stage *st) {
   if(c->proj_size)_mesa_vector4f_free(&c->proj_store);
   c->proj_store=t;c->proj_size=(int)want;}
  d=(GLfloat(*)[4])c->proj_store.start;p=(const GLubyte*)in->data;
- for(i=0;i<n;i++,p+=in->stride){const GLfloat *f=(const GLfloat*)p;d[i][0]=f[0];d[i][1]=in->size>1?f[1]:0.0F;d[i][2]=in->size>3?f[3]:1.0F;d[i][3]=1.0F;}
+ {const int h1=in->size>1,h3=in->size>3; /* .886 (S96; T887 noise, kept: .888): the size tests made once, outside the loop */
+  for(i=0;i<n;i++,p+=in->stride){const GLfloat *f=(const GLfloat*)p;d[i][0]=f[0];d[i][1]=h1?f[1]:0.0F;d[i][2]=h3?f[3]:1.0F;d[i][3]=1.0F;}}
  c->proj_store.size=3;c->proj_store.count=n;c->proj_store.stride=4*sizeof(GLfloat);c->proj_store.flags|=VEC_SIZE_3;
  VB->AttribPtr[_TNL_ATTRIB_TEX0+u]=&c->proj_store;VB->TexCoordPtr[u]=&c->proj_store;
  return GL_TRUE;
@@ -1276,8 +1404,9 @@ static GLboolean xf_run(GLcontext *ctx,struct tnl_pipeline_stage *st) {
    if(c->xf_size[s])_mesa_vector4f_free(&c->xf_store[s]);
    c->xf_store[s]=t;c->xf_size[s]=(int)want;}
   d=(GLfloat(*)[4])c->xf_store[s].start;p=(const GLubyte*)in->data;
-  for(i=0;i<n;i++,p+=in->stride){const GLfloat *f=(const GLfloat*)p;GLfloat q=in->size>3?f[3]:1.0F,t=in->size>1?f[1]:0.0F;
-   d[i][0]=c->tex_xf[s].sa*f[0]+c->tex_xf[s].sb*q;d[i][1]=c->tex_xf[s].ta*t+c->tex_xf[s].tb*q;d[i][2]=in->size>2?f[2]:0.0F;d[i][3]=q;}
+  {const GLfloat sa=c->tex_xf[s].sa,sb=c->tex_xf[s].sb,ta=c->tex_xf[s].ta,tb=c->tex_xf[s].tb;const int h1=in->size>1,h2=in->size>2,h3=in->size>3; /* .886 (S96): the four coefficients and the size tests out of the loop */
+   for(i=0;i<n;i++,p+=in->stride){const GLfloat *f=(const GLfloat*)p;GLfloat q=h3?f[3]:1.0F,t=h1?f[1]:0.0F;
+    d[i][0]=sa*f[0]+sb*q;d[i][1]=ta*t+tb*q;d[i][2]=h2?f[2]:0.0F;d[i][3]=q;}}
   sz=in->size<2?2:in->size;
   c->xf_store[s].size=sz;c->xf_store[s].count=n;c->xf_store[s].stride=4*sizeof(GLfloat);
   c->xf_store[s].flags=(c->xf_store[s].flags&~VEC_SIZE_4)|(sz==2?VEC_SIZE_2:sz==3?VEC_SIZE_3:VEC_SIZE_4);
@@ -1287,6 +1416,7 @@ static GLboolean xf_run(GLcontext *ctx,struct tnl_pipeline_stage *st) {
 }
 static const struct tnl_pipeline_stage vxgl_texxf_stage={"vxgl padded texture coordinates",NULL,NULL,NULL,NULL,xf_run};
 static const struct tnl_pipeline_stage *vxgl_pipeline[]={&vxgl_lw_stage, /* .672: a lock-wide draw from the last one's results (GL_TRUE when it does not apply) */&vxgl_ssepass_stage, /* v10.487: a display list's draw in one SSE pass (vxgl_ssepass.c); GL_TRUE when it does not apply */
+ &vxgl_fuse_stage, /* .802: the draws the pass leaves, lit or unlit, in one kernel pass a vertex (vxgl_fuse.c); GL_TRUE when it does not apply */
  &_tnl_vertex_transform_stage,&_tnl_normal_transform_stage,&_tnl_lighting_stage,
  &_tnl_fog_coordinate_stage,&_tnl_texgen_stage,&_tnl_texture_transform_stage,&_tnl_point_attenuation_stage,&_tnl_vertex_program_stage,
  &vxgl_texxf_stage,&vxgl_proj_stage,&vxgl_lwmark_stage,&_tnl_render_stage,NULL};
@@ -1294,16 +1424,16 @@ GLboolean vxgl_create_tnl(GLcontext *ctx) {return _tnl_CreateContextWithPipeline
 void vxgl_init_tri_funcs(GLcontext *ctx) {
  vxgl_ctx *c=VXGL_CTX(ctx);TNLcontext *tnl=TNL_CONTEXT(ctx);static int first=1;
  if(first){init_rast_tab();strips_install();first=0;}
- _tnl_vx855_ub_ok=ub_ok;_tnl_vx855_ubcolor=vxgl_gl_ubcolor; /* v10.501 */
+ _tnl_vx855_ub_ok=ub_ok;_tnl_vx855_ubcolor=1; /* v10.501 */
  tnl->Driver.RunPipeline=run_pipeline;
  tnl->Driver.Render.Start=render_start;tnl->Driver.Render.Finish=render_finish;tnl->Driver.Render.PrimitiveNotify=render_primitive;
  tnl->Driver.Render.ResetLineStipple=reset_line_stipple;tnl->Driver.Render.BuildVertices=build_vertices;
- tnl->Driver.Render.CopyPV=_tnl_copy_pv;tnl->Driver.Render.Interp=_tnl_interp;
+ tnl->Driver.Render.CopyPV=copy_pv_extras;tnl->Driver.Render.Interp=interp_extras; /* .802 */
  _tnl_init_vertices(ctx,ctx->Const.MaxArrayLockSize+12,(6+2*ctx->Const.MaxTextureUnits)*sizeof(GLfloat));
  c->verts=(GLubyte*)tnl->clipspace.vertex_buf;
  if(!c->verts)return;
  c->render_index=~0U;
  c->attr_count=0;
  EMIT_ATTR(_TNL_ATTRIB_POS,EMIT_4F_VIEWPORT);EMIT_ATTR(_TNL_ATTRIB_COLOR0,EMIT_4UB_4F_BGRA);
- c->vertex_size=_tnl_install_attrs(ctx,c->attrs,c->attr_count,c->ViewportMatrix.m,0);c->vs_rcp=c->vertex_size?1.0F/(GLfloat)c->vertex_size:0.0F;c->fvf=0x44;c->coloroffset=4;
+ c->vertex_size=_tnl_install_attrs(ctx,c->attrs,c->attr_count,c->ViewportMatrix.m,0);c->vs_rcp=c->vertex_size?1.0F/(GLfloat)c->vertex_size:0.0F;c->vcap=verts_cap_x(c); /* .871 (S25) */c->fvf=0x44;c->coloroffset=4;
 }

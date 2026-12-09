@@ -20,6 +20,17 @@ void vxc_cpuid(unsigned long leaf, unsigned long *out);
 void vxc_rdmsr(unsigned long msr, unsigned long *out);
 #pragma aux vxc_rdmsr = 0x0F 0x32 0x89 0x06 0x89 0x56 0x04 parm [ecx] [esi] modify exact [eax edx];
 
+/* .878 (RESPONSE_878 94d: the VX900's VXTLP ran 16-17% faster in one step, CPU and all: a clock that moved, not the driver): the
+ * processor's current performance state, IA32_PERF_STATUS (MSR 198h), only where CPUID says Enhanced SpeedStep / PowerSaver (leaf 1
+ * ECX bit 7: the C7 and the Nano) and MSRs (EDX bit 5); out[0] the low word (bits 15:8 the bus ratio now on these processors), out[1]
+ * the high word, out[2] 1 when read, else all 0 (no MSR read that could fault) */
+void VX_perf_status(unsigned long *out) {
+ unsigned long q[4];out[0]=out[1]=out[2]=0;
+ if(!vxc_has_cpuid())return;
+ vxc_cpuid(0,q);if(q[0]<1)return;
+ vxc_cpuid(1,q);if(!(q[3]&(1UL<<5))||!(q[2]&(1UL<<7)))return;
+ vxc_rdmsr(0x198UL,q);out[0]=q[0];out[1]=q[1];out[2]=1;
+}
 void VX_cache_report(vx_cache_report *r) {
  unsigned long q[4], i, n;
  unsigned char *z=(unsigned char*)r;
@@ -53,8 +64,8 @@ void VX_cache_report(vx_cache_report *r) {
   for(k=0;k<4;k++) {
    unsigned long e=0;
    if(pg[k]>=pages) continue;
-   if(k && pg[k]==pg[k-1]) continue;
-   _CopyPageTable(base+pg[k],1,(DWORD*)&e,0);
+   if(r->pte_count && pg[k]==r->pte_page[r->pte_count-1]) continue; /* .900L (R18_900K O03 B10): against the last one reported (a skipped one between: 257 pages gave page 256 twice) */
+   if(!_CopyPageTable(base+pg[k],1,(DWORD*)&e,0)) e=0xFFFFFFFFUL; /* .843 (REVIEW_841K 10a 6): the service failed (it read as a PTE of 0, "not present") */
    r->pte_page[r->pte_count]=pg[k]; r->pte[r->pte_count]=e; r->pte_count++;
   }
  }
@@ -66,13 +77,17 @@ void VX_cache_report(vx_cache_report *r) {
 static unsigned long vx_mtrr_test_active;
 unsigned long VX_cache_set(unsigned long type) {
  unsigned long st;
- if(!vx_mtrr_called || !vx_mtrr_size || type>3UL) return 0xFFFFFFFFUL;
+ if(!vx_mtrr_called || vx_mtrr_status || !vx_mtrr_size || type>3UL) return 0xFFFFFFFFUL; /* .900L (R18_900K O03 B8): the driver's own setting must have worked (status 0), not only been tried */
  st=MTRR_SetPhysicalCacheTypeRange(vx_mtrr_base,0,vx_mtrr_size,type);
  if(!st) vx_mtrr_test_active=(type!=2UL); /* v10.330 (review #51): only when the service changed the type */
  return st;
 }
-void VX_cache_restore(void) {
- if(vx_mtrr_test_active) VX_cache_set(2UL);
+/* .900L (R18_900K O03 B9): the restore's status answered (0 put back; a failed one keeps the test marked active, so the next close tries again) */
+unsigned long vx_cache_restore_fails; /* .900L (O03 B9): restores the service refused (the test type left in force; the close path tries again: vxd_main.c) */
+unsigned long VX_cache_restore(void) {
+ unsigned long st=0;
+ if(vx_mtrr_test_active){st=VX_cache_set(2UL);if(st)vx_cache_restore_fails++;}
+ return st;
 }
 /* v10.283: the memory type the variable MTRRs give a physical address (0 UC, 1 WC, 4 WT, 5 WP, 6 WB; UC wins over the others, WT over
  * WB; no range: the default type), 0xFF when the MTRRs cannot be read. Read-only. */
@@ -88,7 +103,7 @@ unsigned long VX_cache_type_at(unsigned long phys) {
   vxc_rdmsr(0x200UL+2*i,b); vxc_rdmsr(0x200UL+2*i+1,m);
   if(!(m[0]&0x800UL)) continue;
   if((phys&m[0]&0xFFFFF000UL)!=(b[0]&m[0]&0xFFFFF000UL)) continue;
-  if(b[1]&m[1]) continue; /* .728 (Gemini review #21): the range's bits above 4 GB (phys is below 4 GB: its are 0) */
+  if(b[1]&m[1]) continue; /* .728 (outside review #21): the range's bits above 4 GB (phys is below 4 GB: its are 0) */
   if((b[0]&0xFF)==0) return 0;
   if(t==0xFFFFUL||((b[0]&0xFF)==4&&t==6)) t=b[0]&0xFF;
  }

@@ -78,8 +78,10 @@ int main(void) {
    memcpy(&q,&keep,sizeof(q));m=rng();
    if(m&1){q.tex.enable=1;q.tex.surface.offset=0x100000;q.tex.surface.width=q.tex.surface.height=8u<<(rng()%3);q.tex.surface.pitch=q.tex.surface.width*4;q.tex.surface.format=rng()%8;q.tex.filter=rng()%5;q.tex.address_u=rng()%4;q.tex.address_v=rng()%4;}
    if(m&2){q.shader.count=1+rng()%3;for(j=0;j<12;j++)q.shader.words[j]=rng();q.shader.kflags=rng()%4;}
-   if(m&4){q.stages.units=rng()%4;q.stages.layout=rng()%3;q.stages.ps=rng()%2;q.stages.ntau=rng()%3;q.stages.c22=rng()%2;q.stages.set[1]=rng()%2;
-    q.stages.unit[0].surface=q.tex.surface;q.stages.unit[0].surface.offset=0x120000;q.stages.unit[1].surface=q.stages.unit[0].surface;}
+   if(m&4){q.stages.units=rng()%5;q.stages.layout=rng()%3;q.stages.ps=rng()%2;q.stages.ntau=rng()%5;q.stages.c22=rng()%2;q.stages.set[1]=rng()%2;q.stages.set[3]=rng()%4; /* .877 (REVIEW_877A 4): four units, the wide form, unit 3's fields */
+    q.stages.unit[0].surface=q.tex.surface;q.stages.unit[0].surface.offset=0x120000;q.stages.unit[1].surface=q.stages.unit[0].surface;q.stages.unit[2].surface=q.stages.unit[0].surface;
+    q.stages.ulayout[2]=rng()%3;q.stages.umip[2]=rng()%3;q.stages.border[3]=rng();
+    if(rng()&1){uint32_t s,n=1+rng()%4;q.pre.on=VX3DN_PRE_WIDE;q.stages.s3=n<<8;for(s=0;s<n;s++)q.stages.s3|=(rng()%4)<<(12+2*s);}}
    if(m&8){q.ext.prim=rng()%3;}
    if(m&16){q.ext.stencil=rng()%2;q.depth.offset=0x200000;q.depth.pitch=256;q.depth.width=64;q.depth.height=64;q.depth.format=(rng()&1)?VX3DN_D24S8:VX3DN_D16;q.z_enable=rng()%2;q.z_write=rng()%2;q.z_func=1+rng()%8;}
    if(m&32){q.blend=rng()%2;q.raster.blend_src=rng()%12;q.raster.blend_dst=rng()%12;q.raster.alpha_func=rng()%9;q.raster.alpha_ref=rng()%256;}

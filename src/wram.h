@@ -81,27 +81,11 @@ typedef union _pixel_32_t
 	} c;
 } pixel_32_t;
 
-typedef DWORD pixel_16_t;
-typedef BYTE pixel_8_t;
-
-typedef union _bitmap_ptr_t
-{
-	pixel_32_t *px32;
-	pixel_16_t *px16;
-	pixel_8_t *px8;
-	flat_t flat;
-} bitmap_ptr_t;
 
 #define CURSOR_DMAX 32
 #define CURSOR_CB (CURSOR_DMAX*CURSOR_DMAX*sizeof(DWORD))
 
 #define WRAM_FB_TOP 0x3000
-
-#define MODE_32 0
-#define MODE_24 1
-#define MODE_16 2
-#define MODE_15 3
-#define MODE_8  4
 
 typedef struct _wram_t
 {
@@ -132,8 +116,6 @@ typedef struct _wram_t
 			LONG  cursor_spotx;
 			LONG  cursor_spoty;
 			DWORD gamma_enable;
-			DWORD fbmin;
-			DWORD fbmax;
 		} s;
 	} regs;
 	BYTE extradata[2048]; // current used for fbhda
@@ -144,33 +126,12 @@ typedef struct _wram_t
 	} cursor;
 } wram_t;
 
-#define BLIT_MAX_BUFS 3
-
-typedef struct _blit_t
-{
-	flat_t base;
-	bitmap_ptr_t dst[BLIT_MAX_BUFS];
-	DWORD dst_mode;
-	DWORD dst_w;
-	DWORD dst_h;
-	DWORD dst_padx;
-	DWORD dst_pady;
-	DWORD dst_pitch;
-	DWORD dst_scans;
-	DWORD src_sx;
-	DWORD src_ex;
-	DWORD src_sy;
-	DWORD src_ey;
-	DWORD num_changes;
-} blit_t;
 
 #pragma pack(pop)
 
 extern wram_t *wram;
 
 BOOL wram_init(DWORD bytes);
-void wram_blit(blit_t *blit);
-void wram_changes(blit_t *blit, DWORD sx, DWORD sy, DWORD ex, DWORD ey);
 
 #define WRAM_MIN_MB 4
 

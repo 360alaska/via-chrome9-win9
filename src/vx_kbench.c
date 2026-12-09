@@ -1,8 +1,8 @@
-/* VXKBENCH v2.0 (driver .768, R1: the T&L reworked): the driver's position kernels are tnq_gpos (staged places, with clip codes) and tnq_pos (a vertex
+/* VXKBENCH v2.0 (driver .768, R1: the T&L reworked): the driver's position kernels are tnq_gpos2 (staged places, with clip codes) and tnq_pos (a vertex
  * range read in place into records, no codes): timed beside the two kernels they replace (tnk_pos and tnk_pos_o of .746-.767, kept for this tool
  * only: src/vx_kbench_old.asm), each on the frame its build of the driver makes (R1: the window folded into the matrix and 1/w by estimate and
- * two Newton steps; .767: clip coordinates and a divide), the same picture; tnq_lit4 (the lights in the mesh's own space) beside tnk_light;
- * cold, the staged kernels, the driver's gather with tnq_gpos, and tnq_pos straight from the vertices. The cut-down copies of the old kernels
+ * two Newton steps; .767: clip coordinates and a divide), the same picture; tnq_lit4p (the lights in the mesh's own space) beside tnk_light;
+ * cold, the staged kernels, the driver's gather with tnq_gpos2, and tnq_pos straight from the vertices. The cut-down copies of the old kernels
  * (v1.7) and the outputs moved off a 16-byte line (v1.9) are gone: T749B closed the first, and R1's kernels store the clip arrays with aligned
  * operands. The frames are src/vx_kbench_frame.inc (tests/test_kbench_frame.c runs every row on the host).
  * VXKBENCH v1.9 (driver .751): the position kernel cold with its outputs 0-12 bytes off a 16-byte line. VXKBENCH v1.8 (driver .750): sweep, a kernel's place within a 64-byte line. VXKBENCH v1.7 (.749B, the tool only): the position kernels beside five cut-down copies each (divide, clip-array stores, record stores).
@@ -31,9 +31,9 @@
 #include <stddef.h>
 #define VX_TNK_FRAME_ONLY
 #include "vx_d3d_tnl_soa.inc"
-extern void __cdecl tnq_gpos(tnk_frame *f);
+extern void __cdecl tnq_gpos2(tnk_frame *f);
 extern void __cdecl tnq_pos(tnk_frame *f);
-extern void __cdecl tnq_lit4(tnk_frame *f);
+extern void __cdecl tnq_lit4p(tnk_frame *f);
 extern void __cdecl tnk_old_pos(tnk_frame *f);   /* VXKBENCH only (src/vx_kbench_old.asm): .746-.767's tnk_pos, the C7 family's */
 extern void __cdecl tnk_old_pos_o(tnk_frame *f); /* and tnk_pos_o, every other processor's */
 extern void __cdecl tnk_light(tnk_frame *f);
@@ -50,7 +50,7 @@ static void cpu0(DWORD *v);
 static double now(void) {DWORD t[2];tsc(t);return (double)t[1]*4294967296.0+(double)t[0];}
 #include "vx_kbench_frame.inc" /* v2.0: NV, the arrays, base_frame, set_case */
 static uint8_t fmem[2][sizeof(tnk_frame)+16];static tnk_frame *F,*F0;
-extern void __cdecl tnk_splight(tnk_frame *f);
+extern void __cdecl tnk_splight_b(tnk_frame *f); /* .900D: the _b build (S190 hard-coded, _a deleted) */
 typedef void (__cdecl *kfn)(tnk_frame *);
 enum {FAM_POS,FAM_RANGE,FAM_LIGHT,FAM_LIGHT_K,FAM_PLIGHT,FAM_SPLIGHT,FAM_N};
 /* old: the row runs on the frame .767 made (set_case's old); only: the cases the kernel serves, by case number's bit (0: all of its family's).
@@ -59,10 +59,10 @@ typedef struct {int fam;const char *name;kfn fn;int old;DWORD only;} variant;
 extern void __cdecl tnk_light_h(tnk_frame *f);
 #define QL_CASES ((1UL<<1)|(1UL<<16)|(1UL<<17)|(1UL<<2)) /* tnq_lit's lighting: directional lights alone, no fog (tn_soa_prepare_b) */
 static const variant V[]={
- {FAM_POS,"tnq_gpos (R1: 1/w by estimate)",tnq_gpos,0,0},{FAM_POS,"tnk_pos (.767, C7 family: divide)",tnk_old_pos,1,0},{FAM_POS,"tnk_pos_o (.767, others: divide)",tnk_old_pos_o,1,0},
+ {FAM_POS,"tnq_gpos2 (R1: 1/w by estimate)",tnq_gpos2,0,0},{FAM_POS,"tnk_pos (.767, C7 family: divide)",tnk_old_pos,1,0},{FAM_POS,"tnk_pos_o (.767, others: divide)",tnk_old_pos_o,1,0},
  {FAM_RANGE,"tnq_pos (R1: a range in place)",tnq_pos,0,0},
- {FAM_LIGHT,"tnq_lit4 (R1: mesh-space lights)",tnq_lit4,0,QL_CASES},{FAM_LIGHT,"tnk_light (pack4)",tnk_light,0,0},{FAM_LIGHT,"tnk_light_h (.742; Nano: normalized)",tnk_light_h,0,0},{FAM_LIGHT_K,"tnk_light_k (pack4)",tnk_light_k,0,0},
- {FAM_PLIGHT,"tnk_plight",tnk_plight,0,0},{FAM_SPLIGHT,"tnk_splight (hand-written, .748)",tnk_splight,0,0},
+ {FAM_LIGHT,"tnq_lit4p (R1: mesh-space lights)",tnq_lit4p,0,QL_CASES},{FAM_LIGHT,"tnk_light (pack4)",tnk_light,0,0},{FAM_LIGHT,"tnk_light_h (.742; Nano: normalized)",tnk_light_h,0,0},{FAM_LIGHT_K,"tnk_light_k (pack4)",tnk_light_k,0,0},
+ {FAM_PLIGHT,"tnk_plight",tnk_plight,0,0},{FAM_SPLIGHT,"tnk_splight_b (.900D)",tnk_splight_b,0,0},
 };
 #define NVAR (sizeof(V)/sizeof(V[0]))
 typedef struct {int fam,cs,per;const char *what;} kcase;
@@ -102,7 +102,7 @@ static void sweep_print(FILE *csv,const char *nm,const char *how,const double *t
 }
 #define NSWEEP 6
 static void sweep(FILE *csv) {
- static const struct {const char *nm;kfn fn;DWORD sz,pin;int cs,per;} K[NSWEEP]={{"tnq_gpos",tnq_gpos,KSZ_tnq_gpos,KPIN_tnq_gpos,0,NV},{"tnq_pos",tnq_pos,KSZ_tnq_pos,KPIN_tnq_pos,18,NV},{"tnq_lit4",tnq_lit4,KSZ_tnq_lit4,KPIN_tnq_lit4,1,4},
+ static const struct {const char *nm;kfn fn;DWORD sz,pin;int cs,per;} K[NSWEEP]={{"tnq_gpos2",tnq_gpos2,KSZ_tnq_gpos2,KPIN_tnq_gpos2,0,NV},{"tnq_pos",tnq_pos,KSZ_tnq_pos,KPIN_tnq_pos,18,NV},{"tnq_lit4p",tnq_lit4p,KSZ_tnq_lit4p,KPIN_tnq_lit4p,1,4},
   {"tnk_light",tnk_light,KSZ_tnk_light,KPIN_tnk_light,1,4},{"tnk_light_k",tnk_light_k,KSZ_tnk_light_k,KPIN_tnk_light_k,3,4},{"tnk_plight",tnk_plight,KSZ_tnk_plight,KPIN_tnk_plight,6,4}};
  DWORD k,o;double t[64];
  swx=(uint8_t*)VirtualAlloc(NULL,65536,MEM_COMMIT,PAGE_EXECUTE_READWRITE);
@@ -118,10 +118,10 @@ static void sweep(FILE *csv) {
 /* v2.0 (.768): the position kernels as a frame feeds them: 200,000 places walked once a run, so every output (the clip arrays, the codes,
  * 6.4 MB of records) is written cold and, for the last two rows, 6.4 MB of 32-byte vertices are read cold. Rows: the driver's staged
  * kernel and the two it replaced, 256 places a call from one staging chunk (v1.6's case); the driver's gather (three floats a vertex into
- * the staging lanes, as tn_draw's loop does) with tnq_gpos; tnq_pos straight from the vertices (R1's range path: no gather, no clip
+ * the staging lanes, as tn_draw's loop does) with tnq_gpos2; tnq_pos straight from the vertices (R1's range path: no gather, no clip
  * arrays, no codes). T748: a kernel 20-29% faster in the in-cache bench made the frame 2% slower: this is what the memory costs. */
 static void big_test(FILE *csv,int c7) {
- static const char *const rn[5]={"tnq_gpos, staged (R1)","tnk_pos, staged (.767, C7 family)","tnk_pos_o, staged (.767, others)","the gather + tnq_gpos (R1, a draw the range path leaves)","tnq_pos from the vertices (R1, the range path)"};
+ static const char *const rn[5]={"tnq_gpos2, staged (R1)","tnk_pos, staged (.767, C7 family)","tnk_pos_o, staged (.767, others)","the gather + tnq_gpos2 (R1, a draw the range path leaves)","tnq_pos from the vertices (R1, the range path)"};
  const DWORD fl=(BIGN+64)*4; /* a float array's bytes: a multiple of 16 */
  uint8_t *a=(uint8_t*)VirtualAlloc(NULL,5*fl+(BIGN+64)+16+(BIGN+64)*32+65536,MEM_COMMIT,PAGE_READWRITE),*vb=(uint8_t*)VirtualAlloc(NULL,(BIGN+64)*32+4096,MEM_COMMIT,PAGE_READWRITE);
  float *st;DWORD k,i,q;double cold[5];uint8_t *recb;
@@ -130,14 +130,14 @@ static void big_test(FILE *csv,int c7) {
  for(i=0;i<264;i++){st[i]=sx[i&63];st[264+i]=sy[i&63];st[528+i]=sz[i&63];}
  for(i=0;i<BIGN+64;i++){float *v=(float*)(void*)(vb+i*32);v[0]=sx[i&63];v[1]=sy[i&63];v[2]=sz[i&63];v[3]=1.0f;v[4]=0.0f;v[5]=0.0f;v[6]=0.0f;v[7]=0.0f;}
  SetPriorityClass(GetCurrentProcess(),HIGH_PRIORITY_CLASS);SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_HIGHEST);
- for(k=0;k<5;k++){double r[7];DWORD j;const int old=k==1||k==2;const kfn fn=k==1?tnk_old_pos:k==2?tnk_old_pos_o:tnq_gpos;
+ for(k=0;k<5;k++){double r[7];DWORD j;const int old=k==1||k==2;const kfn fn=k==1?tnk_old_pos:k==2?tnk_old_pos_o:tnq_gpos2;
   set_case(F0,0,old);
   {uint8_t *p=a+4096;F0->sx=st;F0->sy=st+264;F0->sz=st+528;F0->n=BIGC;F0->cx=(float*)(void*)p;p+=fl;F0->cy=(float*)(void*)p;p+=fl;F0->cz=(float*)(void*)p;p+=fl;F0->cw=(float*)(void*)p;p+=fl;F0->rw=(float*)(void*)p;p+=fl;
    F0->cc=p;p+=(BIGN+64+15)&~15UL;F0->rec=p;recb=p;}
   F0->qsstride=32;F0->qdstride=32;F0->qn=BIGC;
   for(j=0;j<7;j++){double t0;*F=*F0;t0=now();
    if(k<3)for(i=0;i+BIGC<=BIGN;i+=BIGC){F->first=i;fn(F);}
-   else if(k==3)for(i=0;i+BIGC<=BIGN;i+=BIGC){const float *v=(const float*)(const void*)(vb+i*32);for(q=0;q<BIGC;q++,v+=8){st[q]=v[0];st[264+q]=v[1];st[528+q]=v[2];}F->first=i;tnq_gpos(F);}
+   else if(k==3)for(i=0;i+BIGC<=BIGN;i+=BIGC){const float *v=(const float*)(const void*)(vb+i*32);for(q=0;q<BIGC;q++,v+=8){st[q]=v[0];st[264+q]=v[1];st[528+q]=v[2];}F->first=i;tnq_gpos2(F);}
    else for(i=0;i+BIGC<=BIGN;i+=BIGC){F->qsrc=vb+i*32;F->qdst=recb+i*32;tnq_pos(F);}
    r[j]=now()-t0;}
   qsort(r,7,sizeof(double),cmpd);cold[k]=r[0]/(double)(BIGN/BIGC*BIGC);}
@@ -151,11 +151,11 @@ static void big_test(FILE *csv,int c7) {
   {uint8_t *p=a+4096;F0->sx=st;F0->sy=st+264;F0->sz=st+528;F0->n=BIGC;F0->cx=(float*)(void*)p;p+=fl;F0->cy=(float*)(void*)p;p+=fl;F0->cz=(float*)(void*)p;p+=fl;F0->cw=(float*)(void*)p;p+=fl;F0->rw=(float*)(void*)p;p+=fl;F0->cc=p;p+=(BIGN+64+15)&~15UL;F0->rec=p;}
   for(i=0;i<264;i++){st[i]=sx[i&63];st[264+i]=sy[i&63];st[528+i]=sz[i&63];}
   SetPriorityClass(GetCurrentProcess(),HIGH_PRIORITY_CLASS);SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_HIGHEST);
-  for(o=0;o<64;o++){uint8_t *at=swx+4096+o;double r[3];DWORD j;memset(swx+4096,0xCC,8192);memcpy(at,(const void*)tnq_gpos,KSZ_tnq_gpos);FlushInstructionCache(GetCurrentProcess(),swx,65536);
+  for(o=0;o<64;o++){uint8_t *at=swx+4096+o;double r[3];DWORD j;memset(swx+4096,0xCC,8192);memcpy(at,(const void*)tnq_gpos2,KSZ_tnq_gpos2);FlushInstructionCache(GetCurrentProcess(),swx,65536);
    for(j=0;j<3;j++){double t0;*F=*F0;t0=now();for(i=0;i+BIGC<=BIGN;i+=BIGC){F->first=i;((kfn)(void*)at)(F);}r[j]=now()-t0;}
    qsort(r,3,sizeof(double),cmpd);t[o]=r[0]/(double)(BIGN/BIGC*BIGC);}
   SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_NORMAL);SetPriorityClass(GetCurrentProcess(),NORMAL_PRIORITY_CLASS);
-  say("\nthe driver's staged position kernel at each place, cold (200,000 places a run):\n");sweep_print(csv,"tnq_gpos","cold",t,KPIN_tnq_gpos);}
+  say("\nthe driver's staged position kernel at each place, cold (200,000 places a run):\n");sweep_print(csv,"tnq_gpos2","cold",t,KPIN_tnq_gpos2);}
  VirtualFree(a,0,MEM_RELEASE);VirtualFree(vb,0,MEM_RELEASE);
 }
 static DWORD sig_of(void) {
@@ -169,7 +169,7 @@ int main(int argc,char **argv) {
  say("VXKBENCH v2.0 (driver .768): the driver's T&L kernels timed on this processor, the reworked position and light kernels beside the ones they replace; each kernel at all 64 places within a line; the position kernels cold\n");
  cpu0(v);memcpy(ven,&v[0],4);memcpy(ven+4,&v[1],4);memcpy(ven+8,&v[2],4);ven[12]=0;a=cpu1();
  c7=v[0]==0x746E6543UL&&((a>>8)&15)==6&&((a>>4)&15)<15&&!((a>>16)&15);
- say("processor: %s, family %lu, model %lu, stepping %lu (CPUID 1 EAX %08lX): the driver runs tnq_gpos and tnq_pos on it (every processor), tnq_lit for directional lights alone, and otherwise %s\n",ven,(a>>8)&15,((a>>4)&15)|((a>>12)&0xF0),a&15,a,c7?"tnk_light":"tnk_light (tnk_light_h when the normals are normalized)");
+ say("processor: %s, family %lu, model %lu, stepping %lu (CPUID 1 EAX %08lX): the driver runs tnq_gpos2 and tnq_pos on it (every processor), tnq_lit for directional lights alone, and otherwise %s\n",ven,(a>>8)&15,((a>>4)&15)|((a>>12)&0xF0),a&15,a,c7?"tnk_light":"tnk_light (tnk_light_h when the normals are normalized)");
  if(argc>1&&(argv[1][0]=='C'||argv[1][0]=='c')){ /* v1.3: VXKBENCH CPU: VXOOO.TXT made when the processor is outside the C7 family */
   remove("VXOOO.TXT");if(!c7){FILE *o=fopen("VXOOO.TXT","w");if(o){fputs("not the C7 family\n",o);fclose(o);}}if(lf)fclose(lf);remove("VXKBENCH.LOG");return 0;}
  h=CreateFileA("\\\\.\\VX85598",0,0,NULL,OPEN_EXISTING,0,NULL);
@@ -199,7 +199,7 @@ int main(int argc,char **argv) {
   if(ref<0)continue;
   qsort(R_ord,n,sizeof(int),cmpo);rb=R_best[ref];
   say("\n%s:\n",C[c].what);
-  for(i=0;i<(DWORD)n;i++){int q=R_ord[i];const int other=V[q].old!=V[ref].old||(V[q].fn==tnq_lit4)!=(V[ref].fn==tnq_lit4),same=other||R_sig[q]==R_sig[ref];
+  for(i=0;i<(DWORD)n;i++){int q=R_ord[i];const int other=V[q].old!=V[ref].old||(V[q].fn==tnq_lit4p)!=(V[ref].fn==tnq_lit4p),same=other||R_sig[q]==R_sig[ref];
    say("   %-36s %8.1f (%8.1f)  %+6.1f%%%s%s\n",V[q].name,R_best[q],R_mid[q],rb>0?(R_best[q]-rb)*100.0/rb:0.0,q==ref?"  <- the driver's":"",same?"":"   OUTPUT DIFFERS: not a candidate");
    if(csv)fprintf(csv,"\"%s\",\"%s\",%.2f,%.2f,%s\n",C[c].what,V[q].name,R_best[q],R_mid[q],other?"other formula":same?"same":"DIFFERS");}
  }

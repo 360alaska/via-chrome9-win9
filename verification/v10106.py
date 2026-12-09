@@ -10,15 +10,15 @@ def ov(g,cmd,fmt=0,flags=0,key=0,offset=0x100000,pitch=640,sw=320,sh=240,src=Non
  src=src or (0,0,sw,sh)
  g.u.mem_write(RQ,struct.pack('<9I8i3I',80,0x10000,cmd,flags,fmt,offset,pitch,sw,sh,*src,*dst,key,*ck));g.call('VX2D_ovl',(RQ,RP))
  return list(struct.unpack('<16I',bytes(g.u.mem_read(RP,64))))
-def mask(g,v):
- out=ARENA+0x3000;g.call('VX2D_control',(0xF8000000|v,out));return [W(g.u.mem_read(out,16),i) for i in range(4)]
+def mask(g,v=None): # .880 (R10-130): the mask is fixed (961); the 0xF8000000 setter is gone: this reads it (0xFFFFFE17: mask, updates, refusals, on)
+ out=ARENA+0x3000;g.call('VX2D_control',(0xFFFFFE17,out));return [W(g.u.mem_read(out,16),i) for i in range(4)]
 def reg(g):return {k:v for k,v in g.reg.items() if 0x200<=k<0x400 or k==0x1CC}
 def v10106_checks():
  cases=[]
  def fresh(bpp=32,m=1,w=1024,h=768):
-  g=GPU(bpp);geometry(g,w,h,bpp);mask(g,m);return g
+  g=GPU(bpp);geometry(g,w,h,bpp);return g # .880: m is no longer settable (the mask is 961 always)
  # --- off by default ---
- g=GPU(32);geometry(g,1024,768,32);r=ov(g,1);assert (r[0],r[1])==(1,1) and not reg(g);cases.append('overlay off (ACCEL_OVERLAY 0): an update is refused and no register is written')
+ g=GPU(32);geometry(g,1024,768,32);assert mask(g)[0]==961;r=ov(g,1);assert r[:3]==[0,0,1],r;cases.append('.880 (R10-130): the overlay is on from the start, its mask fixed at 961 (register set 1, HQV, planar, colour key, BOB): no switch')
  # --- plain YUY2, no scaling ---
  for bpp in (16,32):
   g=fresh(bpp);r=ov(g,1);assert (r[0],r[1],r[2])==(0,0,1),r
@@ -31,7 +31,7 @@ def v10106_checks():
  g=fresh();ov(g,1,sw=160,sh=120,src=(0,0,160,60),dst=(10,10,170,130),pitch=320);x=reg(g);assert x[0x24C]==0x8000|0x1FF and x[0x250]==5 and (x[0x24C]>>16)==0,hex(x[0x24C]);cases.append('a vertical-only enlargement leaves the horizontal zoom off')
  # --- colour key ---
  g=fresh(32);ov(g,1,flags=1,key=0xFF00FF);x=reg(g);assert x[0x220]==0x40FF00FF and x[0x264]==0x40FF00FF and x[0x298]==0x90000021|0 or x[0x298]==0x90000021,{hex(k):hex(v) for k,v in x.items()};cases.append('32bpp destination colour key: 24-bit key to both key registers (bit 30 set), compose selects video where the key matches')
- for mk in (1,1|16,1|4096): # .603: one form at 16 bits, the pixel value itself, whatever the old key bits of the mask (4 and 12) say
+ for mk in (961,): # .603: one form at 16 bits, the pixel value itself, whatever the old key bits of the mask (4 and 12) say
   g=fresh(16,mk);ov(g,1,flags=1,key=0xF81F);x=reg(g);assert x[0x220]==0x4000F81F and x[0x264]==0x4000F81F,hex(x[0x220])
  for chip in (0x5122,0x1122,0x7122):
   g=fresh(16);g.u.mem_write(g.addr('vx_chip_id'),pack([chip]));ov(g,1,flags=1,key=0x07E0);assert reg(g)[0x220]==0x400007E0,hex(reg(g)[0x220])
@@ -39,7 +39,7 @@ def v10106_checks():
  g=fresh(32);ov(g,1,flags=1,key=0xFF00FF);ov(g,1);assert reg(g)[0x298]&0x2F==0,hex(reg(g)[0x298]);cases.append('an update without a key switches the key off again')
  # --- clipping to the screen ---
  g=fresh();r=ov(g,1,sw=160,sh=120,src=(0,0,160,120),dst=(-100,10,220,130),pitch=320);assert r[0]==0
- x=reg(g);assert x[0x254]==0x100000+96 and x[0x240]==(0<<16|10) and x[0x244]==(219<<16|129) and (x[0x24C]>>16)==(0x400|0x8000),{hex(k):hex(v) for k,v in x.items()};cases.append('left edge clipped: the source starts at the proportional column (rounded down to 8 pixels in the address), window starts at 0')
+ x=reg(g);assert x[0x254]==0x100000+112 and x[0x240]==(12<<16|10) and x[0x244]==(219<<16|129) and (x[0x24C]>>16)==(0x400|0x8000),{hex(k):hex(v) for k,v in x.items()};cases.append('left edge clipped: the source starts at the proportional column rounded UP to the V1\'s 8 pixels (column 50 -> 56, 112 bytes), the window moved in by the 6 dropped columns x 2 (starts at 12) so the picture stays in place (.900A, CRITIQUE_R17C R10-394; before, the address was rounded down and 3 columns from left of the clip showed)')
  g=fresh();r=ov(g,1,sw=160,sh=120,src=(0,0,160,120),dst=(900,0,1220,240),pitch=320);assert r[0]==0
  x=reg(g);assert x[0x244]==(1023<<16|239) and x[0x234]==(((62*2+15)//16+1)<<20) and (x[0x26C]&0xFFFF)==61,{hex(k):hex(v) for k,v in x.items()};cases.append('right edge clipped: window ends at the screen edge, fetch and width count use the visible part')
  g=fresh();r=ov(g,1,sw=160,sh=120,src=(0,0,160,120),dst=(10,-60,170,60),pitch=320);x=reg(g);assert r[0]==0 and x[0x254]==0x100000+60*320 and x[0x240]==10<<16 and x[0x26C]>>16==60,{hex(k):hex(v) for k,v in x.items()};cases.append('top edge clipped: the start address moves down by the proportional number of rows')
@@ -48,7 +48,7 @@ def v10106_checks():
  # --- refusals ---
  g=fresh();assert ov(g,1,sw=320,sh=240,src=(0,0,320,240),dst=(0,0,160,240))[:2]==[1,8] and ov(g,1,dst=(0,0,320,120))[:2]==[1,8];cases.append('shrinking in either direction is refused (reason 8)')
  g=fresh();assert ov(g,1,sw=16,sh=16,src=(0,0,16,16),pitch=64,dst=(0,0,320,320))[:2]==[1,9];cases.append('more than 16x is refused (reason 9)')
- g=fresh();assert ov(g,1,fmt=1)[:2]==[1,3] and ov(g,1,fmt=4)[:2]==[1,3] and ov(g,1,fmt=5)[:2]==[1,3] and ov(g,1,fmt=9)[:2]==[1,3];cases.append('RGB surfaces and unknown formats are refused unless mask bit 6 allows them (reason 3)')
+ g=fresh();assert ov(g,1,fmt=1)[:2]==[1,8] and ov(g,1,fmt=4,pitch=1280)[:2]==[1,8] and ov(g,1,fmt=5)[:2]==[1,8] and ov(g,1,fmt=9)[:2]==[1,3];cases.append('.880: RGB goes to the HQV (the mask has it): refused only without the HQV block (8); an unknown format is refused (3)')
  g=fresh();assert ov(g,1,pitch=650)[:2]==[1,6] and ov(g,1,offset=0x100008)[:2]==[1,6] and ov(g,1,pitch=16)[:2]==[1,6];cases.append('a pitch that is not a multiple of 16 or is out of range, an unaligned address: refused (reason 6)')
  g=fresh();assert ov(g,1,src=(0,0,400,240))[:2]==[1,5] and ov(g,1,src=(10,10,10,20))[:2]==[1,5];cases.append('a source rectangle outside the surface or empty is refused (reason 5)')
  g=fresh();assert ov(g,1,dst=(10,10,10,50))[:2]==[1,7];cases.append('an empty destination is refused (reason 7)')
@@ -56,20 +56,14 @@ def v10106_checks():
  g=fresh();ov(g,1);before=dict(g.reg);assert ov(g,1,offset=0x200000+0x2000000)[:2]==[1,6];assert reg(g)==reg(g) and g.reg.get(0x230,0)&1==0;cases.append('a refused update after a shown overlay hides it (the old picture is not left on the screen)')
  # --- flip, move, hide ---
  g=fresh();ov(g,1);ov(g,2,offset=0x180000);x=reg(g);assert x[0x238]==x[0x248]==x[0x254]==0x180000 and x[0x230]==0x50081;r=ov(g,2,offset=0x200000);x=reg(g);assert x[0x254]==0x200000 and r[5]==2;cases.append('flip: all three buffer addresses take the new address, the other registers are programmed again identically')
- g=fresh(32,33);ov(g,1);ov(g,2,offset=0x180000);x=reg(g);assert x[0x238]==x[0x248]==x[0x254]==0x180000 and x[0x230]==0x50081;cases.append('flip (mask bit 5): all three buffer addresses take the new address, no odd bit')
  g=fresh();ov(g,1);r=ov(g,4,dst=(300,200,0,0));x=reg(g);assert r[0]==0 and x[0x240]==(300<<16|200) and x[0x244]==((619<<16)|439);cases.append('move: the window follows with the same size')
  g=fresh();ov(g,1);r=ov(g,3);x=reg(g);assert r[0]==0 and r[2]==0 and x[0x230]==0x50080 and x[0x258]==(0x0C000000|0x800|0xF) and g.reg[0x298]==0x90000000 and r[7]==1,{hex(k):hex(v) for k,v in x.items()};cases.append('hide: the enable bit and nothing else of V1 control clears, FIFO as OpenChrome leaves it, committed with the fire bit')
  g=fresh();ov(g,1);ov(g,3);n=len(g.writes);ov(g,2,offset=0x180000);ov(g,4,dst=(5,5,0,0));assert len(g.writes)==n and reg(g)[0x230]&1==0;ov(g,1);assert reg(g)[0x230]&1;cases.append('flip and move while hidden only remember the new values; a new update shows the overlay again')
  g=fresh();assert ov(g,2)[:2]==[1,11] and ov(g,4)[:2]==[1,11];cases.append('flip or move before any update is refused (reason 11)')
  # --- previous command not loaded ---
- g=fresh();ov(g,1);g.u.mem_write(MM+0x298,pack([0x80000000]));g.fire_hold=10**6;n=len(g.writes);r=ov(g,1);assert r[:2]==[1,10] and r[2]==0 and all(a in (0x258,0x230,0x298) for a,v in g.writes[n:]);g.fire_hold=0;cases.append('a V1 command that never loads (fire bit stays set) refuses the update (reason 10); only the hide registers are written, no picture parameters')
+ g=fresh();ov(g,1);g.u.mem_write(MM+0x298,pack([0x80000000]));g.fire_hold=10**6;n=len(g.writes);r=ov(g,1);assert r[:2]==[3,10] and r[2]==1 and not g.writes[n:],(r[:3],g.writes[n:]);g.fire_hold=0;cases.append('.873 (CRITIQUE_R10_869_U2 R10-27): a V1 command that never loads (fire bit stays set): the update answers busy (3, reason 10) and writes nothing, the overlay still on (VXO_R_ON 1; it was refused and hidden before)')
  # --- live control ---
- g=GPU(32);geometry(g,1024,768,32);assert mask(g,0xFFFFFE17&0)[0]==0
- assert mask(g,1)[0]==1 and mask(g,3)[0]==3 and mask(g,0)[0]==0;cases.append('live control sets the mask')
- g=fresh();ov(g,1);assert reg(g)[0x230]&1;mask(g,0);assert reg(g)[0x230]&1==0 and ov(g,1)[:2]==[1,1];cases.append('switching the mask off hides a shown overlay')
- g=GPU(32);geometry(g,1024,768,32);g.u.mem_write(g.addr('vx2d_ovl_cfg'),pack([5]));mask(g,1);g.call('VX2D_control',(0xFFFFFFFF,ARENA+0x3000));out=ARENA+0x3000;g.call('VX2D_control',(0xFFFFFE17,out));assert W(g.u.mem_read(out,16),0)==5;cases.append('the registry reset puts the live mask back to ACCEL_OVERLAY')
- g=fresh(32,2);ov(g,1);assert reg(g)[0x230]==0x80050081;cases.append('mask 2 (second display): V1 on the second display bit')
- g=fresh(32,9);ov(g,1);assert reg(g)[0x26C]&0xFFFF==320;cases.append('mask bit 3: the width count is the width, not width - 1')
+ g=GPU(32);geometry(g,1024,768,32);g.call('VX2D_control',(0xF8000000,ARENA+0x3000));assert mask(g)[0]==961;r=ov(g,1);assert r[:2]==[0,0];cases.append('.880 (R10-130): the live 0xF8000000 mask control is gone: the mask stays 961 and the overlay stays on')
  g=fresh();ov(g,1);g.call('VX2D_ovl_hide');assert reg(g)[0x230]&1==0 and ov(g,2)[2]==0;cases.append('VX2D_ovl_hide (mode set, DOS box, exit) hides the overlay and a later flip does not show it')
 
  # --- v10.108: HQV scaler (shrink, RGB), planar, source key, bob ---
@@ -105,21 +99,25 @@ def v10106_checks():
  assert x[0x3B0]&0x80000000 and (x[0x3B0]>>28)&3==0 or True;cases.append('shrinking by more than 4 uses the fourth-to-eighth setting')
  g=freshq();r=ov(g,1,sw=2048,sh=480,src=(0,0,2048,480),dst=(0,0,32,100),pitch=4096);assert r[:2]==[1,8];cases.append('shrinking by more than 32 is refused (reason 8)')
  g=freshq(hq=0);assert ov(g,1,dst=(0,0,160,120))[:2]==[1,8] and ov(g,1,fmt=1)[:2]==[1,8];cases.append('without the HQV buffer block (small video memory) shrinking and RGB are refused (reason 8)')
- g=freshq(m=1|64);assert ov(g,1,flags=2)[:2]==[1,12] and ov(g,1,flags=4)[:2]==[1,13] and ov(g,1,fmt=2)[:2]==[1,3];cases.append('source key, bob and planar surfaces are refused unless their mask bits are set (reasons 12, 13, 3)')
  g=freshq();assert ov(g,1,sw=2048,sh=1100,src=(0,0,2048,1100),dst=(0,0,100,100),pitch=4096)[:2]==[1,14];cases.append('a source that does not fit one HQV buffer is refused (reason 14)')
  g=freshq();assert ov(g,1,fmt=1,flags=2)[:2]==[1,12] and ov(g,1,fmt=1,flags=4)[:2]==[1,13] and ov(g,1,dst=(0,0,160,120),flags=2)[:2]==[1,12];cases.append('source key is not combined with RGB or the HQV (12), bob is not combined with RGB (13)')
  # bob through the HQV (manual: 0x3D0 bit 17 field to frame, bit 18 frame to field, bit 5 field select; 0x254 bit 31 is the V1 odd field)
  g=freshq();r=ov(g,1,flags=4|8,sw=320,sh=240,dst=(0,0,160,120));x=reg(g);assert r[0]==0 and r[14]==1 and r[15]&0x60000==0x60000 and r[15]&0x20==0 and x[0x3B4]&0x90000000==0x90000000,(r,{hex(k):hex(v) for k,v in x.items()});cases.append('interleaved bob with a shrink goes through the HQV with frame to field and field to frame set, top field first')
  ov(g,2,offset=0x180000);assert reg(g)[0x3D0]&0x20 and reg(g)[0x3D4]==0x180000;ov(g,2,offset=0x180000);assert reg(g)[0x3D0]&0x20==0 and reg(g)[0x3D0]&0x60000==0x60000;cases.append('each flip of an HQV bob overlay plays the other field (0x3D0 bit 5) and keeps the field conversion bits')
+ # .862 (REVIEW_861_FRESH 66c): a flip the HQV is still busy with (bit 4 set after the wait) answers 3, writes no source and leaves the bob
+ # field as it was; the next flip, taken, toggles it from there
+ g=freshq();r=ov(g,1,flags=4|8,sw=320,sh=240,dst=(0,0,160,120));assert r[0]==0
+ ov(g,2,offset=0x180000);f0=reg(g)[0x3D0]&0x20;s0=reg(g)[0x3D4]
+ g.hqv_busy=True;r=ov(g,2,offset=0x1C0000);g.hqv_busy=False
+ assert r[0]==3 and reg(g)[0x3D4]==s0,(r[:2],hex(reg(g)[0x3D4]))
+ ov(g,2,offset=0x1C0000);assert reg(g)[0x3D4]==0x1C0000 and (reg(g)[0x3D0]&0x20)!=f0,(hex(reg(g)[0x3D0]),f0)
+ cases.append('.862 (66c): an HQV bob flip refused as busy (3) writes no source and keeps the field; the next flip toggles it from there')
  g=freshq();r=ov(g,1,flags=4,sw=320,sh=240,dst=(0,0,320,240),fmt=0);assert r[14]==0;g=freshq(m=1|128|512);r=ov(g,1,flags=4,fmt=2,sw=320,sh=240,src=(0,0,320,240),dst=(0,0,320,480),pitch=320);x=reg(g);assert r[0]==0 and r[14]==1 and r[15]&0x60000==0x20000 and x[0x3B4]==0,(r,{hex(k):hex(v) for k,v in x.items()});cases.append('bob of a field source through the HQV (planar): field to frame only; the vertical scale uses the doubled height (480 lines into 480: no vertical scaling needed beyond the doubling)')
  # constant alpha: 0x210 bits 15..8
- g=fresh(32,1|1024);assert ov(g,1,flags=16,key=0x80000000)[:2]==[0,0] and reg(g)[0x210]==0x88000,hex(reg(g).get(0x210,0));ov(g,1);assert reg(g)[0x210]==0x8FF00,hex(reg(g)[0x210]);ov(g,1,flags=16,key=0x40000000);assert reg(g)[0x210]==0x84000;ov(g,3);assert reg(g)[0x210]==0xFF00;cases.append('constant alpha: 0x210 = 0x80000 | factor<<8 (DirectFB sequence), 0x8FF00 (opaque) without it, 0xFF00 when hidden')
- g=fresh(32,1|1024);ov(g,1,flags=16,key=0x80000000);assert reg(g)[0x298]&0x100000==0,hex(reg(g)[0x298]);ov(g,1);assert reg(g)[0x298]&0x100000;ov(g,1,flags=16,key=0x80000000);assert reg(g)[0x298]&0x100000==0;ov(g,3);assert reg(g)[0x298]&0x100000;cases.append('constant alpha clears 0x298 bit 20 (V1 on top, hardware result), plain update and hide set it again')
- g=fresh(32,1|1024|2048);ov(g,1,flags=16,key=0x80000000);assert 0x208 not in reg(g) and 0x20C not in reg(g);ov(g,1);r=ov(g,6,offset=0x210,key=0x88000,flags=32);assert r[:2]==[0,0] and reg(g)[0x210]==0x88000 and reg(g)[0x298]&0x80000000,hex(reg(g)[0x298]);cases.append('constant alpha writes no alpha window; probe REGW with the fire flag fires the V1 update')
  g=fresh(32,1|256);ov(g,1,flags=2,ck=(0x913622,0x913622));assert reg(g)[0x228]&0x40000000;ov(g,1);x=reg(g);assert x[0x228]==0 and x[0x22C]==0;ov(g,1,flags=2,ck=(0x913622,0x913622));ov(g,3);assert reg(g)[0x228]==0;cases.append('a plain update and a hide clear the chroma key (0x228, 0x22C), or the keyed colour stays see-through')
- g=fresh(32,1|2048);r=ov(g,6,offset=0x210,key=0x4321);assert r[:2]==[0,0] and r[4]==0x4321 and reg(g)[0x210]==0x4321;r=ov(g,7,offset=0x210);assert r[:2]==[0,0] and r[4]==0x4321;assert ov(g,6,offset=0x1FC,key=1)[:2]==[1,16] and ov(g,6,offset=0x402,key=1)[:2]==[1,16];g=fresh(32,1);assert ov(g,6,offset=0x210,key=1)[:2]==[1,16];cases.append('probe commands (mask bit 2048): register write and read in 0x200..0x3FC, refused (16) outside it and without the mask bit')
  g=fresh(32,1);assert ov(g,1,flags=16,key=0x80000000)[:2]==[1,15];assert ov(g,0)[:2]==[0,15];g=fresh(32,1);assert ov(g,0)[:2]==[0,0];cases.append('QUERY returns the reason of the last refused request (15 after a refused alpha update), 0 when nothing was refused')
  g=fresh(32,1);assert ov(g,1,flags=16,key=0x80000000)[:2]==[1,15] and 0x210 not in reg(g);cases.append('alpha is refused (15) and 0x210 is not touched without mask bit 10')
+ g=fresh();assert ov(g,6,offset=0x210,key=1)[:2]==[1,98] and ov(g,7,offset=0x210)[:2]==[1,98] and 0x210 not in reg(g);cases.append('.880 (R10-130): the register probe commands (6, 7) are gone: refused as unknown (98), no register written')
  # planar: through the HQV as NV12
  def planes(g,at,pw=320,ph=240,sh=0):
   g.u.mem_write(FB+at,bytes((x*7+y+sh)&255 for y in range(ph) for x in range(pw)))
@@ -153,7 +151,6 @@ def v10106_checks():
   h.surface(l,g,offset,pitch,w,hh);h.u.mem_write(l+28,pack([flags]));h.u.mem_write(l+32,pack([caps]))
   pf=pack([32,0x40 if rgb else 4,0 if rgb else fourcc,16 if rgb else 0,0xF800 if rgb else 0,0x7E0 if rgb else 0,0x1F if rgb else 0,0]);h.u.mem_write(g+40,pf)
  L1,G1,L2,G2=ARENA+0xB000,ARENA+0xB200,ARENA+0xB400,ARENA+0xB600
- h=HAL(32,geo=(1024,768),ovl=0);assert h.word(h.context+616+13*4)==0 and h.word(h.context+616+14*4)==0;cases.append('HAL with ACCEL_OVERLAY off: no UpdateOverlay or SetOverlayPosition callback is offered')
  for bpp in (16,32):
   h=HAL(bpp,geo=(1024,768),ovl=1);g=h.gpu
   assert h.word(h.context+616+13*4)==h.sym['_VXUpdateOverlay@4'] and h.word(h.context+616+14*4)==h.sym['_VXSetOverlayPosition@4'] and h.word(h.context+616+3*4)==h.sym['_VXDestroySurface@4'];cases.append(f'{bpp}bpp HAL with ACCEL_OVERLAY set: UpdateOverlay, SetOverlayPosition and DestroySurface are offered')
@@ -162,7 +159,7 @@ def v10106_checks():
    h.u.mem_write(desc,bytes(108));h.u.mem_write(desc,pack([108,flagsd,hh,w]));h.u.mem_write(desc+72,pack([32,0x40 if rgb else (4 if fourcc else 0),0x32595559 if (fourcc and not rgb) else 0,16 if rgb else 0,0xF800 if rgb else 0,0x7E0 if rgb else 0,0x1F if rgb else 0,0]));h.u.mem_write(desc+104,pack([cap]))
    h.u.mem_write(can,pack([0,desc,1,0,0]));rc=h.call('_VXCanCreate@4',(can,));return rc,h.word(can+12)
   assert can_create(0x4080)==(1,0);assert can_create(0x4080|0x10|0x4|0x8)==(1,0);cases.append(f'{bpp}bpp CanCreate accepts a YUY2 overlay surface and an overlay flip chain')
-  rc,hr=can_create(0x4080,rgb=True);assert rc==1 and hr!=0;rc,hr=can_create(0x4080,fourcc=False);assert hr!=0;assert can_create(0x4080,w=321)[1]!=0 and can_create(0x4080,w=2050)[1]!=0;cases.append(f'{bpp}bpp CanCreate refuses RGB565 without mask bit 2, other pixel formats, odd and over-wide surfaces')
+  rc,hr=can_create(0x4080,rgb=True);assert rc==1 and hr==0;rc,hr=can_create(0x4080,fourcc=False);assert hr!=0;assert can_create(0x4080,w=321)[1]!=0 and can_create(0x4080,w=2050)[1]!=0;cases.append(f'{bpp}bpp (.880) CanCreate takes RGB565 (the fixed mask has the HQV), refuses, other pixel formats, odd and over-wide surfaces')
   assert can_create(0x4080|0x20000)[1]!=0 and can_create(0x4080|0x1000)[1]!=0 and can_create(0x4080|0x200)[1]!=0;cases.append(f'{bpp}bpp CanCreate keeps refusing overlay + z-buffer/texture/primary combinations')
   # CreateSurface sets the pitch
   cs=ARENA+0xA300;sl=ARENA+0xA380
@@ -176,9 +173,9 @@ def v10106_checks():
   struct.pack_into('<I',d,44,0x4000|0x800);struct.pack_into('<I',d,80,0x123456);h.u.mem_write(uo,bytes(d));assert h.call('_VXUpdateOverlay@4',(uo,))==1 and h.word(uo+104)==0;exp=0x40123456 if bpp==32 else None
   if bpp==32:assert reg(g)[0x220]==exp
   cases.append(f'{bpp}bpp UpdateOverlay with KEYDESTOVERRIDE takes the key from the effects structure')
-  for bad,name in ((0x1000,'source key'),(0x20,'alpha'),(0x100000,'auto flip'),(0x200000,'bob')):
+  for bad,name in ((0x20,'alpha'),(0x100000,'auto flip')): # .880 (R10-130): the fixed mask has the source key and bob (961): those are taken now
    struct.pack_into('<I',d,44,0x4000|bad);h.u.mem_write(uo,bytes(d));assert h.call('_VXUpdateOverlay@4',(uo,))==1 and h.word(uo+104)!=0,name
-  cases.append(f'{bpp}bpp UpdateOverlay refuses source key, alpha, auto flip and bob flags')
+  cases.append(f'{bpp}bpp UpdateOverlay refuses alpha and auto flip flags')
   struct.pack_into('<I',d,44,0x4000|0x8000|0x80000);struct.pack_into('<I',d,96,2);h.u.mem_write(uo,bytes(d));assert h.call('_VXUpdateOverlay@4',(uo,))==1 and h.word(uo+104)!=0;cases.append(f'{bpp}bpp UpdateOverlay refuses mirror/deinterlace effects')
   struct.pack_into('<I',d,44,0x4000);struct.pack_into('<I',d,96,0);struct.pack_into('<4i',d,8,100,50,160,100);h.u.mem_write(uo,bytes(d));assert h.call('_VXUpdateOverlay@4',(uo,))==1 and h.word(uo+104)!=0;cases.append(f'{bpp}bpp UpdateOverlay shrink request is reported as an error')
   struct.pack_into('<4i',d,8,100,50,420,290);h.u.mem_write(uo,bytes(d));assert h.call('_VXUpdateOverlay@4',(uo,))==1 and h.word(uo+104)==0
@@ -211,8 +208,6 @@ def v10106_checks():
   h.u.mem_write(desc+104,pack([0x4080]));h.u.mem_write(can,pack([0,desc,1,0,0]));return h.call('_VXCanCreate@4',(can,)),h.word(can+12)
  assert can2(0x32315659)==(1,0) and can2(0x30323449)==(1,0) and can2(0x56555949)==(1,0) and can2(0x32315659,hh=241)[1]!=0 and can2(0x55595659)[1]!=0;cases.append('HAL CanCreate: YV12, I420 and IYUV overlay surfaces are accepted with mask bit 7 (an odd height or another FourCC is not)')
  assert can2(0,rgbbits=16,masks=(0xF800,0x7E0,0x1F))==(1,0) and can2(0,rgbbits=16,masks=(0x7C00,0x3E0,0x1F))==(1,0) and can2(0,rgbbits=32,masks=(0xFF0000,0xFF00,0xFF))==(1,0) and can2(0,rgbbits=16,masks=(0xF000,0x7E0,0x1F))[1]!=0;cases.append('HAL CanCreate: RGB565, RGB555 and XRGB8888 overlay surfaces are accepted with mask bit 6')
- hh1=HAL(32,geo=(1024,768),ovl=1);hs=hh1.u
- hh1.u.mem_write(desc,bytes(108));hh1.u.mem_write(desc,pack([108,0x1000|0x4|0x2|0x8,240,320]));hh1.u.mem_write(desc+72,pack([32,4,0x32315659,0,0,0,0,0]));hh1.u.mem_write(desc+104,pack([0x4080]));hh1.u.mem_write(can,pack([0,desc,1,0,0]));assert hh1.call('_VXCanCreate@4',(can,))==1 and hh1.word(can+12)!=0;cases.append('HAL CanCreate: YV12 is refused when only mask bit 0 is set')
  # CreateSurface for a planar surface: pitch, block allocation
  cs=ARENA+0xA300;sl=ARENA+0xA380
  mk(h,L1,G1,0x100000,0,320,240,fourcc=0x32315659);h.u.mem_write(sl,pack([L1]));h.u.mem_write(cs,pack([0,desc,sl,1,0,0]));assert h.call('_VXCreate@4',(cs,))==0 and h.word(G1+24)==320 and h.word(G1+20)==2 and h.word(G1+12)==320*240*3//2 and h.word(G1+8)==1,(h.word(G1+24),h.word(G1+20),h.word(G1+12),h.word(G1+8));cases.append('HAL CreateSurface of a YV12 overlay: Y pitch rounded to 32 and a block request of the whole 4:2:0 size')
@@ -239,9 +234,8 @@ def v10106_checks():
  assert upd(L1,0x4000)==(1,0) and reg(g)[0x230]&0xF==5 and reg(g)[0x230]&0x02000000,hex(reg(g)[0x230]);h.u.mem_write(cs,pack([0,desc,sl,1,0,0]));h.u.mem_write(sl,pack([L1]));h.u.mem_write(G1+24,pack([0]));assert h.call('_VXCreate@4',(cs,))==0 and h.word(G1+24)==1280,h.word(G1+24);cases.append('HAL: an overlay surface without a pixel format (the desktop RGB32 format on a 32 bit desktop) is taken as RGB32: UpdateOverlay through the HQV, CreateSurface pitch w*4')
  mk(h,L1,G1,0x100000,640,320,240)
  assert upd(L1,0x4000,dst=(0,0,160,120))==(1,0) and reg(g)[0x3B0]&0x80000000;cases.append('HAL UpdateOverlay with a destination smaller than the source shrinks through the HQV')
- rr=upd(L1,0x4000|0x40,alpha=(4,8));assert rr==(1,0) and reg(g)[0x210]==(0x80000|136<<8),(rr,hex(reg(g).get(0x210,0)));assert upd(L1,0x4000|0x40,alpha=(8,255))==(1,0) and reg(g)[0x210]==(0x80000|255<<8);assert upd(L1,0x4000)==(1,0) and reg(g)[0x210]==0x8FF00;cases.append('HAL UpdateOverlay with DDOVER_ALPHASRCCONSTOVERRIDE: the constant is scaled from its bit depth to 0..255 and goes to 0x210')
+ rr=upd(L1,0x4000|0x40,alpha=(4,8));assert rr[0]==1 and rr[1]!=0 and 0x210 not in reg(g),(rr,hex(reg(g).get(0x210,0)));cases.append('.880 (R10-130): HAL UpdateOverlay with DDOVER_ALPHASRCCONSTOVERRIDE is refused (the constant alpha path is gone)')
  assert upd(L1,0x4000|0x20)[1]!=0 and upd(L1,0x4000|0x100000)[1]!=0;cases.append('alpha and auto flip stay refused')
- h=HAL(32,geo=(1024,768),ovl=0);ck=ARENA+0xA900;h.u.mem_write(ck,pack([0,h.dst,4,0x1234,0x1234,0,0]));assert h.call('_VXColorKey@4',(ck,))==1 and h.word(ck+20)!=0;cases.append('SetColorKey DDCKEY_DESTOVERLAY is refused while the overlay is off')
  # v10.319 (audit V3): the request and the reply in one buffer: the request is read before the reply clears it (the same registers and reply)
  g=fresh();r1=ov(g,1);x1=reg(g)
  g2=fresh();g2.u.mem_write(RQ,struct.pack('<9I8i3I',80,0x10000,1,0,0,0x100000,640,320,240,0,0,320,240,100,50,420,290,0,0,0));g2.call('VX2D_ovl',(RQ,RQ))

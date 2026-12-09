@@ -1,7 +1,7 @@
 /* Guarded initialization for the three modes measured in VX000.LOG. */
 BOOL VESA_init_hw()
 {
- static vesa_mode_t storage[48];
+ static vesa_mode_t storage[64]; /* .900B (R10-418): 48 BIOS and sized modes, then up to 15 DirectDraw-only low-resolution ones */
  static const WORD wanted[6]={0x111,0x112,0x114,0x101,0x103,0x105}; /* v10.71: 640x480, 800x600, 1024x768 at 16bpp, then at 8bpp (VBE packed-pixel modes) */
  DWORD i, vram_size, vram_lin, map_size, chip_size, chip_n;
  CRS_32 regs;
@@ -47,7 +47,8 @@ BOOL VESA_init_hw()
  vram_size=(DWORD)info->TotalMemory*65536UL;
  vx_vbe_total_bytes=vram_size;
  /* v10.04: host bridge (0:0.3) reg 0xA1 bits 6:4 = BIOS frame buffer size code n, size = 4 MB << n (measured at 64/128/256 MB). */
- chip_n=(VX_pci_read(0x80000300UL,0xA0)>>12)&7UL;
+ {const DWORD hb=VX_pci_read(0x80000300UL,0xA0); /* .897 (CRITIQUE_R16D_896 R10-373): a failed read (all ones) decoded as 512 MB: no size then (VBE's TotalMemory stands) */
+  chip_n=hb==0xFFFFFFFFUL?0UL:(hb>>12)&7UL;}
  chip_size=(chip_n>=1)?(4UL*1024UL*1024UL)<<chip_n:0UL;
  vx_chip_fb_bytes=chip_size;
  if(chip_size>vram_size) vram_size=chip_size; /* v10.73: VBE TotalMemory under-reports (32 MiB at 128 MB and up); the size decoded from the host bridge is the real one */
@@ -55,6 +56,9 @@ BOOL VESA_init_hw()
  if(map_size>VX_FB_MAP_LIMIT) map_size=VX_FB_MAP_LIMIT;
  if(vram_size>VX_FB_LIMIT) vram_size=VX_FB_LIMIT;
  if(map_size<vram_size) map_size=vram_size;
+ {DWORD room=0UL-vx_status.fb_phys; /* .818B: never past 4 GB (the base can be as high as 4 GB - VX_FB_ROOM_MIN; 0 - base is the room above it) */
+  if(vx_status.fb_phys&&map_size>room) map_size=room;
+  if(vx_status.fb_phys&&vram_size>room) vram_size=room;}
  vesa_modes=storage;
  vesa_modes_cnt=0;
  for(i=0; i<sizeof(wanted)/sizeof(wanted[0]); i++) {
@@ -113,12 +117,12 @@ BOOL VESA_init_hw()
   dbg_printf("VX85598 BIOS DDC AX=%lX edid ok=%ld\n",vx_bios_ddc_ax,(DWORD)vx_edid_ok);
  }
  {
-  WORD ids[64]; DWORD nid=0, fp=info->VideoModePtr, lin=((fp>>16)&0xFFFFUL)*16UL+(fp&0xFFFFUL), k, j;
+  static WORD ids[256]; DWORD nid=0, /* .900L (R18_900K P03 B16): 256 IDs read (64 counted the unusable ones too, and a long list lost its later modes); the report keeps its first 64 */ fp=info->VideoModePtr, lin=((fp>>16)&0xFFFFUL)*16UL+(fp&0xFFFFUL), k, j;
   if(lin>=0x400UL && lin<0x10FFE0UL) {
    const WORD *lst=(const WORD*)lin;
-   while(nid<64 && lst[nid]!=0xFFFF) {ids[nid]=lst[nid]; nid++;}
+   while(nid<256 && lin+nid*2UL+2UL<=0x110000UL && lst[nid]!=0xFFFF) {ids[nid]=lst[nid]; nid++;} /* .894 (CRITIQUE_R16C_890 R10-365c): never past 0x110000 (lin up to 10FFDF, 64 words) */
   }
-  for(k=0;k<nid && vx_bios_n<64;k++) {
+  for(k=0;k<nid;k++) {
    DWORD v=2, w=0, h=0, b=0, at=0, md=0, pitch=0;
    WORD id=ids[k];
    for(j=0;j<vx_base_modes;j++) if(storage[j].mode_id==id) break;
@@ -137,10 +141,11 @@ BOOL VESA_init_hw()
      else if(b!=16 && b!=32) v=4;
      else if(w<640 || w>1920 || h<480 || h>1200) v=5;
      else if(!VX_mode_layout(vesa_version,id,mi,&pitch) || pitch*h>vram_size) v=6;
+     else if(vx_status.fb_phys && mi->PhysBasePtr!=vx_status.fb_phys) v=11; /* .900L (R18_900K P03 B1): a mode the BIOS places elsewhere left out before the duplicate test (the filter below took it out after it had hidden a good mode of the same size) */
      else {
-      for(j=0;j<vesa_modes_cnt;j++) if(storage[j].width==w && storage[j].height==h && storage[j].bpp==b) break;
+      for(j=0;j<vesa_modes_cnt;j++) if(storage[j].width==w && storage[j].height==h && storage[j].bpp==b && (!vx_status.fb_phys || storage[j].phy==vx_status.fb_phys)) break; /* .900L (P03 B1): a base mode the filter below takes out hides nothing */
       if(j<vesa_modes_cnt) v=7;
-      else if(vx_edid_ok ? !VX_edid_mode_ok(w,h) : 0) {
+      else if(vx_edid_ok ? (!VX_edid_mode_ok(w,h) || vx_dvi_too_fast(w,h)) : 0) { /* .843 (REVIEW_841K 4a): or over a DVI link's 165 MHz */
        v=8;   /* .765 (audit P3-VXD-H1: the comment was stale, 9 never came): the EDID does not list it. Without an EDID every mode is taken here, and VESA_configure_noedid (vxd_vesa.c) hides those above 1024x768 after the scan unless NOEDIDHIGHRES=1; EDID_MODES=2 offers these held ones too */
        if(vx_held_n<24) {   /* kept aside: registry EDID_MODES=2 offers these too */
         vesa_mode_t *m=&vx_held[vx_held_n++];
@@ -163,10 +168,11 @@ BOOL VESA_init_hw()
      }
     }
    }
+   if(vx_bios_n<64) {
    vx_bios_log[vx_bios_n*3+0]=(DWORD)id|(v<<16);
    vx_bios_log[vx_bios_n*3+1]=(w&0xFFFFUL)|(h<<16);
    vx_bios_log[vx_bios_n*3+2]=(b&0xFFUL)|((md&0xFFUL)<<8)|((at&0xFFFFUL)<<16);
-   vx_bios_n++;
+   vx_bios_n++;}
   }
  }
  /* v10.55/56: sizes the BIOS does not list are offered on top of a BIOS mode of the same or wider pitch; the direct timing code then sets the
@@ -183,7 +189,7 @@ BOOL VESA_init_hw()
      if(storage[i].width==syn[si][0] && storage[i].height==syn[si][1] && storage[i].bpp==bb) have=1;
     }
     if(dj<0) for(i=0;i<vx_held_n;i++) if(vx_held[i].width==syn[si][2] && vx_held[i].height==syn[si][3] && vx_held[i].bpp==bb) dj=100+(int)i; /* donor held back by the EDID filter */
-    if(dj>=0 && !have && vesa_modes_cnt<46 && (!vx_edid_ok || VX_edid_mode_ok(syn[si][0],syn[si][1]))) {
+    if(dj>=0 && !have && vesa_modes_cnt<46 && (!vx_edid_ok || (VX_edid_mode_ok(syn[si][0],syn[si][1]) && !vx_dvi_too_fast(syn[si][0],syn[si][1])))) { /* .843 (4a) */
      vesa_mode_t *m=&storage[vesa_modes_cnt++];
      *m=(dj>=100)?vx_held[dj-100]:storage[dj];
      m->width=syn[si][0]; m->height=syn[si][1]; memset(m->freqs,0,sizeof(m->freqs));
@@ -205,7 +211,7 @@ BOOL VESA_init_hw()
  }
  vx_status.fb_bytes=map_size;
  vx_status.fb_linear=vram_lin;
- if(!wram_init(VX_SHADOW_MB*1024UL*1024UL)) {
+ if(!wram_init(sizeof(wram_t))) { /* .883 (R10-184): no shadow frame buffer, the state pages only */
   vx_status.failure=VX_NO_SHADOW; return FALSE;
  }
  if(!FBHDA_init_hw()) { vx_status.failure=VX_NO_HDA; return FALSE; }
@@ -214,29 +220,27 @@ BOOL VESA_init_hw()
  hda->vram_size_bar=vram_size;
  hda->vram_phylin=(void*)vram_lin;
  hda->flags |= FB_VESA_MODES | FB_FORCE_SOFTWARE;
- /* v10.24: draw straight into the BIOS linear frame buffer when every accepted mode uses it. */
- vx_direct=1;
- for(i=0; i<vesa_modes_cnt; i++) if(storage[i].phy!=vx_status.fb_phys) vx_direct=0;
- if(vx_direct) {
-  hda->vram_pm32=(BYTE*)vram_lin;
-  hda->vram_size_virt=vram_size;
- } else {
-  hda->vram_pm32=(BYTE*)wram+wram->regs.s.fbmin;
-  hda->vram_size_virt=wram->regs.s.fbmax-wram->regs.s.fbmin;
-  hda->flags |= FB_SUPPORT_FLIPING;
- }
+ /* v10.24: draw straight into the BIOS linear frame buffer. .883 (R10-184): always (the shadow copy is gone); a mode the BIOS places
+  * anywhere else is left out of the list (it fell back to the shadow before) */
+ {DWORD j=0, nb=vx_base_modes;
+  for(i=0; i<vesa_modes_cnt; i++) if(storage[i].phy==vx_status.fb_phys) storage[j++]=storage[i];
+   else {if(i<vx_base_modes) nb--; dbg_printf("VX85598 mode %lX left out: its frame buffer %lX is not the BIOS one\n",(DWORD)storage[i].mode_id,storage[i].phy);}
+  vesa_modes_cnt=j; vx_base_modes=nb; vx_status.mode_count=vesa_modes_cnt; /* .883 (review A2): the count after the filter */
+  for(i=0,j=0; i<vx_held_n; i++) if(vx_held[i].phy==vx_status.fb_phys) vx_held[j++]=vx_held[i]; /* the held-back modes the same way */
+  vx_held_n=j;}
+ if(!vesa_modes_cnt || storage[0].mode_id!=0x111) {vx_status.failure=VX_NO_MODES; return FALSE;}
+ vx_lowres_rebuild(); /* .900B (R10-418): the DirectDraw-only low-resolution modes, made from the BIOS's 640x480 at each depth */
+ hda->vram_pm32=(BYTE*)vram_lin;
+ hda->vram_size_virt=vram_size;
  vx_status.shadow_linear=(DWORD)hda->vram_pm32;
  vx_status.shadow_bytes=hda->vram_size_virt;
  vesa_pal=(vesa_palette_entry_t*)((BYTE*)vesa_buf+PAL_OFFSET);
  /* No BIOS PM table, custom refresh, MTRR change or hardware page flipping (.728: the VBE path's page flipping code is gone). */
  conf_mtrr=0;
- wblit.num_changes=0;
- timer_set=async_blit_init(&wblit,VESA_draw);
  vesa_valid=TRUE;
  vx_status.vga_mode=1;
  vx_status.stage=5;
  vx_status.failure=VX_OK;
- dbg_printf("VX85598 ready: mapped=%lX bytes=%ld shadow=%lX bytes=%ld timer=%ld\n",
-  vram_lin,vram_size,(DWORD)hda->vram_pm32,hda->vram_size_virt,(DWORD)timer_set);
+ dbg_printf("VX85598 ready: mapped=%lX bytes=%ld\n",vram_lin,vram_size);
  return TRUE;
 }

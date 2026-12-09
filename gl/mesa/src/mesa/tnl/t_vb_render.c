@@ -191,7 +191,7 @@ static void clip_elt_triangles( GLcontext *ctx,
  * polygons while _tnl_vx855_clipwin is set: _tnl_vx855_clipflush draws them before anything else is drawn and at the end. Filled
  * polygons only (no edge flags); ACCEL_OPENGL_CLIPSTRIP 0 (the ICD): Mesa's clipping table as before. _tnl_vx855_clipstrip_stat:
  * [0] strips split, [1] runs sent as strips, [2] their triangles, [3] triangles inside sent alone, [4] triangles clipped. */
-int _tnl_vx855_clipstrip = 1;
+/* (.894 R10-368a: CLIPSTRIP fixed on, the variable gone) */
 int _tnl_vx855_clipwin;
 void (*_tnl_vx855_clipflush)(GLcontext *);
 unsigned long _tnl_vx855_clipstrip_stat[5];
@@ -403,7 +403,7 @@ static GLboolean run_render( GLcontext *ctx,
 	       unsigned long *ps = _tnl_vx855_prims[ctx->Light.ShadeModel == GL_FLAT][prim & PRIM_MODE_MASK];
 	       ps[0]++; ps[1] += length; if (VB->ClipOrMask && t == tab) ps[2]++;
 	    }
-	    if (t == tab && VB->ClipOrMask && (prim & PRIM_MODE_MASK) == GL_TRIANGLE_STRIP && _tnl_vx855_clipstrip && length >= 3 &&
+	    if (t == tab && VB->ClipOrMask && (prim & PRIM_MODE_MASK) == GL_TRIANGLE_STRIP && length >= 3 &&
 		ctx->Polygon.FrontMode == GL_FILL && ctx->Polygon.BackMode == GL_FILL)
 	       vx855_clip_strip( ctx, start, start + length, prim ); /* VX855 v10.485 */
 	    else

@@ -115,6 +115,7 @@ static void report_cache(vx_cache_report *r,int *mtrr_type,int *pte_type) {
  logl("\nFramebuffer mapping in the driver: physical %08lX, linear %08lX, %lu MB mapped\n",r->fb_phys,r->fb_linear,r->fb_map_bytes>>20);
  for(i=0;i<(int)r->pte_count;i++) {
   unsigned long e=r->pte[i]; unsigned idx=(unsigned)(((e>>7)&1)*4+((e>>4)&1)*2+((e>>3)&1)); unsigned pt;
+  if(e==0xFFFFFFFFUL) {logl("  page %lu (offset %lu KB): the page table could not be read (_CopyPageTable failed)\n",r->pte_page[i],r->pte_page[i]*4); continue;} /* .843 */
   logl("  page %lu (offset %lu KB): entry %08lX: %s, PWT %lu PCD %lu PAT %lu",r->pte_page[i],r->pte_page[i]*4,e,(e&1)?"present":"NOT PRESENT",(e>>3)&1,(e>>4)&1,(e>>7)&1);
   if(e&1) {
    if(r->msr_ok&&(r->feat_edx&(1UL<<16))) {pt=(unsigned)(((idx<4?r->pat[0]:r->pat[1])>>((idx&3)*8))&255); logl(" -> page type %s",tname(pt)); if(i==0) *pte_type=(int)pt;}

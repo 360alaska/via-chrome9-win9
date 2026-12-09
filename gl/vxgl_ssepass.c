@@ -47,25 +47,11 @@
 #include "vbo/vbo_save.h"
 
 int vxgl_ssepass_on=0;
-int vxgl_ssepass_box=1;   /* v10.490: ACCEL_OPENGL_SSEBOX (a list's draw whole outside found from its bounding box's eight corners) */
-int vxgl_ssepass_shine=1; /* v10.490: ACCEL_OPENGL_SSESHINE (the specular table's lookup four lanes at a time) */
-int vxgl_ssepass_pack=1;  /* v10.490: ACCEL_OPENGL_SSEPACK (the colour and fog bytes four lanes at a time, no branch a channel) */
-int vxgl_ssepass_cache=1; /* v10.492: ACCEL_OPENGL_SSECACHE (the per-draw set-up kept while the matrices, lights and material are the same) */
-int vxgl_ssepass_mask=1;  /* v10.492: ACCEL_OPENGL_SSEMASK (the lighting's per-lane compares by SSE) */
-int vxgl_ssepass_tight=1; /* v10.493: ACCEL_OPENGL_SSETIGHT (a group's clip masks from tables, one store; coordinate sets copied as words) */
-/* .506: ACCEL_OPENGL_SSESNAP (v10.490, the grid words by snap_group for every group; off since v10.492, slower) removed: SSESNAP2 makes them */
-int vxgl_ssepass_fuse=1;   /* v10.495: ACCEL_OPENGL_SSEFUSE (a phase's kernels in one, the values kept in the registers) */
-int vxgl_ssepass_accept=1; /* v10.495: ACCEL_OPENGL_SSEACCEPT (a list's draw the box has inside every plane: no clip compares, every mask 0) */
-int vxgl_ssepass_box2=1;   /* v10.495: ACCEL_OPENGL_SSEBOX2 (the box's test from its centre and half sizes, plane by plane; and inside, for SSEACCEPT) */
-int vxgl_ssepass_partial=1; /* v10.495: ACCEL_OPENGL_SSEPARTIAL (only the material changed since the last set-up: only its derived values made again) */
-int vxgl_ssepass_snap2=1; /* v10.497: ACCEL_OPENGL_SSESNAP2 (the strip path's 1/16 grid x y from the window x y vk_front keeps, four lanes at a time: no snapw a vertex) */
-int vxgl_ssepass_outfast=1; /* v10.497: ACCEL_OPENGL_SSEOUTFAST (the whole-outside test without the store, plane by plane; MXCSR set once a draw) */
-int vxgl_ssepass_early=1; /* v10.497: ACCEL_OPENGL_SSEEARLY (a lit draw not from a list whose lighting the pass does not take: declined before its vertices are copied) */
-int vxgl_ssepass_immbox=1; /* v10.496: ACCEL_OPENGL_SSEIMMBOX (a draw not from a list: its box made as its positions are copied) */
-int vxgl_ssepass_defer=1; /* .503: ACCEL_OPENGL_SSEDEFER (a lit draw with culling: the positions first, the lighting only for groups a drawn triangle uses) */
+/* .894 (CRITIQUE_R16C_890 R10-368a): SSEBOX, SSESHINE, SSEPACK, SSECACHE, SSEMASK, SSETIGHT, SSEFUSE, SSEACCEPT, SSEBOX2, SSEPARTIAL, SSESNAP2,
+ * SSEOUTFAST, SSEEARLY, SSEIMMBOX, SSEDEFER and SSERANGE fixed on (each on since its board run): their variables and off paths gone */
 uint32_t vxgl_ssepass_defer_stat[3]; /* .503: [0] draws deferred, [1] groups lit, [2] groups left unlit */
 int vxgl_ssepass_sse2=0; /* .503: ACCEL_OPENGL_SSE2 and the processor's SSE2 (CPUID 1 EDX bit 26): the colour words packed by SSE2 (vk_pack); the ICD sets it */
-int vxgl_ssepass_outside=1; /* v10.489: ACCEL_OPENGL_SSEOUTSIDE (the clip masks first, a draw whole outside not lit) */ /* the ICD reads ACCEL_OPENGL_SSEPASS (vxgl_icd.c); the host tests set it */
+/* the ICD reads ACCEL_OPENGL_SSEPASS (vxgl_icd.c); the host tests set it */
 unsigned long vxgl_ssepass_imm_stat[3]; /* v10.497: [2] draws not from a list declined before the copy (SSEEARLY) */ /* v10.496: draws not from a list whole outside by their box, inside by it */
 unsigned long vxgl_ssepass_stat[20]; /* v10.495: [16] list draws inside every plane by the box (SSEACCEPT), [17] groups by the fused kernels, [18] partial set-ups (SSEPARTIAL), [19] list draws bound by the short path (LISTBIND) */ /* v10.488: [8] draws not from a list (glBegin/glEnd, vertex arrays) by the pass, [9] their vertices; v10.490: [10] draws whole
  * outside by the box, [11] vertices snapped by the pass, [12] triangles by the strip path's culling run (vx_d3d_core.c), [13] specular lanes by SSE, [14] by _mesa_pow;
@@ -125,10 +111,15 @@ typedef struct {v4 x,y,z,w;} v4x4;
 #define LANE_U(v,i) (((const GLuint*)(v).f)[i])
 
 #if defined(__WATCOMC__) && defined(__386__)
-static unsigned mx_enter(void);
-#pragma aux mx_enter = ".686" ".xmm2" "sub esp,8" "stmxcsr [esp]" "mov dword ptr [esp+4],1F80h" "ldmxcsr [esp+4]" "mov eax,[esp]" "add esp,8" value [eax] modify exact [eax];
-static void mx_leave(unsigned old);
-#pragma aux mx_leave = ".686" ".xmm2" "push eax" "ldmxcsr [esp]" "add esp,4" parm [eax] modify exact [];
+/* .823B (outside review of 818B, S5): LDMXCSR only when the value changes (a program's MXCSR is 1F80 nearly always): STMXCSR is cheap,
+ * LDMXCSR waits for the SSE unit. The leave reads MXCSR again, so flags the pass raised are cleared as before (the same state after) */
+static unsigned mx_get(void);
+#pragma aux mx_get = ".686" ".xmm2" "push eax" "stmxcsr [esp]" "pop eax" value [eax] modify exact [eax];
+static void mx_set(unsigned v);
+#pragma aux mx_set = ".686" ".xmm2" "push eax" "ldmxcsr [esp]" "add esp,4" parm [eax] modify exact [];
+extern int vxgl_mx_held_me(void); /* .835 (B8): pl_run holds 0x1F80; .888 (R10-241): this thread's */
+static unsigned mx_enter(void) {unsigned o;if(vxgl_mx_held_me())return 0x1F80U;o=mx_get();if((o&0xFFC0U)!=0x1F80U)mx_set(0x1F80U);return o;} /* .840: the control bits only */
+static void mx_leave(unsigned old) {if(vxgl_mx_held_me())return;if((mx_get()^old)&0xFFC0U)mx_set(old);} /* .840 (D S3): the control bits only */
 /* out[r] = ((m[r] x + m[4+r] y) + m[8+r] z) + m[12+r]: m 16 splats (the matrix's 16 elements, each in four lanes), rows 0-3 */
 static void vk_xf4(const v4 *m,const GLfloat *x,const GLfloat *y,const GLfloat *z,v4x4 *out);
 #pragma aux vk_xf4 = ".686" ".xmm2" "movaps xmm4,[edx]" "movaps xmm5,[ebx]" "movaps xmm6,[ecx]" \
@@ -210,7 +201,7 @@ static unsigned vk_clipbits(const v4x4 *c,const v4 *sign);
  "xorps xmm2,xmm5" "movaps xmm4,xmm3" "cmpltps xmm4,xmm2" "movmskps ecx,xmm4" "shl ecx,20" "or eax,ecx" \
  parm [eax] [edx] value [eax] modify exact [eax ecx];
 /* oow = 1 / w (one / w, a true divide); out = (x oow, y oow, z oow, oow) where keep is set, (0, 0, 0, 1) elsewhere (the clipped vertices, as vxgl_sse_cliptest4).
- * .728 (Gemini review #19): and (0, 0, 0, 1) where w is exactly 0: (0, 0, 0, 0) gets no clip bit (the tests are strict, as Mesa's) and its divide gave infinities */
+ * .728 (outside review #19): and (0, 0, 0, 1) where w is exactly 0: (0, 0, 0, 0) gets no clip bit (the tests are strict, as Mesa's) and its divide gave infinities */
 static void vk_project(const v4x4 *c,const v4 *keep,const v4 *one,v4x4 *out);
 #pragma aux vk_project = ".686" ".xmm2" "movaps xmm3,[eax+48]" "movaps xmm4,[ebx]" "divps xmm4,xmm3" \
  "movaps xmm0,[eax]" "mulps xmm0,xmm4" "movaps xmm1,[eax+16]" "mulps xmm1,xmm4" "movaps xmm2,[eax+32]" "mulps xmm2,xmm4" \
@@ -292,6 +283,7 @@ static unsigned vk_snapok(const v4 *in,const v4 *k);
  * store and writing their result back): a phase's kernels in one, the values kept in the registers between them. The same instructions on
  * the same values in the same order as the kernels they replace (each named below), so every result is the same float; vxgl_ssepass_ktest 4
  * checks each against the kernels it replaces on the DLL's own code (tests/sse_emu.py). */
+/* .817 (first audit H15): a lane whose w is exactly 0 is not kept (written (0, 0, 0, 1)), as vk_project (.728) */
 /* vk_xf4, vk_clipbits, the kept lanes (no compare set), vk_project, vk_viewport_store and vk_tr_store: k the store's mvp (sign +256, one +272,
  * vp +288, the stride +384); the compare bits returned (vk_clipbits'), the window vertices at dst, the clip coordinates at clip */
 static unsigned vk_front(const v4 *k,const GLfloat *x,const GLfloat *y,const GLfloat *z,GLubyte *dst,GLfloat *clip);
@@ -309,7 +301,7 @@ static unsigned vk_front(const v4 *k,const GLfloat *x,const GLfloat *y,const GLf
  "movaps xmm6,xmm2" "xorps xmm6,xmm5" "movaps xmm7,xmm3" "cmpltps xmm7,xmm6" "movmskps ebx,xmm7" "shl ebx,20" "or edx,ebx" "orps xmm4,xmm7" \
  "movaps xmm5,xmm0" "unpcklps xmm5,xmm1" "movaps xmm6,xmm2" "unpcklps xmm6,xmm3" "movaps xmm7,xmm5" "movlhps xmm7,xmm6" "movaps [esi],xmm7" "movhlps xmm6,xmm5" "movaps [esi+16],xmm6" \
  "movaps xmm5,xmm0" "unpckhps xmm5,xmm1" "movaps xmm6,xmm2" "unpckhps xmm6,xmm3" "movaps xmm7,xmm5" "movlhps xmm7,xmm6" "movaps [esi+32],xmm7" "movhlps xmm6,xmm5" "movaps [esi+48],xmm6" \
- "xorps xmm7,xmm7" "cmpeqps xmm7,xmm7" "xorps xmm4,xmm7" \
+ "xorps xmm7,xmm7" "cmpeqps xmm7,xmm7" "xorps xmm4,xmm7" "xorps xmm7,xmm7" "cmpneqps xmm7,xmm3" "andps xmm4,xmm7" \
  "movaps xmm5,[eax+272]" "divps xmm5,xmm3" "mulps xmm0,xmm5" "mulps xmm1,xmm5" "mulps xmm2,xmm5" "andps xmm0,xmm4" "andps xmm1,xmm4" "andps xmm2,xmm4" \
  "movaps xmm3,xmm5" "andps xmm3,xmm4" "movaps xmm6,xmm4" "andnps xmm6,[eax+272]" "orps xmm3,xmm6" \
  "mulps xmm0,[eax+288]" "addps xmm0,[eax+336]" "mulps xmm1,[eax+304]" "addps xmm1,[eax+352]" "mulps xmm2,[eax+320]" "addps xmm2,[eax+368]" "movaps [eax+400],xmm0" "movaps [eax+416],xmm1" "mov ecx,[eax+384]" \
@@ -442,8 +434,9 @@ static unsigned vk_snap2u(GLuint *o,const v4 *x,const v4 *y,const v4 *k);
 #include <xmmintrin.h>
 #define L(p) _mm_load_ps((const float*)(p))
 #define S(p,v) _mm_store_ps((float*)(p),v)
-static unsigned mx_enter(void) {unsigned o=_mm_getcsr();_mm_setcsr(0x1F80);return o;}
-static void mx_leave(unsigned o) {_mm_setcsr(o);}
+extern int vxgl_mx_held_me(void); /* .835 (B8); .888 (R10-241) */
+static unsigned mx_enter(void) {unsigned o;if(vxgl_mx_held_me())return 0x1F80U;o=_mm_getcsr();if((o&0xFFC0U)!=0x1F80U)_mm_setcsr(0x1F80);return o;}
+static void mx_leave(unsigned o) {if(vxgl_mx_held_me())return;if((_mm_getcsr()^o)&0xFFC0U)_mm_setcsr(o);} /* .840: the control bits only */
 static void vk_xf4(const v4 *m,const GLfloat *x,const GLfloat *y,const GLfloat *z,v4x4 *out) {
  __m128 X=L(x),Y=L(y),Z=L(z);int r;v4 *o=&out->x;
  for(r=0;r<4;r++){__m128 a=_mm_mul_ps(L(&m[r]),X),b=_mm_mul_ps(L(&m[4+r]),Y);a=_mm_add_ps(a,b);b=_mm_mul_ps(L(&m[8+r]),Z);a=_mm_add_ps(a,b);a=_mm_add_ps(a,L(&m[12+r]));S(&o[r],a);}}
@@ -474,7 +467,7 @@ static unsigned vk_clipbits(const v4x4 *c,const v4 *sign) {
  r=(unsigned)_mm_movemask_ps(_mm_cmplt_ps(w,x));r|=(unsigned)_mm_movemask_ps(_mm_cmplt_ps(w,y))<<4;r|=(unsigned)_mm_movemask_ps(_mm_cmplt_ps(w,z))<<8;
  r|=(unsigned)_mm_movemask_ps(_mm_cmplt_ps(w,_mm_xor_ps(x,s)))<<12;r|=(unsigned)_mm_movemask_ps(_mm_cmplt_ps(w,_mm_xor_ps(y,s)))<<16;r|=(unsigned)_mm_movemask_ps(_mm_cmplt_ps(w,_mm_xor_ps(z,s)))<<20;return r;}
 static void vk_project(const v4x4 *c,const v4 *keep,const v4 *one,v4x4 *o) {
- __m128 w=L(&c->w),oow=_mm_div_ps(L(one),w),k=L(keep);
+ __m128 w=L(&c->w),oow=_mm_div_ps(L(one),w),k=_mm_and_ps(L(keep),_mm_cmpneq_ps(w,_mm_setzero_ps())); /* .817 (first audit H15): w exactly 0 written (0, 0, 0, 1), as the Watcom vk_project */
  S(&o->x,_mm_and_ps(_mm_mul_ps(L(&c->x),oow),k));S(&o->y,_mm_and_ps(_mm_mul_ps(L(&c->y),oow),k));S(&o->z,_mm_and_ps(_mm_mul_ps(L(&c->z),oow),k));
  S(&o->w,_mm_or_ps(_mm_and_ps(oow,k),_mm_andnot_ps(k,L(one))));}
 static void vk_viewport_store(const v4x4 *p,const v4 *vp,GLubyte *dst,unsigned stride) {
@@ -548,6 +541,7 @@ static unsigned vk_snap2u(GLuint *o,const v4 *x,const v4 *y,const v4 *k) {return
 /* a light's splats: p the position (positional) or the direction's unit vector; h (0 0 1) or _h_inf_norm. 304 bytes: the vectors stay aligned */
 typedef struct {v4x3 p,amb,dif,spc,h,la,ld,nd;v4 att,c,l,q;} sp_light; /* v10.488: nd a spotlight's unit direction */ /* la, ld: the light's ambient and diffuse (colour material: times the vertex colour) */
 typedef struct {int positional,attconst,spec,spot;GLfloat cosc;const GLfloat (*sexp)[2];const GLfloat *spc_s;} sp_light_info; /* v10.488: spot, its cutoff's cosine and exponent table */
+typedef struct {GLuint key[16];int ok;double am[16],a[6][4],aa[6][3];} sp_box; /* .886 (S92): the box test's kept terms (.888: a context's, R10-240) */
 /* The store is allocated 16-byte aligned; every member up to tmpc is a multiple of 16 bytes, so each vector is aligned (the kernels use
  * movaps). Scalars and pointers come after. */
 typedef struct {
@@ -560,26 +554,31 @@ typedef struct {
  v4 krb[3][2]; /* .505: range_bad's bounds for vk_range: [0] 1e-20 .. 1e30, [1] 1e-30 .. 1e30, [2] 1e-12 .. 1e30 */
  v4 kub[5],ksh[3],ksn[9]; /* v10.490: vk_ub's, vk_shine_a's and vk_snapd's constants */
  v4 kthr; /* v10.492: 0.001 (the attenuation's threshold) */
- v4x3 lma,em,ma,md; /* the light model's ambient; the material's emission, ambient and diffuse (colour material: the ones not tracking the colour) */
+ v4x3 lma,em,ma,base3; /* .894 (S157): base3 the base colour (ctx->Light._BaseColor) splatted once a set-up; the light model's ambient; the material's emission and ambient (colour material: the ones not tracking the colour; .882: the diffuse, never read, deleted) */
  sp_light lt[SP_LIGHTS];
  /* per-group temporaries */
- v4x4 c4,p4;v4x3 e3,n3,vp3,h3,v3,s3,cc3,t3,col3,lamb3[SP_LIGHTS],ldif3[SP_LIGHTS];v4 len,d2,invd,d,att,den,ndv,ndh,keep,fmask,amask,bias[4],pvd,fogf,fogb;
+ v4x4 c4,p4;v4x3 e3,n3,vp3,h3,v3,s3,cc3,t3,col3,lamb3[SP_LIGHTS],ldif3[SP_LIGHTS];v4 len,d2,invd,d,att,den,dabs,ndv,ndh,keep,fmask,amask,bias[4],pvd,fogf,fogb;
  v4 sh[5],spec,snx,sny,sxo,syo; /* v10.490: the specular's f, floor(f), its integer, the table's two entries; the result; window x y, snapped */
  GLfloat tmpc[16]; /* a last group of fewer than four: its clip coordinates */
  /* scalars */
  sp_light_info li[SP_LIGHTS];
  int nlights,local,lit,fog,fogmode,normmode;GLfloat fogd,fogend;const GLfloat *exptab;
+ int need_e3; /* .835 (design check B10): eye positions read (a local viewer, fog, a positional or spot light) */
  int colmat; /* colour material with the list's colours differing: bit 1 the material's ambient tracks the colour, 2 its diffuse, 4 its emission (Mesa: a material update a vertex) */
+ GLuint colback; /* .817 (first audit M10): the back materials the differing colours feed (one-sided lighting reads none of them, but the draw leaves the last colour in them, as Mesa's update_materials) */
+ GLuint cm_saved_bm;GLfloat cm_saved[MAT_ATTRIB_MAX][4]; /* .817 (M10): the tracking materials as they were before the list's one colour went in (put back after a draw wholly outside, which Mesa leaves alone) */
  int tex_sets,tex_src[2];GLuint tex_off[2],col_off,fog_off,vs;GLubyte const_col[4];const GLfloat *const_tex[2];
  const vx_soa *so;
  vx_soa imm;GLubyte *immbuf; /* v10.488: a draw not from a list, its vertices in SoA form (imm_build) */
- GLuint *snapbuf;int snapmode,snap2; /* v10.497: snap2 the grid words made in sse_group (ACCEL_OPENGL_SSESNAP2) */
+ GLuint *snapbuf;int snapmode; /* v10.497: the grid words made in sse_group (SSESNAP2; .894 R10-368a: always) */
  /* v10.492: the per-draw set-up kept (ACCEL_OPENGL_SSECACHE): the matrices as last splatted, the lighting's inputs as last set up (lk_n
   * floats), the bits its light loop added; kinit the constants made */
  int inside; /* v10.495: the draw's box inside every plane (sp_prepare, ACCEL_OPENGL_SSEACCEPT) */
+ int kf_ok,kvs_ok;GLfloat kf_e,kf_d;GLuint kvs_v; /* .871 (SPD871, CRITIQUE_R9_868_B S28): what kfog / kvs were last splatted from */
  int kinit,lk_valid;GLuint lk_n,lk_why;GLfloat mvp_c[16],mv_c[16],nm_c[9],vp_c[6],lk[16+48+8+SP_LIGHTS*44]; /* v10.490: the strip path's x y words a vertex (vx_d3d_gl_presnap), its rule (1, 2 y up; 0 none this draw) */
  /* stores for the render stage */
  GLvector4f clip;GLubyte *clipmask;GLubyte tmpv[4*64];GLubyte tmpm[4];GLubyte *need;GLuint need_n; /* .503: need, SSEDEFER's vertices of drawn triangles */
+ sp_box boxk; /* .888 (CRITIQUE_886 R10-240): S92's box-test terms with the context's pass (a file static was shared by two threads drawing two contexts: one read the terms the other was writing) */
 } sp_store;
 /* v10.495: vk_front's offsets from mvp */
 typedef char sp_chk_sign[offsetof(sp_store,sign)-offsetof(sp_store,mvp)==256?1:-1];typedef char sp_chk_one[offsetof(sp_store,one)-offsetof(sp_store,mvp)==272?1:-1];
@@ -601,6 +600,9 @@ static void ref_material(GLcontext *ctx,const sp_store *st,const GLfloat *col,GL
  COPY_3V(base,E);ACC_SCALE_3V(base,A,ctx->Light.Model.Ambient);
  foreach(light,&ctx->Light.EnabledList){if(n>=SP_LIGHTS)break;SCALE_3V(amb[n],light->Ambient,A);SCALE_3V(dif[n],light->Diffuse,D);n++;}
 }
+/* .854 (REVIEW_852B 44a, 44b, 44e): three exact speed items: 44a the tight path's keep mask only where it is read (not on the fused
+ * path); 44b all_outside's plane test on nibbles, no inner loop; 44e the reference lighting skips the half vector of a light with no
+ * specular. .856: hard-coded (GLFAST's live A/B on T854: within 0.3% on all three chips), the switch and the .853 forms deleted */
 static void ref_light(GLcontext *ctx,const sp_store *st,const GLfloat *vertex,const GLfloat *normal,const GLfloat *col,GLfloat *out) {
  const GLfloat *base=ctx->Light._BaseColor[0];GLfloat s0,s1,s2,mbase[3],mamb[SP_LIGHTS][3],mdif[SP_LIGHTS][3];const GLint thr=fbits(1e-3F);struct gl_light *light;int n=0;
  if(st->colmat){ref_material(ctx,st,col,mbase,mamb,mdif);base=mbase;}
@@ -621,6 +623,7 @@ static void ref_light(GLcontext *ctx,const sp_store *st,const GLfloat *vertex,co
   amb=st->colmat?mamb[n-1]:light->_MatAmbient[0];n_dot_VP=DOT3(normal,VP);
   if((GLuint)fbits(n_dot_VP)>0x80000000UL){s0+=attenuation*amb[0];s1+=attenuation*amb[1];s2+=attenuation*amb[2];continue;}
   dif=st->colmat?mdif[n-1]:light->_MatDiffuse[0];c0=amb[0];c1=amb[1];c2=amb[2];c0+=n_dot_VP*dif[0];c1+=n_dot_VP*dif[1];c2+=n_dot_VP*dif[2];
+  if(!st->li[n-1].spec){s0+=attenuation*c0;s1+=attenuation*c1;s2+=attenuation*c2;continue;} /* .854 (44e): no specular: the half vector not needed (n counted already) */
   if(st->local){GLfloat v[3],len;COPY_3V(v,vertex);len=(GLfloat)LEN_SQUARED_3FV(v);if(len){len=vx_inv_sqrtf(len);v[0]*=len;v[1]*=len;v[2]*=len;}
    SUB_3V(VP,VP,v);len=(GLfloat)LEN_SQUARED_3FV(VP);if(len){len=vx_inv_sqrtf(len);VP[0]*=len;VP[1]*=len;VP[2]*=len;}h=VP;}
   else if(light->_Flags&LIGHT_POSITIONAL){GLfloat len;ACC_3V(VP,ctx->_EyeZDir);len=(GLfloat)LEN_SQUARED_3FV(VP);if(len){len=vx_inv_sqrtf(len);VP[0]*=len;VP[1]*=len;VP[2]*=len;}h=VP;}
@@ -653,7 +656,7 @@ static GLubyte ref_vertex(GLcontext *ctx,const sp_store *st,GLuint i,GLfloat *cl
  clip[0]=m[0]*ox+m[4]*oy+m[8]*oz+m[12];clip[1]=m[1]*ox+m[5]*oy+m[9]*oz+m[13];clip[2]=m[2]*ox+m[6]*oy+m[10]*oz+m[14];clip[3]=m[3]*ox+m[7]*oy+m[11]*oz+m[15];
  if(clip[3]<clip[0])mask|=CLIP_RIGHT_BIT;if(clip[3]<-clip[0])mask|=CLIP_LEFT_BIT;if(clip[3]<clip[1])mask|=CLIP_TOP_BIT;if(clip[3]<-clip[1])mask|=CLIP_BOTTOM_BIT;
  if(clip[3]<clip[2])mask|=CLIP_FAR_BIT;if(clip[3]<-clip[2])mask|=CLIP_NEAR_BIT;
- if(mask){proj[0]=proj[1]=proj[2]=0.0F;proj[3]=1.0F;}else{GLfloat oow=1.0F/clip[3];proj[0]=clip[0]*oow;proj[1]=clip[1]*oow;proj[2]=clip[2]*oow;proj[3]=oow;}
+ if(mask||clip[3]==0.0F){proj[0]=proj[1]=proj[2]=0.0F;proj[3]=1.0F;}else{GLfloat oow=1.0F/clip[3]; /* .817 (first audit H15): w exactly 0 as vk_project */proj[0]=clip[0]*oow;proj[1]=clip[1]*oow;proj[2]=clip[2]*oow;proj[3]=oow;}
  w[0]=vp[0]*proj[0]+vp[12];w[1]=vp[5]*proj[1]+vp[13];w[2]=vp[10]*proj[2]+vp[14];w[3]=proj[3];
  eye[0]=e[0]*ox+e[4]*oy+e[8]*oz+e[12];eye[1]=e[1]*ox+e[5]*oy+e[9]*oz+e[13];eye[2]=e[2]*ox+e[6]*oy+e[10]*oz+e[14];
  {const GLfloat *inv=sp_ninv(ctx);GLfloat ux=so->nx[i],uy=so->ny[i],uz=so->nz[i],n[3];
@@ -685,11 +688,8 @@ static void clip_tab_make(void) {
  clip_tab_ok=1;
 }
 static void lane_mask(v4 *m,GLuint lanes) {GLuint *u=(GLuint*)m->f;u[0]=lanes&1?0xFFFFFFFFUL:0;u[1]=lanes&2?0xFFFFFFFFUL:0;u[2]=lanes&4?0xFFFFFFFFUL:0;u[3]=lanes&8?0xFFFFFFFFUL:0;}
-/* a lane's value is outside the SSE steps' range: the reference does the group */
-static int range_bad(const v4 *v,GLuint n,GLfloat lo,GLfloat hi) {GLuint i;for(i=0;i<n;i++){GLfloat f=v->f[i];if(!(f>lo&&f<hi))return 1;}return 0;}
 /* .505 (ACCEL_OPENGL_SSERANGE): range_bad four lanes at once (the same compares: a lane bad unless lo < f < hi, a NaN bad) */
-int vxgl_ssepass_range=1;
-#define RB(v,n,K,lo,hi) (vxgl_ssepass_range?((~vk_range((v),st->krb[K]))&((1U<<(n))-1U))!=0:range_bad((v),(n),(lo),(hi)))
+#define RB(v,n,K,lo,hi) (((~vk_range((v),st->krb[K]))&((1U<<(n))-1U))!=0) /* .894 (R10-368a): SSERANGE fixed on; lo, hi name the range krb[K] holds */
 
 /* four vertices from lane i0: the clip coordinates and masks into the stores, the engine's vertices at verts (4 * vs bytes); returns the
  * or of the four masks, or -1 when a lane needs the reference (n lanes are real vertices) */
@@ -705,58 +705,49 @@ static void snap2_group(sp_store *st,GLuint i0,GLuint n) {
 static int sse_group(GLcontext *ctx,sp_store *st,GLuint i0,GLuint n,GLubyte *verts,GLfloat *clipout,GLubyte *maskout,int part) {
  const vx_soa *so=st->so;unsigned bits,keep=0;GLuint v,ormask=0;int edge=0,u;const GLint thr=fbits(1e-3F);
  const GLuint vs=st->vs,co=st->col_off,fo=st->fog_off; /* v10.493: in locals (Watcom read them again after every byte stored) */
- const int fz=vxgl_ssepass_fuse&&vxgl_ssepass_mask; /* v10.495: the fused kernels (the lane compares by SSE, as SSEMASK's) */
+ /* .894 (CRITIQUE_R16C_890 R10-368a): SSEFUSE, SSEMASK, SSETIGHT, SSESHINE and SSEPACK fixed on: the unfused kernels' paths deleted */
  if(part&1){
- if(fz)vxgl_ssepass_stat[17]++;
- if(fz&&st->inside){vk_front_in(st->mvp,so->x+i0,so->y+i0,so->z+i0,verts,clipout);*(GLuint*)maskout=0;ormask=0;if(st->snap2)snap2_group(st,i0,n);} /* v10.495: no compare can be set */
- else {
- if(fz){bits=vk_front(st->mvp,so->x+i0,so->y+i0,so->z+i0,verts,clipout);if(st->snap2)snap2_group(st,i0,n);} /* v10.495: the window vertices and the clip coordinates stored too; v10.497: their grid words */
- else {vk_xf4(st->mvp,so->x+i0,so->y+i0,so->z+i0,&st->c4);
- bits=vk_clipbits(&st->c4,&st->sign);}
- if(vxgl_ssepass_tight){GLuint w=clip_tab[0][bits&15]|clip_tab[1][(bits>>4)&15]|clip_tab[2][(bits>>8)&15]|clip_tab[3][(bits>>12)&15]|clip_tab[4][(bits>>16)&15]|clip_tab[5][(bits>>20)&15],o; /* v10.493 */
-  *(GLuint*)maskout=w;
-  keep=((w&0xFFU)?0U:1U)|((w&0xFF00U)?0U:2U)|((w&0xFF0000UL)?0U:4U)|((w&0xFF000000UL)?0U:8U);
-  o=n>=4?w:w&((1UL<<(8*n))-1UL);o|=o>>16;o|=o>>8;ormask=o&0xFFU;}
- else
- for(v=0;v<4;v++){unsigned hi=((bits>>v)&1)|((bits>>(3+v))&2)|((bits>>(6+v))&4),lo=((bits>>(12+v))&1)|((bits>>(15+v))&2)|((bits>>(18+v))&4);GLubyte m=(GLubyte)(bits_hi[hi]|bits_lo[lo]);
-  maskout[v]=m;if(!m)keep|=1U<<v;if(v<n)ormask|=m;}
- if(!fz){
- lane_mask(&st->keep,keep);
- vk_project(&st->c4,&st->keep,&st->one,&st->p4);
- vk_viewport_store(&st->p4,st->vp,verts,vs);
- vk_tr_store(&st->c4,clipout);}}
+ vxgl_ssepass_stat[17]++;
+ if(st->inside){vk_front_in(st->mvp,so->x+i0,so->y+i0,so->z+i0,verts,clipout);*(GLuint*)maskout=0;ormask=0;snap2_group(st,i0,n);} /* v10.495: no compare can be set */
+ else {GLuint w,o;
+ bits=vk_front(st->mvp,so->x+i0,so->y+i0,so->z+i0,verts,clipout);snap2_group(st,i0,n); /* v10.495: the window vertices and the clip coordinates stored too; v10.497: their grid words */
+ w=clip_tab[0][bits&15]|clip_tab[1][(bits>>4)&15]|clip_tab[2][(bits>>8)&15]|clip_tab[3][(bits>>12)&15]|clip_tab[4][(bits>>16)&15]|clip_tab[5][(bits>>20)&15]; /* v10.493 */
+ *(GLuint*)maskout=w;
+ o=n>=4?w:w&((1UL<<(8*n))-1UL);o|=o>>16;o|=o>>8;ormask=o&0xFFU;}
  }
  if(!(part&2))return (int)ormask;
- vk_xf3(st->mv,so->x+i0,so->y+i0,so->z+i0,&st->e3); /* .506: every draw the pass takes is lit */
+ if(st->need_e3)vk_xf3(st->mv,so->x+i0,so->y+i0,so->z+i0,&st->e3); /* .506: every draw the pass takes is lit. .835 (design check B10): only when
+  * something reads them (directional lights with an infinite viewer and no fog do not) */
  {
   int li;
-  if(fz&&st->normmode==1){vk_xfn_norm(st->nm,so->nx+i0,so->ny+i0,so->nz+i0,&st->n3,st->kl);if(RB(&st->kl[2],n,0,1e-20F,1e30F))edge=1;} /* v10.495 */
-  else {
-  vk_xfn(st->nm,so->nx+i0,so->ny+i0,so->nz+i0,&st->n3);
-  if(st->normmode==1){vk_norm3(&st->n3,st->krsq,&st->len);if(RB(&st->len,n,0,1e-20F,1e30F))edge=1;}} /* Mesa: len > 1e-20 by 1/sqrt, else 0 */
+  if(st->normmode==1){vk_xfn_norm(st->nm,so->nx+i0,so->ny+i0,so->nz+i0,&st->n3,st->kl);if(RB(&st->kl[2],n,0,1e-20F,1e30F))edge=1;} /* v10.495 */
+  else vk_xfn(st->nm,so->nx+i0,so->ny+i0,so->nz+i0,&st->n3);
   if(st->local){st->v3=st->e3;vk_norm3(&st->v3,st->krsq,&st->len);if(RB(&st->len,n,1,1e-30F,1e30F))edge=1;} /* NORMALIZE_3FV: len 0 leaves the vector; the rsqrt range */
   if(st->colmat){ /* this group's colours: base = emission + ambient (model ambient); each light's ambient and diffuse times the material's (as _mesa_update_material) */
    const v4x3 *A,*E;memcpy(&st->col3.x,so->r+i0,16);memcpy(&st->col3.y,so->g+i0,16);memcpy(&st->col3.z,so->b+i0,16);
    A=(st->colmat&1)?&st->col3:&st->ma;E=(st->colmat&4)?&st->col3:&st->em;
    vk_mul3(&st->t3,A,&st->lma);vk_add3(&st->s3,E,&st->t3);
    for(li=0;li<st->nlights;li++){if(st->colmat&1)vk_mul3(&st->lamb3[li],&st->lt[li].la,&st->col3);if(st->colmat&2)vk_mul3(&st->ldif3[li],&st->lt[li].ld,&st->col3);}}
-  else splat3(&st->s3,ctx->Light._BaseColor[0]);
+  else st->s3=st->base3; /* .894 (CRITIQUE_R16C_890 S157; .899 fixed on): splatted once a set-up (sp_prepare), copied here (three stores of four) */
   for(li=0;li<st->nlights;li++) {
    sp_light *L=&st->lt[li];const sp_light_info *I=&st->li[li];GLuint am=0,fm=0;
    const v4x3 *amb=(st->colmat&1)?&st->lamb3[li]:&L->amb,*dif=(st->colmat&2)?&st->ldif3[li]:&L->dif;
-   if(fz){ /* v10.495: the light by the fused kernels (vk_lpos, vk_ldiff, vk_lhalf_*, vk_lacc / vk_laccs): the same steps as below */
+   { /* v10.495: the light by the fused kernels (vk_lpos, vk_ldiff, vk_lhalf_*, vk_lacc / vk_laccs) */
     const v4x3 *vp;const v4 *att,*ndh;int sp=0;GLuint r;
     if(!I->positional){vp=&L->p;att=&L->att;}
     else {vk_lpos(&st->vp3,&L->p,&st->e3,st->kq);vp=&st->vp3;
      if(RB(&st->kq[2],n,2,1e-12F,1e30F))edge=1;
      if(I->attconst)att=&L->att;
      else {vk_mad(&st->den,&st->kq[3],&L->q,&L->l);vk_mad(&st->den,&st->kq[3],&st->den,&L->c);
-      for(v=0;v<n;v++){GLfloat f=st->den.f[v];if(!((f>1e-30F&&f<1e30F)||(f<-1e-30F&&f>-1e30F)))edge=1;}
+      {GLuint *a=(GLuint*)st->dabs.f;const GLuint *s=(const GLuint*)st->den.f; /* .894 (S157; .899 fixed on): |den| (the sign bit off) in 1e-30 .. 1e30 by one
+        * SSE compare pair (vk_range, krb[1]): the loop's decision (a NaN and +-0 outside), four lanes at once */
+       a[0]=s[0]&0x7FFFFFFFUL;a[1]=s[1]&0x7FFFFFFFUL;a[2]=s[2]&0x7FFFFFFFUL;a[3]=s[3]&0x7FFFFFFFUL;if(RB(&st->dabs,n,1,1e-30F,1e30F))edge=1;}
       vk_rcp_nr(&st->att,&st->den);att=&st->att;}}
     if(I->spot){GLuint sm=0;if(att!=&st->att){st->att=*att;att=&st->att;}
      vk_dot3(vp,&L->nd,&st->pvd);
-     for(v=0;v<4;v++){GLfloat pv=-st->pvd.f[v];if(!(pv>=I->cosc))continue; /* E776 (outside audit, GL-1): a NaN (a vertex at the light) is outside the cone, as .754 made the reference path */sm|=1U<<v;
-      {GLdouble x=pv*(EXP_TABLE_SIZE-1);GLint k=vx_itruncd(x);GLfloat spot;if(k<0)k=0;else if(k>EXP_TABLE_SIZE-1)k=EXP_TABLE_SIZE-1; /* E776 (GL-1): inside the table */spot=(GLfloat)(I->sexp[k][0]+(x-k)*I->sexp[k][1]);st->att.f[v]*=spot;}}
+     {const GLuint vn=n; /* .886 (S94; T887 noise, kept: .888): the last, partial group's lanes past n are not output: not worked */
+     for(v=0;v<vn;v++){GLfloat pv=-st->pvd.f[v];if(!(pv>=I->cosc))continue; /* E776 (outside audit, GL-1): a NaN (a vertex at the light) is outside the cone, as .754 made the reference path */sm|=1U<<v;
+      {GLdouble x=pv*(EXP_TABLE_SIZE-1);GLint k=vx_itruncd(x);GLfloat spot;if(k<0)k=0;else if(k>EXP_TABLE_SIZE-1)k=EXP_TABLE_SIZE-1; /* E776 (GL-1): inside the table */spot=(GLfloat)(I->sexp[k][0]+(x-k)*I->sexp[k][1]);st->att.f[v]*=spot;}}}
      am=vk_gemask(&st->amask,att,&st->kthr)&sm;if(vk_unord(att)&((1U<<n)-1U))edge=1;
      lane_mask(&st->amask,am);}
     else {am=vk_gemask(&st->amask,att,&st->kthr);if(vk_unord(att)&((1U<<n)-1U))edge=1;}
@@ -766,85 +757,29 @@ static int sse_group(GLcontext *ctx,sp_store *st,GLuint i0,GLuint n,GLubyte *ver
      else if(I->positional){vk_lhalf_add(st->lnd,vp,&L->h,&st->n3,st->krsq);if(RB(&st->lnd[0],n,1,1e-30F,1e30F))edge=1;}
      else vk_dot3(&st->n3,&L->h,&st->lnd[1]);
      ndh=&st->lnd[1];
-    if(vxgl_ssepass_shine){ /* v10.490 (board, Lattice v10.489: the lookup a lane at a time on the x87, a sixth of sse_group's samples): the index and the
+    { /* v10.490 (board, Lattice v10.489: the lookup a lane at a time on the x87, a sixth of sse_group's samples): the index and the
      * interpolation four lanes at a time (vk_shine_a, vk_shine_b), the two entries a lane gathered; f >= 255 (k > 254) _mesa_pow as Mesa; a NaN: the reference */
      GLuint em=0,pw=0;const struct gl_shine_tab *tab=ctx->_ShineTable[0];
      for(v=0;v<4;v++){GLuint b=LANE_U(*ndh,v);if(((fm>>v)&1)&&(GLint)b>0){if(b>0x7F800000UL){if(v<n)edge=1;}else em|=1U<<v;}}
+     em&=(1U<<n)-1U; /* .886 (S94): no table lookup or _mesa_pow for a lane past n (not output) */
      if(em){
       vk_shine_a(st->sh,ndh,st->ksh);
       for(v=0;v<4;v++){GLuint *t0=(GLuint*)st->sh[3].f,*t1=(GLuint*)st->sh[4].f;
-       if(((em>>v)&1)&&LANE_U(st->sh[0],v)<0x437F0000UL){GLuint k=LANE_U(st->sh[2],v)-0x4B400000UL;t0[v]=((const GLuint*)tab->tab)[k];t1[v]=((const GLuint*)tab->tab)[k+1];}
+       if(((em>>v)&1)&&LANE_U(st->sh[0],v)<=0x437F0000UL){ /* .888 (S135; .896 fixed on, T893 noise): N.H exactly 1 (f 255) from the table too (tab[255] is 1, the weight 0), not _mesa_pow */GLuint k=LANE_U(st->sh[2],v)-0x4B400000UL;t0[v]=((const GLuint*)tab->tab)[k];t1[v]=((const GLuint*)tab->tab)[k+1];}
        else{t0[v]=t1[v]=0;if((em>>v)&1)pw|=1U<<v;}}
       vk_shine_b(&st->spec,st->sh);
-      for(v=0;v<4;v++){if((pw>>v)&1){st->spec.f[v]=(GLfloat)_mesa_pow(ndh->f[v],tab->shininess);if(v<n)vxgl_ssepass_stat[14]++;}
+      for(v=0;v<4;v++){if((pw>>v)&1){{GLfloat r_=(GLfloat)_mesa_pow(ndh->f[v],tab->shininess);st->spec.f[v]=r_>1e18F?1e18F:r_;} /* .817 (first audit H16, E-L1): kept finite as GET_SHINE_TAB_ENTRY */if(v<n)vxgl_ssepass_stat[14]++;}
        else if(!((em>>v)&1))((GLuint*)st->spec.f)[v]=0;else if(v<n)vxgl_ssepass_stat[13]++;}
       sp=1;}} /* v10.495: c += spec_coef spc in vk_laccs */
-    else
-    for(v=0;v<n;v++)if((fm>>v)&1&&(GLint)LANE_U(*ndh,v)>0){GLfloat spec_coef,n_dot_h=ndh->f[v];GET_SHINE_TAB_ENTRY(ctx->_ShineTable[0],n_dot_h,spec_coef);
-     st->cc3.x.f[v]+=spec_coef*I->spc_s[0];st->cc3.y.f[v]+=spec_coef*I->spc_s[1];st->cc3.z.f[v]+=spec_coef*I->spc_s[2];}
    }
     if(sp)vk_laccs(&st->s3,&st->cc3,att,&st->amask,&L->spc,&st->spec);else vk_lacc(&st->s3,&st->cc3,att,&st->amask);
-    continue;}
-   if(!I->positional){st->vp3=L->p;st->att=L->att;}
-   else {
-    vk_sub3(&st->vp3,&L->p,&st->e3);vk_dot3(&st->vp3,&st->vp3,&st->d2);
-    if(RB(&st->d2,n,2,1e-12F,1e30F))edge=1; /* d2 <= 1e-12: Mesa's sqrt path; above 1e30: the x87 1/sqrt */
-    vk_rsqrt_nr(&st->invd,&st->d2,st->krsq);vk_mul(&st->d,&st->d2,&st->invd);vk_scale3(&st->vp3,&st->invd);
-    if(I->attconst)st->att=L->att;
-    else {vk_mad(&st->den,&st->d,&L->q,&L->l);vk_mad(&st->den,&st->d,&st->den,&L->c); /* c + d (l + d q) */
-     for(v=0;v<n;v++){GLfloat f=st->den.f[v];if(!((f>1e-30F&&f<1e30F)||(f<-1e-30F&&f>-1e30F)))edge=1;} /* vx_recipf's range */
-     vk_rcp_nr(&st->att,&st->den);}
    }
-   if(I->spot){GLuint sm=0; /* v10.488: a spotlight (as light_vx855): a lane outside the cone takes nothing from the light, else the attenuation times the
-     * exponent table's value */
-    vk_dot3(&st->vp3,&L->nd,&st->pvd);
-    for(v=0;v<4;v++){GLfloat pv=-st->pvd.f[v];if(!(pv>=I->cosc))continue; /* E776 (outside audit, GL-1): a NaN (a vertex at the light) is outside the cone, as .754 made the reference path */sm|=1U<<v;
-     {GLdouble x=pv*(EXP_TABLE_SIZE-1);GLint k=vx_itruncd(x);GLfloat spot;if(k<0)k=0;else if(k>EXP_TABLE_SIZE-1)k=EXP_TABLE_SIZE-1; /* E776 (GL-1): inside the table */spot=(GLfloat)(I->sexp[k][0]+(x-k)*I->sexp[k][1]);st->att.f[v]*=spot;}}
-    if(vxgl_ssepass_mask){am=vk_gemask(&st->amask,&st->att,&st->kthr)&sm;if(vk_unord(&st->att)&((1U<<n)-1U))edge=1;}
-    else for(v=0;v<4;v++)if(((sm>>v)&1)&&(GLint)LANE_U(st->att,v)>=thr)am|=1U<<v;
-    lane_mask(&st->amask,am);}
-   else if(vxgl_ssepass_mask){am=vk_gemask(&st->amask,&st->att,&st->kthr);if(vk_unord(&st->att)&((1U<<n)-1U))edge=1;} /* v10.492: att >= 0.001 by SSE (as the bits'
-     * signed compare but for a NaN: the reference) */
-   else {
-   for(v=0;v<4;v++)if((GLint)LANE_U(st->att,v)>=thr)am|=1U<<v; /* attenuation not under 0.001 on the bits (a signed compare, as light_vx855) */
-   lane_mask(&st->amask,am);}
-   vk_dot3(&st->n3,&st->vp3,&st->ndv);
-   if(vxgl_ssepass_mask){fm=vk_gemask(&st->fmask,&st->ndv,&st->kub[2]);if(vk_unord(&st->ndv)&((1U<<n)-1U))edge=1;} /* v10.492: n.VP >= 0 (-0 too) */
-   else {
-   for(v=0;v<4;v++)if(LANE_U(st->ndv,v)<=0x80000000UL)fm|=1U<<v; /* n.VP not negative (-0 counts as 0) */
-   lane_mask(&st->fmask,fm);}
-   vk_madd3(&st->cc3,dif,&st->ndv,amb); /* c = amb + n.VP dif */
-   vk_blend3(&st->cc3,&st->fmask,&st->cc3,amb); /* back-facing: amb alone */
-   if(I->spec&&(fm&am)) {
-    if(st->local){vk_sub3(&st->h3,&st->vp3,&st->v3);vk_norm3(&st->h3,st->krsq,&st->len);if(RB(&st->len,n,1,1e-30F,1e30F))edge=1;}
-    else if(I->positional){vk_add3(&st->h3,&st->vp3,&L->h);vk_norm3(&st->h3,st->krsq,&st->len);if(RB(&st->len,n,1,1e-30F,1e30F))edge=1;} /* VP + (0 0 1), normalized */
-    else st->h3=L->h;
-    vk_dot3(&st->n3,&st->h3,&st->ndh);
-    if(vxgl_ssepass_shine){ /* v10.490 (board, Lattice v10.489: the lookup a lane at a time on the x87, a sixth of sse_group's samples): the index and the
-     * interpolation four lanes at a time (vk_shine_a, vk_shine_b), the two entries a lane gathered; f >= 255 (k > 254) _mesa_pow as Mesa; a NaN: the reference */
-     GLuint em=0,pw=0;const struct gl_shine_tab *tab=ctx->_ShineTable[0];
-     for(v=0;v<4;v++){GLuint b=LANE_U(st->ndh,v);if(((fm>>v)&1)&&(GLint)b>0){if(b>0x7F800000UL){if(v<n)edge=1;}else em|=1U<<v;}}
-     if(em){
-      vk_shine_a(st->sh,&st->ndh,st->ksh);
-      for(v=0;v<4;v++){GLuint *t0=(GLuint*)st->sh[3].f,*t1=(GLuint*)st->sh[4].f;
-       if(((em>>v)&1)&&LANE_U(st->sh[0],v)<0x437F0000UL){GLuint k=LANE_U(st->sh[2],v)-0x4B400000UL;t0[v]=((const GLuint*)tab->tab)[k];t1[v]=((const GLuint*)tab->tab)[k+1];}
-       else{t0[v]=t1[v]=0;if((em>>v)&1)pw|=1U<<v;}}
-      vk_shine_b(&st->spec,st->sh);
-      for(v=0;v<4;v++){if((pw>>v)&1){st->spec.f[v]=(GLfloat)_mesa_pow(st->ndh.f[v],tab->shininess);if(v<n)vxgl_ssepass_stat[14]++;}
-       else if(!((em>>v)&1))((GLuint*)st->spec.f)[v]=0;else if(v<n)vxgl_ssepass_stat[13]++;}
-      vk_madd3(&st->cc3,&L->spc,&st->spec,&st->cc3);}} /* c += spec_coef spc (0 in the other lanes) */
-    else
-    for(v=0;v<n;v++)if((fm>>v)&1&&(GLint)LANE_U(st->ndh,v)>0){GLfloat spec_coef,n_dot_h=st->ndh.f[v];GET_SHINE_TAB_ENTRY(ctx->_ShineTable[0],n_dot_h,spec_coef);
-     st->cc3.x.f[v]+=spec_coef*I->spc_s[0];st->cc3.y.f[v]+=spec_coef*I->spc_s[1];st->cc3.z.f[v]+=spec_coef*I->spc_s[2];}
-   }
-   vk_madd3(&st->t3,&st->cc3,&st->att,&st->s3);  /* s + att c */
-   vk_blend3(&st->s3,&st->amask,&st->t3,&st->s3);  /* lanes under 0.001: unchanged */
   }
-  if(vxgl_ssepass_pack&&!(vk_unord(&st->s3.x)|vk_unord(&st->s3.y)|vk_unord(&st->s3.z)|((st->colmat&2)?vk_unord((const v4*)(so->a+i0)):0))){ /* v10.490: no branch a channel */
+  if(!(vk_unord(&st->s3.x)|vk_unord(&st->s3.y)|vk_unord(&st->s3.z)|((st->colmat&2)?vk_unord((const v4*)(so->a+i0)):0))){ /* v10.490: no branch a channel */
    const GLuint *b0=(const GLuint*)st->bias[0].f,*b1=(const GLuint*)st->bias[1].f,*b2=(const GLuint*)st->bias[2].f,*b3=(const GLuint*)st->bias[3].f;
    vk_ub(&st->bias[0],&st->s3.x,st->kub);vk_ub(&st->bias[1],&st->s3.y,st->kub);vk_ub(&st->bias[2],&st->s3.z,st->kub);
    if(st->colmat&2){GLubyte *d=verts+co;vk_ub(&st->bias[3],(const v4*)(so->a+i0),st->kub);if(vxgl_ssepass_sse2)vk_pack(d,st->bias,&st->bias[3],vs);else for(v=0;v<4;v++,d+=vs)*(GLuint*)d=(b2[v]&255U)|(b1[v]&255U)<<8|(b0[v]&255U)<<16|(b3[v]&255U)<<24;}
-   else {GLuint a=(GLuint)st->const_col[3]<<24;GLubyte *d=verts+co;if(vxgl_ssepass_sse2){GLuint *k=(GLuint*)st->kalpha.f;k[0]=k[1]=k[2]=k[3]=st->const_col[3];vk_pack(d,st->bias,&st->kalpha,vs);}else for(v=0;v<4;v++,d+=vs)*(GLuint*)d=(b2[v]&255U)|(b1[v]&255U)<<8|(b0[v]&255U)<<16|a;}}
+   else {GLuint a=(GLuint)st->const_col[3]<<24;GLubyte *d=verts+co;if(vxgl_ssepass_sse2){vk_pack(d,st->bias,&st->kalpha,vs);} /* .888 (S125a): made in sp_prepare */else for(v=0;v<4;v++,d+=vs)*(GLuint*)d=(b2[v]&255U)|(b1[v]&255U)<<8|(b0[v]&255U)<<16|a;}}
   else {
   vk_bias(&st->bias[0],&st->s3.x,st->kbias);vk_bias(&st->bias[1],&st->s3.y,st->kbias);vk_bias(&st->bias[2],&st->s3.z,st->kbias);
   if(st->colmat&2)vk_bias(&st->bias[3],(const v4*)(so->a+i0),st->kbias); /* the diffuse alpha tracks the colour's */
@@ -853,19 +788,15 @@ static int sse_group(GLcontext *ctx,sp_store *st,GLuint i0,GLuint n,GLubyte *ver
  } /* .506: the unlit colour branches removed with ACCEL_OPENGL_SSEUNLIT (the pass takes lit draws only) */
  if(st->fog&&st->fogmode==GL_LINEAR){ /* v10.489: four lanes at once (board: the scalar per-lane fog the pass's hottest code in Lattice) */
   vk_linfog(&st->fogf,&st->e3.z,st->kfog);
-  if(vxgl_ssepass_pack){const GLuint *fb=(const GLuint*)st->fogb.f;GLubyte *d=verts+fo;vk_ub(&st->fogb,&st->fogf,st->kub);d[0]=(GLubyte)fb[0];d[vs]=(GLubyte)fb[1];d[2*vs]=(GLubyte)fb[2];d[3*vs]=(GLubyte)fb[3];} /* v10.490 (vk_linfog: never a NaN) */
-  else {vk_bias(&st->fogb,&st->fogf,st->kbias);
-  for(v=0;v<4;v++)verts[v*vs+fo]=ub_from(LANE_U(st->fogf,v),LANE_U(st->fogb,v));}}
+  {const GLuint *fb=(const GLuint*)st->fogb.f;GLubyte *d=verts+fo;vk_ub(&st->fogb,&st->fogf,st->kub);d[0]=(GLubyte)fb[0];d[vs]=(GLubyte)fb[1];d[2*vs]=(GLubyte)fb[2];d[3*vs]=(GLubyte)fb[3];}} /* v10.490 (vk_linfog: never a NaN) */
  else if(st->fog)for(v=0;v<4;v++)verts[v*vs+fo]=to_ub(ref_fog(st,FABSF(st->e3.z.f[v])));
  for(u=0;u<st->tex_sets;u++){int src=st->tex_src[u];
   GLubyte *d=verts+st->tex_off[u];
-  if(vxgl_ssepass_tight){ /* v10.493: the words copied (the x87's load and store, as before, only quietened a signalling NaN; the strip path takes a coordinate that is
+  { /* v10.493: the words copied (the x87's load and store, as before, only quietened a signalling NaN; the strip path takes a coordinate that is
    * not finite as 0 either way) */
    if(src>=0){const GLuint *s=(const GLuint*)so->s[src]+i0,*t=(const GLuint*)so->t[src]+i0;
     ((GLuint*)d)[0]=s[0];((GLuint*)d)[1]=t[0];d+=vs;((GLuint*)d)[0]=s[1];((GLuint*)d)[1]=t[1];d+=vs;((GLuint*)d)[0]=s[2];((GLuint*)d)[1]=t[2];d+=vs;((GLuint*)d)[0]=s[3];((GLuint*)d)[1]=t[3];}
-   else {GLuint a,b;memcpy(&a,&st->const_tex[u][0],4);memcpy(&b,&st->const_tex[u][1],4);for(v=0;v<4;v++,d+=vs){((GLuint*)d)[0]=a;((GLuint*)d)[1]=b;}}}
-  else if(src>=0){const GLfloat *s=so->s[src]+i0,*t=so->t[src]+i0;for(v=0;v<4;v++,d+=vs){((GLfloat*)d)[0]=s[v];((GLfloat*)d)[1]=t[v];}}
-  else for(v=0;v<4;v++,d+=vs){((GLfloat*)d)[0]=st->const_tex[u][0];((GLfloat*)d)[1]=st->const_tex[u][1];}}
+   else {GLuint a,b;memcpy(&a,&st->const_tex[u][0],4);memcpy(&b,&st->const_tex[u][1],4);for(v=0;v<4;v++,d+=vs){((GLuint*)d)[0]=a;((GLuint*)d)[1]=b;}}}}
  return edge?-1:(int)ormask;
 }
 #endif
@@ -915,7 +846,10 @@ static void defer_mark(GLcontext *ctx,sp_store *st,const GLubyte *verts,GLubyte 
    if(elt){a=elt[a];b=elt[b];d=elt[d];}
    if(a>=n||b>=n||d>=n){memset(need,1,n);return;}
    if(!(st->clipmask[a]|st->clipmask[b]|st->clipmask[d])){const GLfloat *v0=(const GLfloat*)(verts+a*vs),*v1=(const GLfloat*)(verts+b*vs),*v2=(const GLfloat*)(verts+d*vs);
-    double area=((double)v1[0]-v0[0])*((double)v2[1]-v0[1])-((double)v1[1]-v0[1])*((double)v2[0]-v0[0]);
+    const double ax=(double)v1[0]-v0[0],ay=(double)v1[1]-v0[1],bx=(double)v2[0]-v0[0],by=(double)v2[1]-v0[1];double area=ax*by-ay*bx;
+    /* .888 (CRITIQUE_R14D_886 R10-269): with snapping on the core culls on the 1/16-pixel grid words: a triangle whose area that move
+     * (each vertex by 1/32 pixel at most, bounded here with room) could turn round is kept lit, not judged on the unsnapped area */
+    if(st->snapmode){const double tol=((ax<0?-ax:ax)+(ay<0?-ay:ay)+(bx<0?-bx:bx)+(by<0?-by:by))*0.125+1.0/64.0;if(area<=tol&&area>=-tol)area=0;}
     if((cull==2&&area>0)||(cull==3&&area<0))continue;}
    need[a]=need[b]=need[d]=1;}}
 }
@@ -923,7 +857,6 @@ static void nobuild(GLcontext *ctx,GLuint start,GLuint end,GLuint newinputs) {(v
 
 extern GLuint vx_d3d_snapw(GLuint w,int up);
 extern GLuint vx_d3d_ps_used,vx_d3d_cullrun_tris;
-extern int vxgl_gl_snap; /* vxgl_tris.c: ACCEL_OPENGL_SNAP */
 #ifdef VK_SSE
 /* v10.490: the strip path's x y words for vertices i .. i + k - 1 (k <= 4) from the store as the group left it: snapw's grid four lanes at a
  * time (vk_snapd, vk_snapu for y with the window's flip); a lane of |x| >= 2040 (a NaN too) by snapw itself */
@@ -941,8 +874,8 @@ static void snap_group(sp_store *st,const GLubyte *verts,GLuint i,GLuint k) {
  * Returns the words (two a vertex) or 0 (no memory). */
 /* (the words into buf, room for n + 4 vertices: also tests/sse_emu.py's entry, on the DLL's own code against its snapw) */
 void vxgl_ssepass_snapstore_to(GLuint *buf,const GLubyte *verts,GLuint vs,GLuint n,int up) {
- static v4 kb[13];v4 *k=(v4*)(((unsigned long)kb+15)&~15UL),*x=k+9,*y=k+10;GLuint i,v,*xs=(GLuint*)x->f,*ys=(GLuint*)y->f;unsigned mx;
- if(!LANE_U(k[0],0)){GLuint *u=(GLuint*)k[0].f;u[0]=u[1]=u[2]=u[3]=0x7FFFFFFFUL;u=(GLuint*)k[7].f;u[0]=u[1]=u[2]=u[3]=0x80000000UL;
+ v4 kb[13];v4 *k=(v4*)(((unsigned long)kb+15)&~15UL),*x=k+9,*y=k+10;GLuint i,v,*xs=(GLuint*)x->f,*ys=(GLuint*)y->f;unsigned mx; /* .888 (CRITIQUE_R15C_888 R10-302): on the stack (x and y the call's scratch: a static was shared by two threads); the constants made each call */
+ {GLuint *u=(GLuint*)k[0].f;u[0]=u[1]=u[2]=u[3]=0x7FFFFFFFUL;u=(GLuint*)k[7].f;u[0]=u[1]=u[2]=u[3]=0x80000000UL;
   splat(&k[1],2048.0F);splat(&k[2],12582912.0F);splat(&k[3],1.0F);splat(&k[4],0.5F);splat(&k[5],1.0F/128.0F);splat(&k[6],1.0F/16.0F);splat(&k[8],2040.0F);} /* as sp_run's ksn */
  mx=mx_enter();
  for(i=0;i<n;i+=4){GLuint m=n-i<4?n-i:4,*o=buf+2*i;unsigned ok;
@@ -951,10 +884,9 @@ void vxgl_ssepass_snapstore_to(GLuint *buf,const GLubyte *verts,GLuint vs,GLuint
   if((ok&0xFFU)!=0xFFU)for(v=0;v<m;v++){if(!((ok>>v)&1))o[2*v]=vx_d3d_snapw(xs[v],0);if(!((ok>>(4+v))&1))o[2*v+1]=vx_d3d_snapw(ys[v],up);}}
  mx_leave(mx);
 }
-GLuint *vxgl_ssepass_snapstore(const GLubyte *verts,GLuint vs,GLuint n,int up) {
- static GLuint *buf;static GLuint cap;
- if(n+4>cap){GLuint *b=(GLuint*)_mesa_align_malloc((n+68)*2*sizeof(GLuint),16);if(!b)return 0;if(buf)_mesa_align_free(buf);buf=b;cap=n+68;}
- vxgl_ssepass_snapstore_to(buf,verts,vs,n,up);return buf;
+GLuint *vxgl_ssepass_snapstore(vxgl_ctx *c,const GLubyte *verts,GLuint vs,GLuint n,int up) { /* .888 (R10-302): the context's buffer */
+ if(n+4>c->snapst_cap){GLuint *b=(GLuint*)_mesa_align_malloc((n+68)*2*sizeof(GLuint),16);if(!b)return 0;if(c->snapst_buf)_mesa_align_free(c->snapst_buf);c->snapst_buf=b;c->snapst_cap=n+68;}
+ vxgl_ssepass_snapstore_to(c->snapst_buf,verts,vs,n,up);return c->snapst_buf;
 }
 /* v10.490: the new kernels as the pass uses them, for the tests (tests/sse_emu.py runs the DLL's own code; the host check the gcc twins):
  * which 0 snapw's grid (snap_group's x), 1 the same up (y with the flip), 2 UNCLAMPED_FLOAT_TO_UBYTE (vk_ub; a group with a NaN by ub_from),
@@ -1049,7 +981,7 @@ void vxgl_ssepass_ktest(GLuint which,const GLuint *in,GLuint *out,GLuint n,const
 }
 #endif
 #ifndef VK_SSE
-GLuint *vxgl_ssepass_snapstore(const GLubyte *verts,GLuint vs,GLuint n,int up) {(void)verts;(void)vs;(void)n;(void)up;return 0;} /* v10.500 */
+GLuint *vxgl_ssepass_snapstore(vxgl_ctx *c,const GLubyte *verts,GLuint vs,GLuint n,int up) {(void)c;(void)verts;(void)vs;(void)n;(void)up;return 0;} /* v10.500 */
 #endif
 
 static GLboolean sp_alloc(GLcontext *ctx,struct tnl_pipeline_stage *stage) {
@@ -1086,7 +1018,7 @@ static const vx_soa *imm_build(GLcontext *ctx,sp_store *st) { /* .506: lit draws
  so->x=mem;mem+=n4;so->y=mem;mem+=n4;so->z=mem;mem+=n4;
  {const GLubyte *b=(const GLubyte*)P->data;GLuint ps=P->stride,sz=P->size;
   for(i=0;i<n4;i++){const GLfloat *v=(const GLfloat*)(b+(i<n?i:n-1)*ps);so->x[i]=v[0];so->y[i]=v[1];so->z[i]=sz>2?v[2]:0.0F;}
-  if(vxgl_ssepass_immbox){ /* v10.496 (ACCEL_OPENGL_SSEIMMBOX): the box of the draw's positions as a list's is made (box_test: whole outside, or inside for SSEACCEPT);
+  { /* v10.496 (ACCEL_OPENGL_SSEIMMBOX): the box of the draw's positions as a list's is made (box_test: whole outside, or inside for SSEACCEPT);
    * v10.497 (board, VXFLAT v2.4: the x87 loop cost more than the inside draws saved): four lanes at a time (vk_box3: min, max, and |p| >= 1e30 or a NaN), the
    * padding lanes the last vertex again */
 #ifdef VK_SSE
@@ -1125,7 +1057,7 @@ static const vx_soa *imm_build(GLcontext *ctx,sp_store *st) { /* .506: lit draws
 static int box_outside(const GLfloat *m,const vx_soa *so) {
  double A[3],E[4],c[4];int r,j,k,out=0x3F;
  for(j=0;j<3;j++){double lo=so->bmin[j]<0?-(double)so->bmin[j]:so->bmin[j],hi=so->bmax[j]<0?-(double)so->bmax[j]:so->bmax[j];A[j]=lo>hi?lo:hi;}
- for(r=0;r<4;r++){double t=0;for(j=0;j<4;j++){double e=m[4*j+r]<0?-(double)m[4*j+r]:m[4*j+r];t+=e*(j<3?A[j]:1.0);}E[r]=t*(8.0/16777216.0);}
+ for(r=0;r<4;r++){double t=0;for(j=0;j<4;j++){double e=m[4*j+r]<0?-(double)m[4*j+r]:m[4*j+r];t+=e*(j<3?A[j]:1.0);}if(!(t<1e38))return 0;E[r]=t*(8.0/16777216.0);} /* .817 (second audit E-M7): a row past single precision's range (or a NaN): not known */
  for(k=0;k<8&&out;k++){double p[3];p[0]=(k&1)?so->bmax[0]:so->bmin[0];p[1]=(k&2)?so->bmax[1]:so->bmin[1];p[2]=(k&4)?so->bmax[2]:so->bmin[2];
   for(r=0;r<4;r++)c[r]=((double)m[r]*p[0]+(double)m[4+r]*p[1])+(double)m[8+r]*p[2]+(double)m[12+r];
   for(j=0;j<3;j++){double mg=2.0*(E[j]+E[3]);if(!(c[j]-c[3]>mg))out&=~(1<<(2*j));if(!(-c[j]-c[3]>mg))out&=~(2<<(2*j));}}
@@ -1138,44 +1070,70 @@ static int box_outside(const GLfloat *m,const vx_soa *so) {
  * by the margin's extra millionth (the margin is 8 units of 2^-24 of the same sizes, doubled). Returns -1 when every vertex is outside one plane
  * (the least above the margin, as box_outside); 1 when every vertex is inside every plane (each greatest below minus the margin: the pass's
  * single-precision values then set no compare, ACCEL_OPENGL_SSEACCEPT); 0 not known (a NaN or an infinity in the matrix: neither). */
-static int box_test(const GLfloat *m,const vx_soa *so) {
- double A[3],E[4],C[3],H[3];int r,j,sg,in=1;
+/* .886 (CRITIQUE_884 S92, live A/B S92): the matrix's terms (|m| as doubles, each plane's a0 a1 a2 b and |a|) kept with the matrix's 16
+ * words and made again only when a word changes: the same conversions and operations in the same order (box_test_k below) */
+static int box_test_k(sp_box *bx_,const GLfloat *m,const vx_soa *so) {
+#define bx (*bx_)
+ double A[3],E[4],C[3],H[3];int r,j,sg,p,in=1;
+ {const GLuint *w=(const GLuint*)(const void*)m;GLuint i;for(i=0;i<16&&bx.key[i]==w[i];i++);
+  if(i<16||!bx.ok){for(i=0;i<16;i++){bx.key[i]=w[i];bx.am[i]=m[i]<0?-(double)m[i]:m[i];}
+   for(j=0,p=0;j<3;j++)for(sg=1;sg>=-1;sg-=2,p++){const double a0=sg*(double)m[j]-(double)m[3],a1=sg*(double)m[4+j]-(double)m[7],a2=sg*(double)m[8+j]-(double)m[11],b=sg*(double)m[12+j]-(double)m[15];
+    bx.a[p][0]=a0;bx.a[p][1]=a1;bx.a[p][2]=a2;bx.a[p][3]=b;bx.aa[p][0]=a0<0?-a0:a0;bx.aa[p][1]=a1<0?-a1:a1;bx.aa[p][2]=a2<0?-a2:a2;}
+   bx.ok=1;}}
  for(j=0;j<3;j++){double lo=so->bmin[j]<0?-(double)so->bmin[j]:so->bmin[j],hi=so->bmax[j]<0?-(double)so->bmax[j]:so->bmax[j];A[j]=lo>hi?lo:hi;
   C[j]=0.5*((double)so->bmin[j]+(double)so->bmax[j]);H[j]=0.5*((double)so->bmax[j]-(double)so->bmin[j]);}
- for(r=0;r<4;r++){double t=0;for(j=0;j<4;j++){double e=m[4*j+r]<0?-(double)m[4*j+r]:m[4*j+r];t+=e*(j<3?A[j]:1.0);}E[r]=t*(8.0/16777216.0);}
- for(j=0;j<3;j++){double mg=2.000001*(E[j]+E[3]);
-  for(sg=1;sg>=-1;sg-=2){double a0=sg*(double)m[j]-(double)m[3],a1=sg*(double)m[4+j]-(double)m[7],a2=sg*(double)m[8+j]-(double)m[11],b=sg*(double)m[12+j]-(double)m[15];
-   double f=((a0*C[0]+a1*C[1])+a2*C[2])+b,h=(a0<0?-a0:a0)*H[0]+(a1<0?-a1:a1)*H[1]+(a2<0?-a2:a2)*H[2];
+ for(r=0;r<4;r++){double t=0;for(j=0;j<4;j++)t+=bx.am[4*j+r]*(j<3?A[j]:1.0);if(!(t<1e38))return 0;E[r]=t*(8.0/16777216.0);}
+ for(j=0,p=0;j<3;j++){double mg=2.000001*(E[j]+E[3]);
+  for(sg=1;sg>=-1;sg-=2,p++){const double *a=bx.a[p],*aa=bx.aa[p];
+   double f=((a[0]*C[0]+a[1]*C[1])+a[2]*C[2])+a[3],h=aa[0]*H[0]+aa[1]*H[1]+aa[2]*H[2];
    if(f-h>mg)return -1;
    if(!(f+h<-mg))in=0;}}
  return in;
 }
+#undef bx
+static int box_test(sp_store *st,const GLfloat *m,const vx_soa *so) {return box_test_k(&st->boxk,m,so);} /* .886 (S92; T887 noise, kept: .888): the matrix terms kept with the matrix */
+/* .885 (CRITIQUE_884 R10-204): the box tests' proof needs the x87's sums at 53 (or 64) bits: an application that set 24-bit precision
+ * (_controlfp(_PC_24), common in games of the period) rounds the "double" sums at 2^-24, inside the margin's slack, and a false "whole outside"
+ * would drop a draw Mesa draws. Around the box test only (two fldcw a draw, only for such applications) the precision is 53 bits; the rest of
+ * the pipeline keeps the application's (Mesa's own x87 parts, as the software reference). box_pc_enter: 0, or the old control word | 1<<31 */
+#if defined(__WATCOMC__)
+#include <float.h>
+/* .900J (S224; .900K: the review of .900J): the x87 control word's precision bits, part of the kept quotient's key (the old code divided at
+ * the precision in force at each call: a program that changes it between draws, a Direct3D device in the process (24 bits) say, got a
+ * quotient one unit in the last place apart from a kept one made at 53 or 64 bits) */
+#ifdef __WATCOMC__
+static unsigned s224_pc(void);
+#pragma aux s224_pc = "push eax" "fnstcw [esp]" "pop eax" "and eax,0300h" value [eax] modify exact [eax];
+#else
+static unsigned s224_pc(void) {unsigned short c;__asm__ volatile("fnstcw %0":"=m"(c));return c&0x300U;}
+#endif
+static unsigned box_pc_enter(void) {const unsigned cw=_control87(0,0),pc=cw&_MCW_PC;if(pc==_PC_53||pc==_PC_64)return 0;_control87(_PC_53,_MCW_PC);return cw|0x80000000U;}
+static void box_pc_leave(unsigned s) {if(s)_control87(s&0x7FFFFFFFU,_MCW_PC);}
+#elif defined(__GNUC__)&&defined(__i386__)
+static unsigned box_pc_enter(void) {unsigned short cw,n;__asm__ volatile("fnstcw %0":"=m"(cw));if((cw&0x300U)>=0x200U)return 0;n=(unsigned short)((cw&~0x300U)|0x200U);__asm__ volatile("fldcw %0"::"m"(n));return (unsigned)cw|0x80000000U;}
+static void box_pc_leave(unsigned s) {if(s){unsigned short cw=(unsigned short)(s&0xFFFFU);__asm__ volatile("fldcw %0"::"m"(cw));}}
+#else
+static unsigned box_pc_enter(void) {return 0;} /* (SSE2 doubles: always 53 bits) */
+static void box_pc_leave(unsigned s) {(void)s;}
+#endif
 /* v10.492: the model-projection matrix's splats, made again only when it changed (ACCEL_OPENGL_SSECACHE) */
 static void set_mvp(sp_store *st,const GLfloat *m) {
- GLuint i;if(vxgl_ssepass_cache){const GLuint *a=(const GLuint*)st->mvp_c,*b=(const GLuint*)m; /* v10.497: the words compared inline (memcmp a call) */
+ GLuint i;{const GLuint *a=(const GLuint*)st->mvp_c,*b=(const GLuint*)m; /* v10.497: the words compared inline (memcmp a call) */
   for(i=0;i<16&&a[i]==b[i];i++);if(i==16)return;}
  memcpy(st->mvp_c,m,sizeof(st->mvp_c));for(i=0;i<16;i++)splat(&st->mvp[i],m[i]);
 }
 static int all_outside(GLcontext *ctx,sp_store *st,const vx_soa *so) {
 #ifdef VK_SSE
- const GLfloat *m=ctx->_ModelProjectMatrix.m;GLuint i,v,n=so->count,am=CLIP_FRUSTUM_BITS;unsigned mx;
- if(vxgl_ssepass_box&&so->hasbox){
-  if(vxgl_ssepass_box2){int b=box_test(m,so);if(b<0){vxgl_ssepass_stat[10]++;if(so==&st->imm)vxgl_ssepass_imm_stat[0]++;return 1;}if(b>0){st->inside=vxgl_ssepass_accept;if(so==&st->imm&&st->inside)vxgl_ssepass_imm_stat[1]++;return 0;}} /* v10.495: inside: no group can have a vertex outside; v10.496: [0] [1] of them not from a list */
-  else if(box_outside(m,so)){vxgl_ssepass_stat[10]++;return 1;}} /* v10.490 */
+ const GLfloat *m=ctx->_ModelProjectMatrix.m;GLuint i,n=so->count; /* .894 (R10-368a): SSEBOX, SSEBOX2 and SSEOUTFAST fixed on (the corner test and the stored-mask loop deleted) */
+ if(so->hasbox){
+  {const unsigned pc_=box_pc_enter();const int b=box_test(st,m,so);box_pc_leave(pc_);if(b<0){vxgl_ssepass_stat[10]++;if(so==&st->imm)vxgl_ssepass_imm_stat[0]++;return 1;}if(b>0){st->inside=1;if(so==&st->imm)vxgl_ssepass_imm_stat[1]++;return 0;}} /* v10.495: inside: no group can have a vertex outside; v10.496: [0] [1] of them not from a list */}
  set_mvp(st,m);
- if(vxgl_ssepass_outfast){ /* v10.497: the transform and the compares in the registers (vk_xfbits), the planes every vertex so far is outside kept as six bits
+ { /* v10.497: the transform and the compares in the registers (vk_xfbits), the planes every vertex so far is outside kept as six bits
   * (the same decision as the masks' AND below); MXCSR set by sp_run */
-  GLuint pm=0x3FU;
-  for(i=0;i<n&&pm;i+=4){GLuint k=n-i<4?n-i:4,lm=(1U<<k)-1U,p;unsigned bits=vk_xfbits(st->mvp,so->x+i,so->y+i,so->z+i);
-   for(p=0;p<6;p++)if(((bits>>(4*p))&lm)!=lm)pm&=~(1U<<p);}
-  return pm!=0;}
- {GLuint *u=(GLuint*)st->sign.f;u[0]=u[1]=u[2]=u[3]=0x80000000UL;}
- mx=mx_enter();
- for(i=0;i<n&&am;i+=4){GLuint k=n-i<4?n-i:4;unsigned bits;
-  vk_xf4(st->mvp,so->x+i,so->y+i,so->z+i,&st->c4);bits=vk_clipbits(&st->c4,&st->sign);
-  for(v=0;v<k;v++){unsigned hi=((bits>>v)&1)|((bits>>(3+v))&2)|((bits>>(6+v))&4),lo=((bits>>(12+v))&1)|((bits>>(15+v))&2)|((bits>>(18+v))&4);am&=(GLuint)(bits_hi[hi]|bits_lo[lo]);}}
- mx_leave(mx);
- return am!=0;
+  GLuint pn=0x111111UL; /* .854 (44b): plane p's lanes in nibble p: a missing lane counted outside, the four ANDed into the nibble's low bit (.856: hard-coded, the plane loop deleted) */
+  for(i=0;i<n&&pn;i+=4){GLuint k=n-i<4?n-i:4,lm=(1U<<k)-1U,q;unsigned bits=vk_xfbits(st->mvp,so->x+i,so->y+i,so->z+i)|((~lm&15U)*0x111111UL);
+   q=bits&(bits>>1);q&=q>>2;pn&=q&0x111111UL;}
+  return pn!=0;}
 #else
  (void)ctx;(void)st;(void)so;return 0;
 #endif
@@ -1200,10 +1158,17 @@ static GLuint light_key(GLcontext *ctx,const sp_store *st,GLfloat *k) {
  return n;
 }
 /* the state and the draw: 0 when the pass takes it, else the reason bits; fills the store's constants */
+/* .900J (FINDINGS_SINCE_900B S224, live A/B): linear fog's 1 / (End - Start) kept against Start and End (the same quotient, one FDIV a change) */
+static GLfloat sp_fog_d(GLfloat s0,GLfloat e0) {static GLfloat ks,ke,kd;static unsigned kpc;static int kok;const unsigned pc=s224_pc();if(!kok||ks!=s0||ke!=e0||kpc!=pc){ks=s0;ke=e0;kpc=pc;kd=s0==e0?1.0F:1.0F/(e0-s0);kok=1;}return kd;} /* .900K: the precision in the key */
 static GLuint sp_prepare(GLcontext *ctx,sp_store *st) {
  vxgl_ctx *c=VXGL_CTX(ctx);TNLcontext *tnl=TNL_CONTEXT(ctx);struct vertex_buffer *VB=&tnl->vb;const struct vbo_save_vertex_list *node=vbo_context(ctx)->save.vx855_node;
  const vx_soa *so=0;GLuint why=0,i;
  st->inside=0; /* v10.495 */
+ /* .888 (CRITIQUE_R15C_888 R10-300): as fuse_prepare: no pass outside GL_RENDER (feedback and select take Mesa's lit colours), and the state
+  * translated first (a change that turns the software fallback on: swrast then builds from the pipeline's lit colours and fog, which a
+  * draw this pass had taken would not have made) */
+ if(ctx->RenderMode!=GL_RENDER)return SP_FALLBACK;
+ if(c->new_state)vxgl_translate_state(c);
  if(node){so=(const vx_soa*)node->vx855_soa;if(!so)return SP_NOSOA;}
  else if(!(vxgl_ssepass_on&4))return SP_NO_LIST|SP_IMM;
  if(c->fallback)why|=SP_FALLBACK;
@@ -1217,14 +1182,14 @@ static GLuint sp_prepare(GLcontext *ctx,sp_store *st) {
  /* v10.502 (board, VXFLAT v2.9: every q3 arrays draw's byte colours converted, v10.501 did it at the pass's entry, before the draw was
   * declined as unlit): the floats made only for a draw the pass may take (it reads the colours from here on) */
  {extern int _tnl_vx855_ub_is_active(GLcontext*);extern void _tnl_vx855_ub_float(GLcontext*);if(_tnl_vx855_ub_is_active(ctx))_tnl_vx855_ub_float(ctx);}
- if(!node&&vxgl_ssepass_early&&ctx->Light.Enabled){ /* v10.497 (ACCEL_OPENGL_SSEEARLY; board, VXFLAT v2.4: the lit scenes Mesa's fast lighting draws 5-12% slower with
+ if(!node&&ctx->Light.Enabled){ /* v10.497 (ACCEL_OPENGL_SSEEARLY; board, VXFLAT v2.4: the lit scenes Mesa's fast lighting draws 5-12% slower with
   * the box of v10.496, every vertex copied for a draw the pass then left): the state the lighting checks below decline, before the copy */
   GLuint e=0;
   if(!ctx->Visual.rgbMode||ctx->Light.Model.TwoSide||ctx->Light.Model.ColorControl==GL_SEPARATE_SPECULAR_COLOR)e|=SP_LIGHTKIND;
   if(!ctx->ModelviewMatrixStack.Top->inv)e|=SP_NORMALS;
   if(e){if(RENDERINPUTS_TEST(tnl->render_inputs_bitset,_TNL_ATTRIB_COLOR1))e|=SP_LAYOUT;vxgl_ssepass_imm_stat[2]++;return e;}}
  if(!node){so=imm_build(ctx,st);if(!so)return SP_IMM;} /* v10.488 */
- if(vxgl_ssepass_outside&&all_outside(ctx,st,so))return SP_OUTSIDE; /* v10.489: before the material and the lighting, as Mesa's pipeline */
+ if(all_outside(ctx,st,so))return SP_OUTSIDE; /* .884 (R10-195): SSEOUTSIDE folded; v10.489: before the material and the lighting, as Mesa's pipeline */
  /* the vertex layout the render stage will use (vxgl_tris.c choose_vertex_state; a second call there changes nothing) */
  vxgl_choose_vertex_state(ctx);
  st->vs=c->vertex_size;st->col_off=c->coloroffset*4;st->fog_off=c->specoffset?c->specoffset*4+3:0;st->tex_sets=c->tex_sets;
@@ -1233,17 +1198,17 @@ static GLuint sp_prepare(GLcontext *ctx,sp_store *st) {
  if(st->vs!=(c->specoffset?24U:20U)+8U*(GLuint)c->tex_sets)why|=SP_LAYOUT;
  for(i=0;i<(GLuint)c->tex_sets;i++){int u=c->tex_unit_of[i];const GLvector4f *tv;
   st->tex_off[i]=(c->specoffset?24U:20U)+8U*i;
-  if(u<0||u>=SOA_TEX||(c->tex_units>(int)i&&c->tex_xf[i].on))why|=SP_TEXSTATE;
-  if((ctx->Texture._TexGenEnabled|ctx->Texture._TexMatEnabled)&(1U<<u))why|=SP_TEXSTATE;
+  if(u<0||u>=SOA_TEX||(c->tex_units>(int)i&&c->tex_xf[i].on)||((ctx->Texture._TexGenEnabled|ctx->Texture._TexMatEnabled)&(1U<<u)))why|=SP_TEXSTATE; /* .816 (review 4): no shift by a negative u */
   if(why)break;
   tv=VB->AttribPtr[_TNL_ATTRIB_TEX0+u];
   if(so->have&(4U<<u)){st->tex_src[i]=u;if(!tv||tv->stride==0)why|=SP_TEXSTATE;} /* the list has the set: the vertex buffer must read it from the list */
-  else {st->tex_src[i]=-1;if(!tv||tv->stride!=0)why|=SP_TEXSTATE;st->const_tex[i]=(const GLfloat*)tv->data;}}
+  else {st->tex_src[i]=-1;if(!tv||tv->stride!=0){why|=SP_TEXSTATE;break;}st->const_tex[i]=(const GLfloat*)tv->data;}}
+ if(c->tex_units>2&&c->tex_xf[2].on)why|=SP_TEXSTATE; /* .888 (CRITIQUE_R15C_888 R10-301): the third unit sharing a set (vxgl_tex_set2) with a padded, NPOT or border-ring texture: the pass skips vxgl_texxf */
  if(ctx->Fog.Enabled&&c->specoffset){if(ctx->Fog.FogCoordinateSource!=GL_FRAGMENT_DEPTH_EXT||!tnl->_DoVertexFog||!RENDERINPUTS_TEST(tnl->render_inputs_bitset,_TNL_ATTRIB_FOG))why|=SP_FOGKIND;
-  st->fog=1;st->fogmode=ctx->Fog.Mode;st->fogd=ctx->Fog.Mode==GL_EXP2?ctx->Fog.Density*ctx->Fog.Density:ctx->Fog.Mode==GL_EXP?ctx->Fog.Density:(ctx->Fog.Start==ctx->Fog.End?1.0F:1.0F/(ctx->Fog.End-ctx->Fog.Start));
+  st->fog=1;st->fogmode=ctx->Fog.Mode;st->fogd=ctx->Fog.Mode==GL_EXP2?ctx->Fog.Density*ctx->Fog.Density:ctx->Fog.Mode==GL_EXP?ctx->Fog.Density:sp_fog_d(ctx->Fog.Start,ctx->Fog.End); /* .900L: S224 hard-coded (T900J) */
   st->fogend=ctx->Fog.End;st->exptab=_tnl_vx855_fog_exp_table();if(ctx->Fog.Mode!=GL_LINEAR&&ctx->Fog.Mode!=GL_EXP&&ctx->Fog.Mode!=GL_EXP2)why|=SP_FOGKIND;}
  else {st->fog=0;if(ctx->Fog.Enabled||(c->specoffset&&RENDERINPUTS_TEST(tnl->render_inputs_bitset,_TNL_ATTRIB_FOG)))why|=SP_FOGKIND;}
- st->lit=ctx->Light.Enabled?1:0;st->colmat=0;
+ st->lit=ctx->Light.Enabled?1:0;st->colmat=0;st->colback=0;st->cm_saved_bm=0;
  if(st->lit) {
   struct gl_light *light;int n=0,keep=0;
   if(!ctx->Visual.rgbMode||ctx->Light.Model.TwoSide||ctx->Light.Model.ColorControl==GL_SEPARATE_SPECULAR_COLOR)why|=SP_LIGHTKIND;
@@ -1254,25 +1219,32 @@ static GLuint sp_prepare(GLcontext *ctx,sp_store *st) {
    GLuint bm=ctx->Light.ColorMaterialBitmask;const GLvector4f *cv=VB->AttribPtr[_TNL_ATTRIB_COLOR0];
    if(bm&(MAT_BIT_FRONT_SPECULAR|MAT_BIT_FRONT_SHININESS|MAT_BIT_FRONT_INDEXES|MAT_BIT_BACK_SPECULAR|MAT_BIT_BACK_SHININESS|MAT_BIT_BACK_INDEXES))why|=SP_MATERIAL;
    if(!cv||cv->stride==0)why|=SP_LAYOUT; /* the list's colours must be the ones bound */
-   st->colmat=((bm&MAT_BIT_FRONT_AMBIENT)?1:0)|((bm&MAT_BIT_FRONT_DIFFUSE)?2:0)|((bm&MAT_BIT_FRONT_EMISSION)?4:0);}
+   st->colmat=((bm&MAT_BIT_FRONT_AMBIENT)?1:0)|((bm&MAT_BIT_FRONT_DIFFUSE)?2:0)|((bm&MAT_BIT_FRONT_EMISSION)?4:0);
+   st->colback=bm&(MAT_BIT_BACK_AMBIENT|MAT_BIT_BACK_DIFFUSE|MAT_BIT_BACK_EMISSION);}
   if(!why) { /* as prepare_materials: with colour material and the list's one colour, that colour into the tracking materials once (Mesa does it a vertex at a time, the
              * same colour each time: the state after the draw the same); then the derived light-material values and the shine tables made current */
    GLuint bm=0,kn;GLfloat key[sizeof(st->lk)/sizeof(GLfloat)];
    if(ctx->Light.ColorMaterialEnabled&&(so->have&2)){GLuint a;GLfloat col[4];col[0]=so->r[0];col[1]=so->g[0];col[2]=so->b[0];col[3]=so->a[0];bm=ctx->Light.ColorMaterialBitmask;
-    for(a=0;a<MAT_ATTRIB_MAX;a++)if(bm&(1U<<a))COPY_4FV(ctx->Light.Material.Attrib[a],col);}
-   kn=vxgl_ssepass_cache?light_key(ctx,st,key):0; /* v10.492: the same inputs as the last set-up: kept */
-   if(kn&&st->lk_valid&&kn==st->lk_n&&!memcmp(key,st->lk,kn*sizeof(GLfloat)))keep=1;
-   else if(vxgl_ssepass_partial&&kn&&st->lk_valid&&kn==st->lk_n&&!memcmp(key,st->lk,4*sizeof(GLfloat))
-    &&!memcmp(key+4+4*MAT_ATTRIB_MAX,st->lk+4+4*MAT_ATTRIB_MAX,(kn-4-4*MAT_ATTRIB_MAX)*sizeof(GLfloat))){ /* v10.495 (ACCEL_OPENGL_SSEPARTIAL; board, Lattice v10.493: 151k
+    for(a=0;a<MAT_ATTRIB_MAX;a++)if(bm&(1U<<a)){COPY_4FV(st->cm_saved[a],ctx->Light.Material.Attrib[a]);COPY_4FV(ctx->Light.Material.Attrib[a],col);}
+    st->cm_saved_bm=bm;
+    /* .837 (the advisor's MASTER_836D M3): the tracked materials as found must be the ones the last set-up left: a glColor between two
+     * draws of the same colour changed them (and Mesa's derived _BaseColor with them) while the key, made after the list's colour went
+     * back in, matched: no set-up then, a stale lit colour. Changed: the set-up is made whole */
+    if(st->lk_valid){GLuint a2;for(a2=0;a2<MAT_ATTRIB_MAX;a2++)if((bm&(1U<<a2))&&!vxgl_eqw(st->cm_saved[a2],st->lk+4+4*a2,4*sizeof(GLfloat))){st->lk_valid=0;break;}}}
+   kn=light_key(ctx,st,key); /* v10.492: the same inputs as the last set-up: kept */
+   if(kn&&st->lk_valid&&kn==st->lk_n&&vxgl_eqw(key,st->lk,kn*sizeof(GLfloat)))keep=1; /* .823B (S6): words */
+   else if(kn&&st->lk_valid&&kn==st->lk_n&&vxgl_eqw(key,st->lk,4*sizeof(GLfloat))
+    &&vxgl_eqw(key+4+4*MAT_ATTRIB_MAX,st->lk+4+4*MAT_ATTRIB_MAX,(kn-4-4*MAT_ATTRIB_MAX)*sizeof(GLfloat))){ /* v10.495 (ACCEL_OPENGL_SSEPARTIAL; board, Lattice v10.493: 151k
     * of its 181k lit set-ups made whole, each list's colour the tracked material): only materials differ from the last set-up's (the lights, the
     * model, colour material's mode the same): _mesa_update_material for those (Mesa's own per-attribute update; with the shininess the shine
     * tables validated), the other derived values as they are (their inputs the same as when they were made), the lights' material products
     * splatted again below */
     GLuint a,chg=0;
-    for(a=0;a<MAT_ATTRIB_MAX;a++)if(memcmp(key+4+4*a,st->lk+4+4*a,4*sizeof(GLfloat)))chg|=1U<<a;
+    for(a=0;a<MAT_ATTRIB_MAX;a++)if(!vxgl_eqw(key+4+4*a,st->lk+4+4*a,4*sizeof(GLfloat)))chg|=1U<<a; /* .862 (67t): words */
     _mesa_update_material(ctx,chg);if(chg&(MAT_BIT_FRONT_SHININESS|MAT_BIT_BACK_SHININESS))_mesa_validate_all_lighting_tables(ctx);
     memcpy(st->lk,key,kn*sizeof(GLfloat));keep=2;}
    if(!keep){_mesa_update_material(ctx,~0U);_mesa_validate_all_lighting_tables(ctx);st->lk_valid=0;if(kn){memcpy(st->lk,key,kn*sizeof(GLfloat));st->lk_n=kn;st->lk_valid=2;}}}
+  if(keep)_mesa_validate_all_lighting_tables(ctx); /* .848 (REVIEW_847A 2a): a kept set-up's shine tables looked up again (Mesa's _mesa_update_material between draws sets _ShineTable to NULL; the pass reads it): two compares when nothing changed */
   st->local=ctx->Light.Model.LocalViewer?1:0;
   st->normmode=ctx->Transform.Normalize?1:((ctx->_NeedEyeCoords?ctx->Transform.RescaleNormals:!ctx->Transform.RescaleNormals)&&ctx->_ModelViewInvScale!=1.0F)?2:0; /* .639: object space: Mesa rescales there when RESCALE_NORMAL is off (t_vb_normals.c) */
   if(keep==2){n=0;why|=st->lk_why;vxgl_ssepass_stat[18]++; /* v10.495: the lights' material products splatted again */
@@ -1283,12 +1255,12 @@ static GLuint sp_prepare(GLcontext *ctx,sp_store *st) {
   else if(keep){why|=st->lk_why;n=st->nlights;vxgl_ssepass_stat[15]++;}
   else
   foreach(light,&ctx->Light.EnabledList) {
-   if(n>=SP_LIGHTS){why|=SP_LIGHTKIND;break;}
+   /* .853 (REVIEW_852B 44g): the SP_LIGHTS check deleted: EnabledList never holds more than MAX_LIGHTS (SP_LIGHTS) */
    if(why)break;
    st->li[n].positional=(light->_Flags&LIGHT_POSITIONAL)?1:0;
    if(st->li[n].positional){splat3(&st->lt[n].p,light->_Position);
     st->li[n].attconst=light->LinearAttenuation==0.0F&&light->QuadraticAttenuation==0.0F;
-    splat(&st->lt[n].att,light->ConstantAttenuation==1.0F?1.0F:1.0F/light->ConstantAttenuation);
+    splat(&st->lt[n].att,(!st->li[n].attconst||light->ConstantAttenuation==1.0F)?1.0F:1.0F/light->ConstantAttenuation); /* .837 (the advisor's MASTER_836D E7): divided only when used (a constant attenuation alone); kc 0 with kl > 0 is legal and a program with unmasked FPU exceptions stopped here */
     splat(&st->lt[n].c,light->ConstantAttenuation);splat(&st->lt[n].l,light->LinearAttenuation);splat(&st->lt[n].q,light->QuadraticAttenuation);
     splat3(&st->lt[n].h,ctx->_EyeZDir);}
    else {splat3(&st->lt[n].p,light->_VP_inf_norm);splat(&st->lt[n].att,light->_VP_inf_spot_attenuation);st->li[n].attconst=1;splat3(&st->lt[n].h,light->_h_inf_norm);}
@@ -1300,22 +1272,26 @@ static GLuint sp_prepare(GLcontext *ctx,sp_store *st) {
    st->li[n].spec=light->_MatSpecular[0][0]!=0.0F||light->_MatSpecular[0][1]!=0.0F||light->_MatSpecular[0][2]!=0.0F;
    n++;}
   if(!keep){st->nlights=n;st->lk_valid=st->lk_valid==2&&!why?1:0;st->lk_why=0;} /* v10.492: kept only for a set-up made whole now (a loop left early: nothing kept) */
+  {int k;st->need_e3=st->local||st->fog;for(k=0;k<st->nlights;k++)if(st->li[k].positional)st->need_e3=1;} /* .835 (B10) */
+  if(keep!=1){ /* .888 (S125b; .896 fixed on, T893 noise): a whole cache hit (the same lights, model and materials as the set-up that made them) keeps these splats */
   splat(&st->sumA,ctx->Light.Material.Attrib[MAT_ATTRIB_FRONT_DIFFUSE][3]);st->const_col[3]=to_ub(st->sumA.f[0]);
-  splat3(&st->lma,ctx->Light.Model.Ambient);splat3(&st->em,ctx->Light.Material.Attrib[MAT_ATTRIB_FRONT_EMISSION]);splat3(&st->ma,ctx->Light.Material.Attrib[MAT_ATTRIB_FRONT_AMBIENT]);splat3(&st->md,ctx->Light.Material.Attrib[MAT_ATTRIB_FRONT_DIFFUSE]);
+  splat3(&st->lma,ctx->Light.Model.Ambient);splat3(&st->base3,ctx->Light._BaseColor[0]); /* .894 (S157): every set-up, so a kept one (S125's hit) has it from the same inputs */splat3(&st->em,ctx->Light.Material.Attrib[MAT_ATTRIB_FRONT_EMISSION]);splat3(&st->ma,ctx->Light.Material.Attrib[MAT_ATTRIB_FRONT_AMBIENT]);}
+  /* .883 (T882AB): S84 dumped (pitlane -0.37% on the VX855); md, never read, stays deleted */
   if(!why){const GLfloat *inv=sp_ninv(ctx);GLfloat sc=st->normmode==2?ctx->_ModelViewInvScale:1.0F,t[9];static const int ix[9]={0,1,2,4,5,6,8,9,10};
    for(i=0;i<9;i++)t[i]=st->normmode==2?sc*inv[ix[i]]:inv[ix[i]];
-   if(!vxgl_ssepass_cache||memcmp(t,st->nm_c,sizeof(t))){memcpy(st->nm_c,t,sizeof(t));for(i=0;i<9;i++)splat(&st->nm[i],t[i]);}} /* v10.492: splatted only when changed */
+   if(!vxgl_eqw(t,st->nm_c,sizeof(t))){ /* .862 (67t): words */memcpy(st->nm_c,t,sizeof(t));for(i=0;i<9;i++)splat(&st->nm[i],t[i]);}} /* v10.492: splatted only when changed */
  }
  else if(!(so->have&2)){const GLvector4f *cv=VB->AttribPtr[_TNL_ATTRIB_COLOR0];const GLfloat *f;
   if(!cv||cv->stride!=0||cv->size<3)why|=SP_LAYOUT;else{f=(const GLfloat*)cv->data;st->const_col[2]=to_ub(f[0]);st->const_col[1]=to_ub(f[1]);st->const_col[0]=to_ub(f[2]);st->const_col[3]=cv->size>3?to_ub(f[3]):255;}}
  else {const GLvector4f *cv=VB->AttribPtr[_TNL_ATTRIB_COLOR0];if(!cv||cv->stride==0)why|=SP_LAYOUT;} /* the list's colours must be the ones bound */
  if(why)return why;
+ {GLuint *k=(GLuint*)st->kalpha.f;k[0]=k[1]=k[2]=k[3]=st->const_col[3];} /* .888 (S125a): the constant alpha's lanes once a draw (sse_group made them every group: four stores, then a 16-byte load of them) */
  {const GLfloat *m=ctx->_ModelProjectMatrix.m,*e=ctx->ModelviewMatrixStack.Top->m,*vp=c->ViewportMatrix.m;GLfloat v6[6];
   set_mvp(st,m); /* v10.492: each splatted only when changed */
-  if(!vxgl_ssepass_cache||memcmp(st->mv_c,e,sizeof(st->mv_c))){memcpy(st->mv_c,e,sizeof(st->mv_c));for(i=0;i<16;i++)splat(&st->mv[i],e[i]);}
+  if(!vxgl_eqw(st->mv_c,e,sizeof(st->mv_c))){ /* .862 (67t) */memcpy(st->mv_c,e,sizeof(st->mv_c));for(i=0;i<16;i++)splat(&st->mv[i],e[i]);}
   v6[0]=vp[0];v6[1]=vp[5];v6[2]=vp[10];v6[3]=vp[12];v6[4]=vp[13];v6[5]=vp[14];
-  if(!vxgl_ssepass_cache||memcmp(st->vp_c,v6,sizeof(v6))){memcpy(st->vp_c,v6,sizeof(v6));for(i=0;i<6;i++)splat(&st->vp[i],v6[i]);}}
- if(!st->kinit){st->kinit=1; /* v10.492: the constants once */
+  if(!vxgl_eqw(st->vp_c,v6,sizeof(v6))){ /* .862 (67t) */memcpy(st->vp_c,v6,sizeof(v6));for(i=0;i<6;i++)splat(&st->vp[i],v6[i]);}}
+ if(!st->kinit){st->kinit=1;st->kf_ok=0;st->kvs_ok=0; /* v10.492: the constants once */
  splat(&st->krsq[0],0.5F);splat(&st->krsq[1],3.0F);splat(&st->one,1.0F);{GLuint *u=(GLuint*)st->sign.f;u[0]=u[1]=u[2]=u[3]=0x80000000UL;}
  splat(&st->kbias[0],255.0F/256.0F);splat(&st->kbias[1],32768.0F);
  st->kub[0]=st->kbias[0];st->kub[1]=st->kbias[1];splat(&st->kub[2],0.0F);{GLuint *u=(GLuint*)st->kub[3].f;u[0]=u[1]=u[2]=u[3]=0x3F7F0000UL;}splat(&st->kub[4],1.0F); /* v10.490 */
@@ -1323,36 +1299,32 @@ static GLuint sp_prepare(GLcontext *ctx,sp_store *st) {
  {GLuint *u=(GLuint*)st->ksn[0].f;u[0]=u[1]=u[2]=u[3]=0x7FFFFFFFUL;u=(GLuint*)st->ksn[7].f;u[0]=u[1]=u[2]=u[3]=0x80000000UL;}
  splat(&st->ksn[1],2048.0F);splat(&st->ksn[2],12582912.0F);splat(&st->ksn[3],1.0F);splat(&st->ksn[4],0.5F);splat(&st->ksn[5],1.0F/128.0F);splat(&st->ksn[6],1.0F/16.0F);splat(&st->ksn[8],2040.0F);
  splat(&st->kthr,1e-3F);
- splat(&st->kl[0],0.5F);splat(&st->kl[1],3.0F);splat(&st->kq[0],0.5F);splat(&st->kq[1],3.0F);} /* v10.495 */
- {GLuint *u=(GLuint*)st->kfog[0].f;u[0]=u[1]=u[2]=u[3]=0x7FFFFFFFUL;}splat(&st->kfog[1],st->fogend);splat(&st->kfog[2],st->fogd);splat(&st->kfog[3],0.0F);splat(&st->kfog[4],1.0F); /* v10.489 */
+ splat(&st->kl[0],0.5F);splat(&st->kl[1],3.0F);splat(&st->kq[0],0.5F);splat(&st->kq[1],3.0F); /* v10.495 */
+ } /* (.883: S84's kfog constants at kinit dumped: set with the fog below) */
+ { /* .872: SPD871 hard-coded */ /* .871 (SPD871, S28): the fog splats and the stride only when they changed (bit for bit) */
+ if(!st->kf_ok||!vxgl_eqw(&st->kf_e,&st->fogend,4)||!vxgl_eqw(&st->kf_d,&st->fogd,4)){
+ {GLuint *u=(GLuint*)st->kfog[0].f;u[0]=u[1]=u[2]=u[3]=0x7FFFFFFFUL;splat(&st->kfog[3],0.0F);splat(&st->kfog[4],1.0F);}
+ splat(&st->kfog[1],st->fogend);splat(&st->kfog[2],st->fogd); /* v10.489 */
+ st->kf_e=st->fogend;st->kf_d=st->fogd;st->kf_ok=1;}
  st->so=so;
- {GLuint *u=(GLuint*)st->kvs.f;u[0]=u[1]=u[2]=u[3]=st->vs;} /* v10.495: vk_front's stride */
+ if(!st->kvs_ok||st->kvs_v!=st->vs){GLuint *u=(GLuint*)st->kvs.f;u[0]=u[1]=u[2]=u[3]=st->vs;st->kvs_v=st->vs;st->kvs_ok=1;}} /* v10.495: vk_front's stride */
  if(st->inside)vxgl_ssepass_stat[16]++;
  return 0;
 }
 
 static GLboolean sp_run(GLcontext *ctx,struct tnl_pipeline_stage *stage) {
  sp_store *st=(sp_store*)stage->privatePtr;TNLcontext *tnl=TNL_CONTEXT(ctx);struct vertex_buffer *VB=&tnl->vb;vxgl_ctx *c=VXGL_CTX(ctx);
- GLuint why,n,i,ormask=0,andmask=CLIP_FRUSTUM_BITS;GLubyte *verts;GLfloat (*clip)[4];unsigned mx=0;
+ GLuint why,n,i,ormask=0,andmask=CLIP_FRUSTUM_BITS;GLubyte *verts;GLfloat (*clip)[4];
  /* .737 (review audit #24): a declined draw goes through Mesa's own lighting, which under colour material changes the derived colours
   * the kept set-up's key (the material values) does not cover: the next draw the pass takes set up again (lk_valid cleared at each decline) */
  if(!st||!vxgl_ssepass_on||(!vbo_context(ctx)->save.vx855_node&&!(vxgl_ssepass_on&4))){if(st)st->lk_valid=0;return GL_TRUE;}
- #ifdef VK_SSE
- if(vxgl_ssepass_outfast)mx=mx_enter(); /* v10.497: MXCSR for the draw's whole-outside test and its groups at once (all_outside set it a call) */
- #endif
- why=sp_prepare(ctx,st);
- #ifdef VK_SSE
- if(why&&vxgl_ssepass_outfast)mx_leave(mx);
- #endif
+ why=sp_prepare(ctx,st); /* (.818, F4: MXCSR 0x1F80 set around the pipeline, vxgl_tris.c pl_run) */
  if(why==SP_OUTSIDE){vxgl_ssepass_stat[0]++;vxgl_ssepass_stat[5]++;return GL_FALSE;} /* v10.489: nothing drawn (Mesa's vertex stage returns GL_FALSE here too) */
  if(why){vxgl_ssepass_stat[3]++;vxgl_ssepass_stat[6]=why;st->lk_valid=0;return GL_TRUE;}
  n=VB->Count;verts=c->verts;clip=(GLfloat(*)[4])st->clip.start;
- st->snap2=vxgl_ssepass_snap2&&vxgl_ssepass_fuse&&vxgl_ssepass_mask; /* v10.497 */
- st->snapmode=st->snap2&&vxgl_gl_snap?(vxgl_flip(c)?2:1):0; /* v10.490: as render_start's vx_d3d_gl_snap */
- if(!st->snapmode)st->snap2=0;
+ st->snapmode=vxgl_flip(c)?2:1; /* v10.490: as render_start's vx_d3d_gl_snap */
 #ifdef VK_SSE
- {const GLuint cull=vxgl_ssepass_defer&&st->lit?defer_cull(ctx):0;const int part=cull?1:3;VXT_BEGIN; /* .506: [3] */
-  if(!vxgl_ssepass_outfast)mx=mx_enter();
+ {const GLuint cull=st->lit?defer_cull(ctx):0;const int part=cull?1:3;VXT_BEGIN; /* .506: [3] */
   for(i=0;i<n;i+=4) {
    GLuint k=n-i<4?n-i:4;int r;
    if(k==4)r=sse_group(ctx,st,i,4,verts+i*st->vs,clip[i],st->clipmask+i,part);
@@ -1361,7 +1333,7 @@ static GLboolean sp_run(GLcontext *ctx,struct tnl_pipeline_stage *stage) {
    {int ref=r<0; /* v10.497: a group done again by the reference: its grid words from the store as before */
    if(r<0){ref_group(ctx,st,i,k,verts);r=0;{GLuint v;for(v=0;v<k;v++)r|=st->clipmask[i+v];}}
    {GLuint v;for(v=0;v<k;v++){GLubyte m=st->clipmask[i+v];ormask|=m;andmask&=m;}}
-   if(st->snapmode&&(!st->snap2||ref))snap_group(st,verts+i*st->vs,i,k);} /* v10.490 */
+   if(ref)snap_group(st,verts+i*st->vs,i,k);} /* v10.490 */
   }
   /* .503 (SSEDEFER): the lighting for the groups a drawn triangle uses; a group the reference does again (its positions too) and the groups
    * left unlit lit after all (the reference's positions may draw a triangle the pass's culled), the masks gathered again */
@@ -1380,13 +1352,17 @@ static GLboolean sp_run(GLcontext *ctx,struct tnl_pipeline_stage *stage) {
      if(r<0){ref_group(ctx,st,i,k,verts);ref_seen=1;if(st->snapmode)snap_group(st,verts+i*st->vs,i,k);}}
     if(!ref_seen)break;}
    if(ref_seen){ormask=0;andmask=CLIP_FRUSTUM_BITS;for(i=0;i<n;i++){ormask|=st->clipmask[i];andmask&=st->clipmask[i];}}}
-  mx_leave(mx);VXT_END(3);}
+  VXT_END(3);}
 #else
  ref_group(ctx,st,0,n,verts);for(i=0;i<n;i++){ormask|=st->clipmask[i];andmask&=st->clipmask[i];}
  st->snapmode=0;
 #endif
  vxgl_ssepass_stat[0]++;vxgl_ssepass_stat[1]+=n;if(st->lit)vxgl_ssepass_stat[7]++;if(st->so==&st->imm){vxgl_ssepass_stat[8]++;vxgl_ssepass_stat[9]+=n;}
- if(st->colmat&&!andmask){ /* E776 (outside audit, GL-16): not for a draw with every vertex outside one plane (Mesa's own pipeline stops before its lighting stage there: the materials stay) */ /* the state after the draw as Mesa's update_materials leaves it: the last vertex's colour in the tracking materials */
+ if(andmask&&st->cm_saved_bm){GLuint a,bm=st->cm_saved_bm; /* .817 (first audit M10): a draw wholly outside leaves the materials as they were (Mesa's pipeline stops before its lighting) */
+  for(a=0;a<MAT_ATTRIB_MAX;a++)if(bm&(1U<<a))COPY_4FV(ctx->Light.Material.Attrib[a],st->cm_saved[a]);
+  _mesa_update_material(ctx,bm);_mesa_validate_all_lighting_tables(ctx);st->lk_valid=0;}
+ st->cm_saved_bm=0;
+ if((st->colmat||st->colback)&&!andmask){ /* .817 (M10): back-only tracking too */ /* E776 (outside audit, GL-16): not for a draw with every vertex outside one plane (Mesa's own pipeline stops before its lighting stage there: the materials stay) */ /* the state after the draw as Mesa's update_materials leaves it: the last vertex's colour in the tracking materials */
   GLuint a,bm=ctx->Light.ColorMaterialBitmask;GLfloat col[4];const vx_soa *so=st->so;col[0]=so->r[n-1];col[1]=so->g[n-1];col[2]=so->b[n-1];col[3]=so->a[n-1];
   for(a=0;a<MAT_ATTRIB_MAX;a++)if(bm&(1U<<a))COPY_4FV(ctx->Light.Material.Attrib[a],col);
   _mesa_update_material(ctx,bm);_mesa_validate_all_lighting_tables(ctx);st->lk_valid=0;} /* v10.492: the derived values now the last colour's: the next draw sets up again */
@@ -1398,7 +1374,7 @@ static GLboolean sp_run(GLcontext *ctx,struct tnl_pipeline_stage *stage) {
   if(st->snapmode)vx_d3d_gl_presnap(st->snapbuf,n,(GLuint)st->snapmode,verts); /* v10.490: for this draw's strips only */
   _tnl_render_stage.run(ctx,(struct tnl_pipeline_stage*)&_tnl_render_stage);
   if(st->snapmode)vx_d3d_gl_presnap(0,0,0,0);
-  tnl->Driver.Render.BuildVertices=build;}
+  if(tnl->Driver.Render.BuildVertices==nobuild)tnl->Driver.Render.BuildVertices=build;} /* .843 (8e): only if still ours */
  return GL_FALSE;
 }
 
@@ -1411,16 +1387,16 @@ uint32_t __stdcall VXGL_SsePassStats10(uint32_t *o,uint32_t clear) {int k;if(o)f
 /* v10.490: the sixteen counts ([10] draws whole outside by the box, [11] vertices the strip path took snapped by the pass, [12] triangles by
  * its culling run, [13] specular lanes by SSE, [14] by _mesa_pow); returns the switches: 1 the pass, 2 unlit, 4 not from a list, 8 SSEBOX,
  * 16 SSESHINE, 32 SSEPACK, 64 SSESNAP, 128 CULLRUN */
-uint32_t __stdcall VXGL_SsePassStats16(uint32_t *o,uint32_t clear) {extern uint32_t vx_d3d_gl_cullrun,vx_d3d_gl_cullrun2;extern int _tnl_vx855_fastbind;int k;
+uint32_t __stdcall VXGL_SsePassStats16(uint32_t *o,uint32_t clear) {int k;
  vxgl_ssepass_stat[11]=vx_d3d_ps_used;vxgl_ssepass_stat[12]=vx_d3d_cullrun_tris;
  if(o)for(k=0;k<16;k++)o[k]=(uint32_t)vxgl_ssepass_stat[k];
  if(clear){for(k=0;k<20;k++)vxgl_ssepass_stat[k]=0;vx_d3d_ps_used=vx_d3d_cullrun_tris=0;}
- return (uint32_t)vxgl_ssepass_on|(vxgl_ssepass_box?8U:0)|(vxgl_ssepass_shine?16U:0)|(vxgl_ssepass_pack?32U:0)|(vx_d3d_gl_cullrun?128U:0)|(vxgl_ssepass_cache?256U:0)|(vxgl_ssepass_mask?512U:0)|(vxgl_ssepass_tight?1024U:0)|(vx_d3d_gl_cullrun2?2048U:0)|(_tnl_vx855_fastbind?4096U:0);} /* v10.492: 256 SSECACHE, 512 SSEMASK; v10.494: 2048 CULLRUN2, 4096 FASTBIND */
+ return (uint32_t)vxgl_ssepass_on|8U|16U|32U|128U|256U|512U|1024U|2048U|4096U;} /* .894 (R10-368a): the fixed switches as constant bits */ /* v10.492: 256 SSECACHE, 512 SSEMASK; v10.494: 2048 CULLRUN2, 4096 FASTBIND */
 /* v10.495: the twenty counts ([16] list draws the box found inside every plane (SSEACCEPT), [17] groups of four by the fused kernels (SSEFUSE),
  * [18] lit set-ups made only for the tracked material (SSEPARTIAL), [19] list draws bound by the short path (LISTBIND)); returns VXGL_SsePassStats16's
  * switches and 8192 SSEFUSE, 16384 SSEACCEPT, 32768 SSEBOX2, 65536 SSEPARTIAL, 131072 LISTBIND */
-uint32_t __stdcall VXGL_SsePassStats20(uint32_t *o,uint32_t clear) {extern int _vbo_vx855_listbind;extern unsigned long _vbo_vx855_listbind_n;int k;uint32_t sw=VXGL_SsePassStats16(0,0);
+uint32_t __stdcall VXGL_SsePassStats20(uint32_t *o,uint32_t clear) {extern unsigned long _vbo_vx855_listbind_n;int k;uint32_t sw=VXGL_SsePassStats16(0,0);
  vxgl_ssepass_stat[11]=vx_d3d_ps_used;vxgl_ssepass_stat[12]=vx_d3d_cullrun_tris;vxgl_ssepass_stat[19]=_vbo_vx855_listbind_n;
  if(o)for(k=0;k<20;k++)o[k]=(uint32_t)vxgl_ssepass_stat[k];
  if(clear){for(k=0;k<20;k++)vxgl_ssepass_stat[k]=0;vx_d3d_ps_used=vx_d3d_cullrun_tris=0;_vbo_vx855_listbind_n=0;}
- return sw|(vxgl_ssepass_fuse?8192U:0)|(vxgl_ssepass_accept?16384U:0)|(vxgl_ssepass_box2?32768U:0)|(vxgl_ssepass_partial?65536U:0)|(_vbo_vx855_listbind?131072U:0)|(vxgl_ssepass_immbox?262144U:0)|(vxgl_ssepass_snap2?524288U:0)|(vxgl_ssepass_outfast?1048576U:0)|(vxgl_ssepass_early?2097152U:0);} /* v10.498: 4194304 ALIGNHEAP (removed .506) */ /* v10.496: 262144 SSEIMMBOX; v10.497: 524288 SSESNAP2, 1048576 SSEOUTFAST, 2097152 SSEEARLY */
+ return sw|8192U|16384U|32768U|65536U|131072U|262144U|524288U|1048576U|2097152U;} /* .894 (R10-368a) */ /* v10.498: 4194304 ALIGNHEAP (removed .506) */ /* v10.496: 262144 SSEIMMBOX; v10.497: 524288 SSESNAP2, 1048576 SSEOUTFAST, 2097152 SSEEARLY */

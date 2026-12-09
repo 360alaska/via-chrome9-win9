@@ -1,4 +1,5 @@
-/* VX2EDID v1.0: shows what the driver learned about the monitor (EDID over DDC) and which video modes it found.
+/* VX2EDID v1.1 (driver .900M): verdict 11 named (a mode the BIOS places outside the frame buffer, .900L); QUICK runs it (T900L's lost EDID).
+ * VX2EDID v1.0: shows what the driver learned about the monitor (EDID over DDC) and which video modes it found.
  * Read-only: it only asks the driver for its report. Log: VX2EDID.TXT next to this program. Needs VX85598.VXD v10.37 or newer. */
 #include <windows.h>
 #include <stdio.h>
@@ -11,13 +12,13 @@ static void out(const char *fmt,...) {
  fputs(t,stdout); if(lf) fputs(t,lf);
 }
 static const char *verdict(unsigned v) {
- static const char *n[11]={"base mode (always offered)","ADDED (monitor can show it)","BIOS mode query failed","not a linear direct-colour graphics mode","not 16 or 32 bits per pixel","size outside 640x480..1920x1200","layout, pitch or memory check failed","same size and depth already present","monitor does not list this size","(not used: .765)","mode table full"};
- return v<11?n[v]:"?";
+ static const char *n[12]={"base mode (always offered)","ADDED (monitor can show it)","BIOS mode query failed","not a linear direct-colour graphics mode","not 16 or 32 bits per pixel","size outside 640x480..1920x1200","layout, pitch or memory check failed","same size and depth already present","monitor does not list this size","(not used: .765)","mode table full","the BIOS places it outside the frame buffer (.900L)"};
+ return v<12?n[v]:"?";
 }
 int main(void) {
  HANDLE d; vx_edid_report r; DWORD got=0; const unsigned char *e; unsigned i,x;
  lf=fopen("VX2EDID.TXT","a");
- out("\n==== VX2EDID v1.0 ====\n");
+ out("\n==== VX2EDID v1.1 (driver .900M) ====\n");
  d=CreateFile("\\\\.\\VX85598",0,0,NULL,OPEN_EXISTING,0,NULL);
  if(d==INVALID_HANDLE_VALUE) {out("Cannot open the VX85598 driver.\n"); if(lf) fclose(lf); return 1;}
  memset(&r,0,sizeof(r));

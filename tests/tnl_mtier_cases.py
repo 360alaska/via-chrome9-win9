@@ -66,7 +66,7 @@ for it in range(SCENES):
   for indexed in (0,1):
    g('vx_d3d_tn_matonly_on').value=on;MO[0]=MO[1]=0
    t=Contract('test_tnl');t.setUp()
-   for n,v in [('vx_d3d_feat',ALLF),('vx_d3d_tnl',1),('vx_d3d_prepack',indexed),('vx_d3d_ixpass',indexed),('vx_d3d_indexed',indexed)]:g(n).value=v
+   for n,v in [('vx_d3d_tnl',1),('vx_d3d_prepack',indexed),('vx_d3d_ixpass',indexed),('vx_d3d_indexed',indexed)]:g(n).value=v
    r=t.run_dp2(cmds,vb,stride=36,fvf=0x152);out.append((r,tris_set(t),MO[0],MO[1]))
  ok=all(o[0]==(0,0) for o in out) and out[0][1]==out[2][1] and out[1][1]==out[3][1] and out[0][2]==0 and len(out[0][1])>0
  tier+=out[2][2];fell+=out[2][3]

@@ -12,7 +12,7 @@ def tri_list(seq,base=0):return cmd(26,len(seq),struct.pack('<H',base)+b''.join(
 def verts(coords,col=0xffeeba98):return b''.join(struct.pack('<3fI2f',*xyz,col,.25,.75) for xyz in coords)
 def sample(name,draws,data,pre=b'',repeats=1,stride=24,fvf=0x142):
  t=Contract('test_tnl');t.setUp()
- for n,v in [('vx_d3d_feat',ALLF),('vx_d3d_tnl',1),('vx_d3d_prepack',1),('vx_d3d_ixpass',1),('vx_d3d_indexed',1),('vx_d3d_v8',1)]:U.in_dll(lib,n).value=v
+ for n,v in [('vx_d3d_tnl',1),('vx_d3d_prepack',1),('vx_d3d_ixpass',1),('vx_d3d_indexed',1)]:U.in_dll(lib,n).value=v
  t._stages([(7,4,2,0,2,2,0,0)])
  d=(U*12).in_dll(lib,'vx_d3d_tn')
  for j in range(len(d)):d[j]=0

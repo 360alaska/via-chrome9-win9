@@ -110,8 +110,7 @@
 #include "vxd.h"
 
 //#include "wram.h"
-//#include "async.h"
-
+//
 #include "vxd_lib.h"
 #include "3d_accel.h"
 
@@ -132,8 +131,8 @@
  *   horizontal blanking = round(w x 3 (D - 10,000) / (16 (7 D + 30,000))) cells of 16 pixels;
  *   horizontal sync = round(total / 100) cells of 8 pixels (8% of the line); the front porch = blanking / 2 - sync;
  *   the pixel clock = total x D Hz, exactly.
- * round is half up: (n + d / 2) / d (the old code's rint rounded an exact half to even: a width of 16 k + 4, such as 1364, went down
- * to 1360 and now goes up to 1368; no size this driver offers is one). E787 (outside review of this arithmetic): a size and rate whose
+ * round is half up: (n + d / 2) / d, as the old code's (int)(x + 0.5) was (.843, REVIEW_841K 6f: this said the old code rounded an
+ * exact half to even; it rounded half up too, so nothing changed there). E787 (outside review of this arithmetic): a size and rate whose
  * products would pass 32 bits (beyond 2048x1536 at 240 Hz) is timed at 60 Hz instead of with wrapped numbers.
  * Host check against the old float code, 120,032 modes (widths 320-2055, heights 200-1536, 50-100 Hz): the same timings but for 8
  * where the blanking is exactly half a cell (369x262 at 80 Hz: 4.5 cells), which the float code rounded down by its own error; pixel
@@ -143,7 +142,7 @@ void gtf_calc(DWORD w, DWORD h, DWORD freq, vesa_crtc_info_t *crtc_info)
 {
 	DWORD f = freq, wr, den, vbp, vt, D, a, b, blank, total, hs, fp;
 
-	if(!f) f = 60;
+	if(!f || f < 50) f = 60; /* .900L (R18_900K P03 B14): no rate below 50 Hz (only a test tool asks for one: 1 Hz made a 0.1 MHz clock): 60 */
 	if(f > 240) f = 240;
 	wr = ((w + 4) / 8) * 8;
 	den = 1000000UL - 550UL * f;
@@ -156,10 +155,14 @@ void gtf_calc(DWORD w, DWORD h, DWORD freq, vesa_crtc_info_t *crtc_info)
 	}
 	a = D > 10000UL ? wr * 3UL * (D - 10000UL) : 0; /* (a rate so low that the duty cycle would be negative: no blanking, not a wrapped number) */
 	b = 16UL * (7UL * D + 30000UL);
-	blank = ((a + b / 2) / b) * 16;
+	blank = (a / b + ((a % b) >= b - b / 2 ? 1UL : 0UL)) * 16; /* .900L (R18_900K P03 B15): rounded without a + b / 2 (it could wrap 32 bits) */
 	total = wr + blank;
 	hs = ((total + 50) / 100) * 8;
-	fp = blank / 2 - hs; /* (as the old code: below zero for the very smallest modes, 320x200 at 70 Hz, where the sync is wider than half the blanking; the sums below then come out as its did) */
+	/* .843 (REVIEW_841K 10a 4): fp is unsigned: where the sync is wider than half the blanking (320x200 at 70 Hz) it wrapped and the sync
+	 * started inside the active width; now no front porch and the sync cut to half the blanking (in whole characters), so a back porch
+	 * is left as wide as the sync */
+	if(hs > blank / 2) hs = (blank / 2) & ~7UL;
+	fp = blank / 2 - hs;
 
 	memset(crtc_info, 0, sizeof(vesa_crtc_info_t));
 

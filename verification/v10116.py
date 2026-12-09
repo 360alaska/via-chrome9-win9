@@ -4,7 +4,7 @@ import struct,random
 from engine import GPU,ARENA,FB,SRC,pack,rop3,uses
 XQ=ARENA+0x2000;MASKW=ARENA+0x900;STAGE=0xC00000
 def mk(g):
- for n,v in (('vx2d_host_min',0),('vx2d_mono_min',0),('vx2d_stage_off',STAGE),('vx2d_host',63),('vx2d_col8',1)):g.u.mem_write(g.addr(n),pack([v]))
+ for n,v in (('vx2d_host_min',0),('vx2d_stage_off',STAGE),('vx2d_host',63),('vx2d_col8',1)):g.u.mem_write(g.addr(n),pack([v]))
  return g
 def xq(g,op,flags=0,rop=0xCC,fg=0,bg=0,pfg=0,d=(0,0,1,1),src=(SRC,1,0,0,8,8,4),box=0,o=(0,0,0,0),soft=0,spans=(),tpl=None):
  head=struct.pack('<9I4I6Ii I4iI I3II',1264,0x10000,op,flags,g.bpp,rop,fg,bg,pfg,*d,src[0],src[1],src[2],src[3],src[4],src[5],src[6],box,*o,soft,MASKW,0,0,0,len(spans))
@@ -22,16 +22,10 @@ def v10116_checks():
   b=bytes(rnd.randrange(256) for _ in range(stride*H));return b
  for bpp in (16,32):
   m=(1<<bpp)-1
-  # --- XF_MONO: SRCCOPY of a 1-bit bitmap through the host window ---
-  for (sx,dx,dy,w,h) in ((3,5,7,37,9),(0,0,0,64,3),(5,40,2,20,6),(7,50,40,14,8),(1,1,1,1,1)):
-   g=mk(GPU(bpp));g.prefill();W,H,st=80,20,12;b=mono_src(W,H,st);g.u.mem_write(SRC,b);before=bytearray(g.snapshot());fg,bg=0x5A3C9E71&m,0x0F1E2D3C&m
-   assert xq(g,1,fg=fg,bg=bg,d=(dx,dy,w,h),src=(SRC,1,sx,2,W,H,st))==1,(bpp,sx,dx)
-   for y in range(h):
-    for x in range(w):put(before,g,dx+x,dy+y,fg if bit(b,st,sx+x,2+y) else bg)
-   assert g.snapshot()==bytes(before) and g.excluded==0,(bpp,sx,dx,dy,w,h);cases.append(f'{bpp}bpp XF_MONO {w}x{h} at {dx},{dy} from column {sx}: 1 bits fg, 0 bits bg, nothing else touched (box padded to 32 pixels and clipped)')
+  # --- .885 (CRITIQUE_884 U104): XF_MONO deleted: op 1 is an unknown op, handed back untouched (reason 2) ---
   g=mk(GPU(bpp));g.prefill();g.u.mem_write(SRC,mono_src(80,20,12));before=g.snapshot()
-  assert xq(g,1,rop=0x88,d=(0,0,8,8),src=(SRC,1,0,0,80,20,12))==0 and g.snapshot()==before;cases.append(f'{bpp}bpp XF_MONO with a ROP other than SRCCOPY is handed back untouched')
-  g.u.mem_write(g.addr('vx2d_mono_min'),pack([4096]));assert xq(g,1,d=(0,0,8,8),src=(SRC,1,0,0,80,20,12))==0 and back(g)[2]==9 and g.snapshot()==before;cases.append(f'{bpp}bpp XF_MONO below ACCEL_MONO_MIN is handed back (reason 9)')
+  assert xq(g,1,d=(0,0,64,8),src=(SRC,1,0,0,80,20,12))==0 and back(g)[2]==2 and g.snapshot()==before;cases.append(f'{bpp}bpp op 1 (XF_MONO, deleted in .885) is handed back untouched as an unknown op')
+  assert xq(g,3,d=(0,0,64,8),src=(SRC,1,0,0,80,20,12))==0 and back(g)[2]==2 and g.snapshot()==before;cases.append(f'{bpp}bpp op 3 (XF_TEXT, deleted in .885) is handed back untouched as an unknown op')
   # --- XF_STAGE: colour and 1-bit sources with ROPs that read the screen ---
   for rop in (0x88,0x66,0xEE,0x22,0xB8,0xE2,0x99):
    for neg in (0,1):
@@ -125,8 +119,8 @@ def v10116_checks():
  assert all(x==snaps[0] for x in snaps);cases.append('v10.132: ACCEL_SPAN_WAIT 0 to 3 (full idle, none, one read, four reads between the rectangles of a batch) draw the same pixels on the model')
  # --- live mask ---
  g=mk(GPU(32));out=ARENA+0x3000;g.u.mem_write(MASKW,pack([0]));xq(g,1,d=(0,0,1,1),src=(SRC,1,0,0,8,8,4))
- g.call('VX2D_control',(0xF7000000|6,out));assert struct.unpack('<4I',bytes(g.u.mem_read(out,16)))[2]==6 and struct.unpack('<H',bytes(g.u.mem_read(MASKW,2)))[0]==6
- g.prefill();before=g.snapshot();g.u.mem_write(SRC,bytes(64));assert xq(g,1,d=(0,0,8,8),src=(SRC,1,0,0,8,8,4))==0 and back(g)[2]==3 and back(g)[1]==6 and g.snapshot()==before
+ g.call('VX2D_control',(0xF7000000|4,out));assert struct.unpack('<4I',bytes(g.u.mem_read(out,16)))[2]==4 and struct.unpack('<H',bytes(g.u.mem_read(MASKW,2)))[0]==4
+ g.prefill();before=g.snapshot();g.u.mem_write(SRC,bytes(64));assert xq(g,2,rop=0x88,d=(0,0,8,8),src=(SRC,1,0,0,8,8,4))==0 and back(g)[2]==3 and back(g)[1]==4 and g.snapshot()==before # .885: a 1-bit XF_STAGE with bit 2 off (XF_MONO gone)
  g.call('VX2D_control',(0xFFFFFFFF,out));assert struct.unpack('<H',bytes(g.u.mem_read(MASKW,2)))[0]==30;cases.append('live mask 0xF7000000|m: switches the kinds off at once, is written to the DRV\'s copy, and VX2D_REGISTRY restores ACCEL_HOST (30 by default: mono SRCCOPY off, save-under on, write-only ROPs on bands off)')
  g=mk(GPU(32));g.call('VX2D_control',(0xF7000000|30,out));g.prefill();before=g.snapshot();t=g.request(1,rop=0xF0,fg=5);t[3]=0
  head=struct.pack('<9I4I6Ii I4iI I3II',1264,0x10000,4,16,32,0,0,0,0,0,0,1,1,SRC,1,0,0,8,8,4,0,0,0,0,0,0,MASKW,0,0,0,1)
@@ -178,9 +172,9 @@ def v10116_checks():
  cases.append('VX2D_xfer(NULL): handed back, nothing written, critical section balanced')
  for bpp in (16,32):
   g=mk(GPU(bpp));g.prefill();g.u.mem_write(SRC,bytes(range(240)));before=g.snapshot()
-  for st in (-2**31,2**31-1,65537,-65537):assert xq(g,1,d=(0,0,8,8),src=(SRC,1,0,0,80,20,st))==0 and g.snapshot()==before and g.critical==0,(bpp,st)
-  assert xq(g,1,d=(0,0,8,8),src=(SRC+12*19,1,0,0,80,20,-12))==1
-  cases.append(f'{bpp}bpp XF_MONO strides INT32_MIN, INT32_MAX and +-65537 are refused untouched; a negative stride in range still draws')
+  for st in (-2**31,2**31-1,65537,-65537):assert xq(g,2,rop=0x88,d=(0,0,8,8),src=(SRC,1,0,0,80,20,st))==0 and g.snapshot()==before and g.critical==0,(bpp,st)
+  assert xq(g,2,rop=0x88,d=(0,0,8,8),src=(SRC+12*19,1,0,0,80,20,-12))==1
+  cases.append(f'{bpp}bpp XF_STAGE (1-bit) strides INT32_MIN, INT32_MAX and +-65537 are refused untouched; a negative stride in range still draws (.885: XF_STAGE, XF_MONO gone)')
  return cases+drv_checks()
 
 # ---- the DRV side (16-bit hooks in the harness with mocked DIBENG): what the hooks put in the OP_VX_XFER packet ----
@@ -192,7 +186,9 @@ class XGDI(GDI):
  def api(self,u,a,z,_):
   op=u.reg_read(UC_X86_REG_EDX)&65535
   if op!=0x1135:return super().api(u,a,z,_)
-  p=u.reg_read(UC_X86_REG_ESI);n=u.reg_read(UC_X86_REG_ECX);assert n==1264,n
+  p=u.reg_read(UC_X86_REG_ESI);n=u.reg_read(UC_X86_REG_ECX)
+  if n&0x80000000:n&=0x7FFFFFFF;p={self.sel['data']:0x20000,self.sel['stack']:0x50000,self.sel['argument']:0x30000}[p>>16]+(p&0xFFFF) # .900H (S228): selector:offset
+  assert n==1264,n
   raw=bytes(u.mem_read(p,n));self.xreqs.append(raw);u.mem_write(p+28*4,struct.pack('<I',31));u.reg_write(UC_X86_REG_ECX,self.xreply)
 from unicorn.x86_const import UC_X86_REG_EDX,UC_X86_REG_ESI,UC_X86_REG_ECX
 def X(raw):
@@ -206,12 +202,13 @@ def drv_checks():
   # a 1-bit GDI bitmap at 0x500 (its bits at 0x900), the draw mode at 0x400
   f.u.mem_write(0x30500,struct.pack('<hhhHBBHHIHHHHH',0,40,20,6,1,1,0x900,f.sel['argument'],0,0,0,0,0,0))
   f.u.mem_write(0x30400,struct.pack('<hhII',13,2,0x00ABCDEF,0x00123456))
-  f.fallbacks=0;assert f.bitblt(rop=0x00CC0020,source=False)==1 and f.fallbacks==0 and len(f.xreqs)==1
-  x=X(f.xreqs[-1]);assert (x['op'],x['rop'],x['fg'],x['bg'],x['dx'],x['dy'],x['w'],x['h'])==(1,0xCC,0x00ABCDEF&m,0x00123456&m,7,6,19,13),x
+  f.fallbacks=0;assert f.bitblt(rop=0x00CC0020,source=False)==1 and f.fallbacks==1 and len(f.xreqs)==0
+  cases.append(f'{bpp}bpp DRV BitBlt SRCCOPY from a 1-bit GDI bitmap: DIBENG\'s (.885 U104: XF_MONO deleted), no request sent')
+  f.fallbacks=0;assert f.bitblt(rop=0x008800C6,source=False)==1 and f.fallbacks==0 and len(f.xreqs)==1
+  x=X(f.xreqs[-1]);assert (x['op'],x['rop'],x['fg'],x['bg'],x['dx'],x['dy'],x['w'],x['h'])==(2,0x88,0x00ABCDEF&m,0x00123456&m,7,6,19,13),x
   assert (x['src_lin'],x['src_bits'],x['src_x'],x['src_y'],x['src_w'],x['src_h'],x['src_stride'])==(A(0x900),1,2,3,40,20,6) and x['mask_lin']==0x20000+f.sym['_vx_host_mask'][1],x
-  cases.append(f'{bpp}bpp DRV BitBlt SRCCOPY from a 1-bit GDI bitmap: XF_MONO with 1 bits = background colour, 0 bits = text colour, the bitmap\'s linear address, stride and rectangle')
-  f.xreply=0;f.fallbacks=0;assert f.bitblt(rop=0x00CC0020,source=False)==1 and f.fallbacks==1;f.xreply=1;cases.append(f'{bpp}bpp DRV BitBlt: a mono blit the VxD hands back goes to DIBENG')
-  assert f.bitblt(rop=0x008800C6,source=False)==1 and X(f.xreqs[-1])['op']==2 and X(f.xreqs[-1])['rop']==0x88;cases.append(f'{bpp}bpp DRV BitBlt SRCAND from a 1-bit bitmap: XF_STAGE')
+  cases.append(f'{bpp}bpp DRV BitBlt SRCAND from a 1-bit GDI bitmap: XF_STAGE with 1 bits = background colour, 0 bits = text colour, the bitmap\'s linear address, stride and rectangle')
+  f.xreply=0;f.fallbacks=0;assert f.bitblt(rop=0x008800C6,source=False)==1 and f.fallbacks==1;f.xreply=1;cases.append(f'{bpp}bpp DRV BitBlt: a mono blit the VxD hands back goes to DIBENG')
   n=len(f.xreqs);f.fallbacks=0;assert f.bitblt(rop=0x00330008,source=False)==1 and len(f.xreqs)==n and f.fallbacks==1;cases.append(f'{bpp}bpp DRV BitBlt NOTSRCCOPY from a 1-bit bitmap (no screen read): DIBENG')
   # a DIB engine bitmap in the screen's format: deType RP, bits at selector:0x1000, delta -256 (rows going up)
   f.u.mem_write(0x30500,struct.pack('<HHHHBBIiIIHHH',0x5250,30,20,256,1,bpp,0,-256,0,0x1000,f.sel['argument'],0x40 if bpp==16 else 0,0x400))

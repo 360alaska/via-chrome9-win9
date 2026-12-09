@@ -57,8 +57,13 @@ void *mouse_buffer()
 	return mouse_buffer_mem;
 }
 
+/* .843 (REVIEW_841K 10a 2): the hot spot's change count, odd while mouse_load writes it, so a move reads the visibility and both spots
+ * as one set (one move placed by the old x spot and the new y spot) */
+static volatile DWORD spot_gen;
+
 static void mouse_notify_accel()
 {
+	if(!hda) return; /* .843 (10a 3): before FBHDA_init, or after it failed */
 	hda->flags |= FB_MOUSE_NO_BLIT;
 }
 
@@ -75,7 +80,7 @@ BOOL mouse_load()
 	
 	//dbg_printf(dbg_mouse_load);
 	
-	if(!mouse_buffer_mem) return FALSE;
+	if(!mouse_buffer_mem || !wram) return FALSE; /* .843 (10a 3) */
 		
 
 	cur = (CURSORSHAPE*)mouse_buffer_mem;
@@ -96,6 +101,7 @@ BOOL mouse_load()
 	y = wram->regs.s.cursor_y + wram->regs.s.cursor_spoty;
 
 	/* v10.330 (review #146): the hot spot kept inside the shape (Windows' are; a larger one moved the cursor by it) */
+	spot_gen++; /* .843: odd */
 	wram->regs.s.cursor_spotx = cur->xHotSpot < 0 ? 0 : cur->xHotSpot >= cur->cx ? cur->cx - 1 : cur->xHotSpot;
 	wram->regs.s.cursor_spoty = cur->yHotSpot < 0 ? 0 : cur->yHotSpot >= cur->cy ? cur->cy - 1 : cur->yHotSpot;
 
@@ -125,6 +131,8 @@ BOOL mouse_load()
 	wram->regs.s.cursor_empty = cursor_is_empty();
 	wram->regs.s.cursor_visible  = !wram->regs.s.cursor_empty;
 	vx_cursor_gen++; /* v10.105: a new shape: the hardware cursor image is rebuilt on the next show */
+	spot_gen++; /* .900L (R18_900K P03 B4): even again only once the position, the size, the masks, the visibility and the image's generation
+	             * are all written (it turned even after the hot spot alone: a fast move between used the new hot spot with the old position) */
 	
 	//dbg_printf(dbg_mouse_status, mouse_valid, mouse_visible, mouse_empty);
 	
@@ -143,7 +151,20 @@ BOOL VESA_cursor_fast_move(LONG x, LONG y);
 static void mouse_move_impl(int x, int y);
 void mouse_move(int x, int y)
 {
-	if(wram->regs.s.cursor_visible && VESA_cursor_fast_move(x - wram->regs.s.cursor_spotx, y - wram->regs.s.cursor_spoty)) return;
+	DWORD g, vis;
+	LONG sx, sy;
+	if(!wram) return; /* .843 (10a 3) */
+	g = spot_gen; vis = wram->regs.s.cursor_visible; sx = wram->regs.s.cursor_spotx; sy = wram->regs.s.cursor_spoty;
+	if((g & 1) || g != spot_gen)
+	{
+		/* .843 (10a 2): mouse_load was changing the hot spot: the three read and the move made inside one access bracket */
+		FBHDA_access_begin(FBHDA_ACCESS_MOUSE_MOVE);
+		wram->regs.s.cursor_x = x - wram->regs.s.cursor_spotx;
+		wram->regs.s.cursor_y = y - wram->regs.s.cursor_spoty;
+		FBHDA_access_end(FBHDA_ACCESS_MOUSE_MOVE);
+		return;
+	}
+	if(vis && VESA_cursor_fast_move(x - sx, y - sy)) return;
 	mouse_move_impl(x, y);
 }
 static void mouse_move_impl(int x, int y)
@@ -160,8 +181,17 @@ static void mouse_move_impl(int x, int y)
 	}
 	else
 	{
-		wram->regs.s.cursor_x = x - wram->regs.s.cursor_spotx;
-		wram->regs.s.cursor_y = y - wram->regs.s.cursor_spoty;
+		DWORD g = spot_gen;
+		LONG cx = x - wram->regs.s.cursor_spotx, cy = y - wram->regs.s.cursor_spoty;
+		if(!(g & 1) && g == spot_gen) {wram->regs.s.cursor_x = cx; wram->regs.s.cursor_y = cy;}
+		if((g & 1) || g != spot_gen) /* .900L (R18_900K P03 B5): tested again after the store too (a mouse_load between the test and the store
+		                              * left the position made from the old hot spot): the bracket's move then */
+		{
+			FBHDA_access_begin(FBHDA_ACCESS_MOUSE_MOVE); /* .843 (10a 2) */
+			wram->regs.s.cursor_x = x - wram->regs.s.cursor_spotx;
+			wram->regs.s.cursor_y = y - wram->regs.s.cursor_spoty;
+			FBHDA_access_end(FBHDA_ACCESS_MOUSE_MOVE);
+		}
 	}
 }
 
@@ -169,7 +199,7 @@ void mouse_hide()
 {
 	//dbg_printf(dbg_mouse_hide);
 	
-	
+	if(!wram) return; /* .843 (10a 3) */
 	FBHDA_access_begin(FBHDA_ACCESS_MOUSE_MOVE);
 	wram->regs.s.cursor_visible = 0;
 	FBHDA_access_end(FBHDA_ACCESS_MOUSE_MOVE);
@@ -182,59 +212,9 @@ void mouse_invalidate()
 	//dbg_printf(dbg_mouse_invalidate);
 	
 	
+	if(!wram) return; /* .843 (10a 3) */
 	wram->regs.s.cursor_empty   = 0;
 	wram->regs.s.cursor_visible = 0;
 	mouse_notify_accel();
 }
 
-BOOL mouse_get_rect(DWORD *ptr_left, DWORD *ptr_top,
-	DWORD *ptr_right, DWORD *ptr_bottom)
-{
-	LONG mx;
-	LONG my;
-	LONG mw;
-	LONG mh;
-	/* v10.330 (review #184): the screen size as signed values, and a rectangle left empty by the clip at the left or top refused at once:
-	 * a cursor wholly off the left edge (mw < 0) compared as a huge unsigned width and gave a full-width rectangle */
-	LONG sw = (LONG)wram->regs.s.width;
-	LONG sh = (LONG)wram->regs.s.height;
-	
-	if(wram->regs.s.cursor_visible)
-	{
-		mw = wram->regs.s.cursor_w;
-		mx = wram->regs.s.cursor_x;
-		
-		if(mx < 0)
-		{
-			mw += mx;
-			mx = 0;
-		}
-		if(mw <= 0 || mx >= sw) return FALSE;
-		if(mw > sw - mx)
-		{
-			mw = sw - mx;
-		}
-		
-		mh = wram->regs.s.cursor_h;
-		my = wram->regs.s.cursor_y;
-		
-		if(my < 0)
-		{
-			mh += my;
-			my = 0;
-		}
-		if(mh <= 0 || my >= sh) return FALSE;
-		if(mh > sh - my)
-		{
-			mh = sh - my;
-		}
-		
-		*ptr_left    = (DWORD)mx;
-		*ptr_top     = (DWORD)my;
-		*ptr_right   = (DWORD)(mx + mw);
-		*ptr_bottom  = (DWORD)(my + mh);
-		return TRUE;
-	}
-
-	return FALSE;
-}

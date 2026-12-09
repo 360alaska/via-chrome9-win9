@@ -16,7 +16,7 @@
 enum {VXR_CALL=1,VXR_BLOB=2,VXR_SVC=3,VXR_FRAME=4,VXR_END=5,VXR_TNL=6}; /* .536: VXR_TNL the context's T&L state at the start */
 static const uint8_t *tnl_p;static uint32_t tnl_n;extern uint32_t vx_d3d_tnl_set(const vx_d3d_context *,const void *,uint32_t);
 enum {VXS_RESOLVE=1,VXS_BIND=2,VXS_UNKNOWN=3,VXS_COLORKEY=4,VXS_MIPS=5,VXS_FACES=6,VXS_TARGET=7,VXS_TARGETDONE=8,VXS_SUBMIT=9,VXS_SUBMITN=10};
-extern uint32_t vx_d3d_tnl,vx_d3d_texruns,vx_d3d_tr[3],vx_d3d_feat,vx_d3d_prepack,vx_d3d_indexed,vx_d3d_ixpass,vx_d3d_ckey_on,vx_d3d_v8,vx_d3d_delta;extern volatile uint32_t vx3dn_shadow;extern uint32_t vx3dn_sh_stat[2]; /* .527: vrecipe, fastmatch, fastvv, pfvv2, texshadow, fastchk removed */
+extern uint32_t vx_d3d_tnl,vx_d3d_texruns,vx_d3d_tr[3],vx_d3d_prepack,vx_d3d_indexed,vx_d3d_ixpass,vx_d3d_ckey_on,vx_d3d_delta;extern volatile uint32_t vx3dn_shadow;extern uint32_t vx3dn_sh_stat[2]; /* .527: vrecipe, fastmatch, fastvv, pfvv2, texshadow, fastchk removed */
 extern uint32_t vx3dn_va_base,vx3dn_va_bytes;
 typedef struct {uint32_t type,bytes;const uint8_t *p;} rec_t;
 static uint8_t *file;static long fsize;static rec_t *recs;static uint32_t nrec;
@@ -143,11 +143,11 @@ static uint32_t s_submit_n(void *x,const vx3dn_packet *p,uint32_t n,uint32_t *do
  for(k=0;k<n;k++){if(one_copy(p+k,ok)){bad++;ok=0;continue;}ok=1;one(&cp);}if(done)*done=n;return 0;}
 static int parse(void) {
  long o=0;uint32_t cap=1<<16;
- if(fsize<20+64||u32(file)!=0x31525856UL||u32(file+4)!=1){fprintf(stderr,"not a VXD3D.REC recording (version 1)\n");return 0;}
- if(u32(file+8)!=sizeof(vx_d3d_context)||u32(file+12)!=sizeof(vx_d3d_state)||u32(file+16)!=sizeof(vx3dn_surface)){
+ if(fsize<20+64||u32(file)!=0x31525856UL||(u32(file+4)!=1&&u32(file+4)!=2)){fprintf(stderr,"not a VXD3D.REC recording (version 1 or 2)\n");return 0;} /* .888: version 2, record 6 with the parked lights (vx_d3d_tnl_set takes both) */
+ static uint32_t ctxsz;ctxsz=u32(file+8);if(ctxsz>sizeof(vx_d3d_context)||u32(file+12)!=sizeof(vx_d3d_state)||u32(file+16)!=sizeof(vx3dn_surface)){
   fprintf(stderr,"the recording's structures (context %u, state %u, surface %u) are not this core's (%u, %u, %u)\n",u32(file+8),u32(file+12),u32(file+16),
    (unsigned)sizeof(vx_d3d_context),(unsigned)sizeof(vx_d3d_state),(unsigned)sizeof(vx3dn_surface));return 0;}
- o=20+64+sizeof(vx_d3d_context);if(o>fsize){fprintf(stderr,"the recording ends inside its header\n");return 0;}recs=malloc(cap*sizeof(rec_t));
+ o=20+64+ctxsz;if(o>fsize){fprintf(stderr,"the recording ends inside its header\n");return 0;}recs=malloc(cap*sizeof(rec_t));
  /* .518 (audit): every record's fixed and variable lengths checked before its payload is used; a record cut off by the end of the file
   * ends the recording (a capture cut short keeps its whole frames); a complete record that is malformed is an error */
  while(o+8<=fsize){rec_t r;uint32_t need=0;r.type=u32(file+o);r.bytes=u32(file+o+4);r.p=file+o+8;if((uint64_t)o+8+r.bytes>(uint64_t)fsize)break;
@@ -171,8 +171,8 @@ int main(int argc,char **argv) {
  vx_d3d_services sv;uint32_t sw[16],rep=1,r,k,quiet=0,frames=0,calls=0;int a;
  double best=0,best_emit=0;uint64_t fw=0,fp=0,fi=0,ft=0;
  extern uint32_t vx_d3d_cp[6];static uint32_t force_cull;
- sw_t sws[]={{"feat",&vx_d3d_feat,0},{"prepack",&vx_d3d_prepack,1},
-  {"indexed",&vx_d3d_indexed,6},{"ixpass",&vx_d3d_ixpass,8},{"ckey",&vx_d3d_ckey_on,13},{"v8",&vx_d3d_v8,-1},{"delta",&vx_d3d_delta,-1},{"shadow",(uint32_t*)&vx3dn_shadow,-1},{"texruns",&vx_d3d_texruns,-1},{"tnl",&vx_d3d_tnl,14},{"hold",&vx_d3d_hold_on,-1},}; /* .572: cullpass gone (always on; -s ixpass=0 gives the loop) */ /* .555: pass=0, the strips and fans by the old path (a feature under test) */ /* .550: hold=1 keeps the queue across calls (sent at each frame record, as Flip does) */ /* .535: the T&L probe (a recording made with it) */ /* .528: texruns (1 unless -s texruns=0, as the HAL sets it) */ /* .527: texshadow, fastchk, vrecipe, fastmatch, fastvv, pfvv2 removed */ /* .526 */ /* .525: shadow */ /* .523: v8; .524: delta */ /* .522: ixpf not in the recording (-1: the build's default) */
+ sw_t sws[]={{"prepack",&vx_d3d_prepack,1},
+  {"indexed",&vx_d3d_indexed,6},{"ixpass",&vx_d3d_ixpass,8},{"ckey",&vx_d3d_ckey_on,13},{"delta",&vx_d3d_delta,-1},{"shadow",(uint32_t*)&vx3dn_shadow,-1},{"texruns",&vx_d3d_texruns,-1},{"tnl",&vx_d3d_tnl,14},{"hold",&vx_d3d_hold_on,-1},}; /* .572: cullpass gone (always on; -s ixpass=0 gives the loop) */ /* .555: pass=0, the strips and fans by the old path (a feature under test) */ /* .550: hold=1 keeps the queue across calls (sent at each frame record, as Flip does) */ /* .535: the T&L probe (a recording made with it) */ /* .528: texruns (1 unless -s texruns=0, as the HAL sets it) */ /* .527: texshadow, fastchk, vrecipe, fastmatch, fastvv, pfvv2 removed */ /* .526 */ /* .525: shadow */ /* .523: v8; .524: delta */ /* .522: ixpf not in the recording (-1: the build's default) */
  FILE *f;
  if(argc<2){fprintf(stderr,"vx_replay FILE [-r N] [-s name=value ...] [-q] [-n]\n");return 2;}
  f=fopen(argv[1],"rb");if(!f){perror(argv[1]);return 2;}
@@ -191,13 +191,13 @@ int main(int argc,char **argv) {
    if(!hit){fprintf(stderr,"unknown switch %s\n",argv[a]);return 2;}overridden=1;}}
  printf("recording: %ld bytes, %u records; switches:",fsize,nrec);for(k=0;k<sizeof(sws)/sizeof(sws[0]);k++)printf(" %s %u",sws[k].name,*sws[k].v);printf("\n");
  vx3dn_va_base=0x4000000UL;vx3dn_va_bytes=0x100000UL;area=calloc(0x100000/4,4); /* .523 */ /* the vertex area, as the VxD's: indexed packets drawn by index */
- memset(&info,0,sizeof(info));info.cb=sizeof(info);info.abi=0x10000;info.ready=1;info.fb_bytes=0x10000000UL;
+ memset(&info,0,sizeof(info));info.cb=sizeof(info);info.abi=0x10002;info.ready=1;info.fb_bytes=0x10000000UL;
  memset(&sv,0,sizeof(sv));sv.submit=s_submit;sv.submit_n=s_submit_n;sv.resolve=s_resolve;sv.unknown=s_unknown;sv.bind_vertices=s_bind;sv.colorkey=s_colorkey;
  sv.mips=s_mips;sv.faces=s_faces;
  if(sw[11]){sv.target=s_target;sv.target_done=s_target_done;} /* .518 (audit): as the HAL had them: ACCEL_D3D_RTTEX off leaves them unset (render targets resolved) */
  for(r=0;r<rep;r++){
   double t_core=0,t0;uint64_t pw=0,pp=0,pi=0,pt=0;uint32_t fcalls=0;
-  memcpy(&ctx,file+20+64,sizeof(ctx));if(tnl_p&&!vx_d3d_tnl_set(&ctx,tnl_p,tnl_n))fprintf(stderr,"the T&L state record (6) is %u bytes, not this build's: left out (a recording before .540 kept a pointer in it)\n",tnl_n); /* .536; .540: reported */
+  memset(&ctx,0,sizeof(ctx));memcpy(&ctx,file+20+64,u32(file+8)); /* .816: a recording from before .805 (a smaller context) zero-extended */if(tnl_p&&!vx_d3d_tnl_set(&ctx,tnl_p,tnl_n))fprintf(stderr,"the T&L state record (6) is %u bytes, not this build's: left out (a recording before .540 kept a pointer in it)\n",tnl_n); /* .536; .540: reported */
   words=packets=ipackets=tris=bad=whash=0;whash=14695981039346656037ULL;t_emit=0;frames=0;calls=0;misses=0;fails=0;bad_blob=0;memset(first_fail,0,sizeof(first_fail));memset(wtype,0,sizeof(wtype));memset(miss,0,sizeof(miss));
   info.generation=ctx.generation;
   for(k=0;k<nrec;k++){

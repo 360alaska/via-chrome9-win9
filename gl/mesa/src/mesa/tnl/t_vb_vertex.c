@@ -50,7 +50,7 @@ struct vertex_stage_data {
    /* VX855 v10.500: the inputs of the last run whose results are kept (cva_ok) */
    struct {
       int ok;
-      unsigned long gen;
+      unsigned long gen, bgen;
       const void *data;
       GLuint stride, size, count;
       GLboolean ndc;
@@ -65,9 +65,12 @@ struct vertex_stage_data {
  * still in this stage's store: only this stage writes the first Count entries; the clipper adds past them). Not with eye coordinates
  * (lighting, fog, texgen), user clip planes or a vertex program. The locked arrays may not change while locked (EXT_compiled_vertex_array).
  * _tnl_vx855_cva_stat: [0] draws that took the kept results, [1] draws that made them */
-int _tnl_vx855_cvacache = 1;
-int _tnl_vx855_cva_hit; /* VX855 .506: this draw's positions are the locked range's kept results (the ICD's PLAN; it clears it before each pipeline run) */
+/* (.894 R10-368a: CVACACHE fixed on, the variable gone) */
+/* (VXGL .837, L14: _tnl_vx855_cva_hit is now TNLcontext's vx855_cva_hit) VX855 .506: this draw's positions are the locked range's kept results (the ICD's PLAN; it clears it before each pipeline run) */
 unsigned long _tnl_vx855_cva_stat[2];
+/* VXGL .817 (second audit E-H3): bumped whenever the positions come from memory that is refilled in place (a converted array, the split
+ * copy's buffer): the same address with new contents is not the same array */
+unsigned long _tnl_vx855_bufgen;
 extern unsigned long _mesa_vx855_lockgen;
 extern int _vbo_vx855_arraydraw;
 
@@ -153,17 +156,18 @@ static GLboolean run_vertex_stage( GLcontext *ctx,
    if (ctx->VertexProgram._Current) 
       return GL_TRUE;
 
-   if (_tnl_vx855_cvacache && ctx->Array.LockCount && _vbo_vx855_arraydraw &&
+   if (ctx->Array.LockCount && _vbo_vx855_arraydraw &&
        !ctx->_NeedEyeCoords && !ctx->Transform.ClipPlanesEnabled) {
       const GLvector4f *o = VB->ObjPtr;
       cva = 1;
-      if (store->cva.ok && store->cva.gen == _mesa_vx855_lockgen &&
+      if (store->cva.ok && store->cva.gen == _mesa_vx855_lockgen && store->cva.bgen == _tnl_vx855_bufgen &&
+          VB->Count <= ctx->Array.LockFirst + ctx->Array.LockCount && /* VXGL .817 (first audit M5): inside the locked range */
           store->cva.data == (const void *) o->data && store->cva.stride == o->stride &&
           store->cva.size == o->size && store->cva.count == VB->Count &&
           store->cva.ndc == tnl->NeedNdcCoords &&
           _mesa_memcmp(store->cva.m, ctx->_ModelProjectMatrix.m, sizeof(store->cva.m)) == 0) {
          _tnl_vx855_cva_stat[0]++;
-         _tnl_vx855_cva_hit = 1;
+         tnl->vx855_cva_hit = 1;
          VB->ClipPtr = &store->clip;
          VB->NdcPtr = tnl->NeedNdcCoords ? &store->proj : NULL;
          if (store->andmask)
@@ -179,6 +183,7 @@ static GLboolean run_vertex_stage( GLcontext *ctx,
       const GLvector4f *o = VB->ObjPtr;
       _tnl_vx855_cva_stat[1]++;
       store->cva.gen = _mesa_vx855_lockgen;
+      store->cva.bgen = _tnl_vx855_bufgen;
       store->cva.data = (const void *) o->data;
       store->cva.stride = o->stride;
       store->cva.size = o->size;

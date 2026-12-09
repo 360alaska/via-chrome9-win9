@@ -28,7 +28,7 @@ pre=cmd(28,1,struct.pack("<4I",0,0,64,64))+cmd(36,3,struct.pack('<I',1)+struct.p
 pre+=rs((22,1),(136,1),(137,0),(28,0),(29,0))
 def run(cmds,vb,indexed):
  t=Contract('test_tnl');t.setUp()
- for n,v in [('vx_d3d_feat',ALLF),('vx_d3d_tnl',1),('vx_d3d_prepack',indexed),('vx_d3d_ixpass',indexed),('vx_d3d_indexed',indexed)]:g(n).value=v
+ for n,v in [('vx_d3d_tnl',1),('vx_d3d_prepack',indexed),('vx_d3d_ixpass',indexed),('vx_d3d_indexed',indexed)]:g(n).value=v
  r=t.run_dp2(pre+cmds,vb,stride=36,fvf=0x152);return r,tris_set(t)
 fails=0
 def check(name,whole,parts,modes=(0,1)):

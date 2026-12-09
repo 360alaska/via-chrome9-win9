@@ -1,4 +1,6 @@
-/* VXTLP v1.51 (driver .737: 12c/12d, fog on 8 big triangles 2 to 80 deep, the software device's vertex fog against the driver's per-pixel
+/* VXTLP v1.66 (driver .884): GRID AB times every scene (6c, 6d, 6f, 6g were left out). VXTLP v1.65 (driver .882B): GRID AB, the timed scenes alone at 3 s a scene on each device (without the 30 phase-timer frames after each), for the short live A/B (ABEACH.BAT). VXTLP v1.64 (driver .878, RESPONSE_878 94d): each timed scene followed by the processor's speed during it (the time-stamp counter's rate, a fixed chain's rate, IA32_PERF_STATUS). VXTLP v1.63 (driver .871, REVIEW_870A 81c): every scene times 63 frames, the first 3 left out of its CSV (60 kept). VXTLP v1.62 (driver .861): the phase line followed by the time outside the driver (REVIEW_860B 63f: from each DrawPrimitives2's return
+ * to the next one's entry, QueryPhases phase 0's word 10, the gaps in phase 1's). VXTLP v1.61 (driver .859): each timed scene followed by 30 frames with the driver's phase timers on, their ms a frame printed (REVIEW_858A
+ * 57a). VXTLP v1.60 (driver .856): the FPU check printed also when the hardware device is refused (T854: the VX800's caps offered T&L and CreateDevice was refused). VXTLP v1.59 (driver .854): the FPU check's QueryPhases read in every mode (v1.58 loaded it for RANGE only). VXTLP v1.58 (driver .853): when the caps show no hardware T&L, the driver's FPU check (QueryPhases 710-716; REVIEW_851A 41c). VXTLP v1.51 (driver .737: 12c/12d, fog on 8 big triangles 2 to 80 deep, the software device's vertex fog against the driver's per-pixel
  * fog: the difference and both pictures, not judged). VXTLP v1.50 (driver .734: 10d/10e, untransformed vertices with three coordinate sets through the T&L, against the software device).
  * VXTLP v1.49 (driver .733: 12. depth vertex fog under a perspective projection, linear and EXP2, against the software device:
  * ACCEL_D3D_TFOG's fog from W). VXTLP v1.48 (driver .731: 11. WRAP0 the short way 0.75 to 0.0 against the long way (v1.47's case could not tell them apart); 10c
@@ -116,6 +118,27 @@ static HRESULT WINAPI dev_cb(LPSTR desc,LPSTR name,LPD3DDEVICEDESC7 d,LPVOID ctx
  if(d->dwDevCaps&D3DDEVCAPS_HWRASTERIZATION)hal_seen=1;
  return D3DENUMRET_OK;
 }
+/* v1.64 (driver .878, RESPONSE_878 94d: on T877 the VX900's VXTLP ran 16-17% faster in every phase, the program's own code too: the
+ * processor's clock, not the driver): each timed scene's line followed by the processor's speed during it: the time-stamp counter's
+ * rate against the performance counter over the timed frames (it follows the core clock where the counter is not constant-rate), a
+ * fixed chain of dependent operations timed after the scene (its rate follows the clock on every processor: compare scenes and runs),
+ * and IA32_PERF_STATUS from the VxD (MSR 198h: bits 15:8 the bus ratio now, on the C7 and the Nano) */
+unsigned __int64 tlp_tsc(void);
+#pragma aux tlp_tsc = 0x0F 0x31 value [edx eax];
+static unsigned __int64 cm_t0;static LARGE_INTEGER cm_q0;static double cm_mhz;
+static void cpu_mark(int start) {LARGE_INTEGER q,f;unsigned __int64 t=tlp_tsc();QueryPerformanceCounter(&q);
+ if(start){cm_t0=t;cm_q0=q;return;}
+ QueryPerformanceFrequency(&f);cm_mhz=(q.QuadPart>cm_q0.QuadPart&&f.QuadPart)?(double)(__int64)(t-cm_t0)/((double)(q.QuadPart-cm_q0.QuadPart)/(double)f.QuadPart)/1e6:0;}
+static double cpu_loop(void) { /* millions of steps a second of a chain of dependent multiply-adds, 3,000,000 steps */
+ LARGE_INTEGER f,a,b;volatile U32 sink;U32 i,y=1;
+ QueryPerformanceFrequency(&f);QueryPerformanceCounter(&a);for(i=0;i<3000000UL;i++)y=y*3U+i;sink=y;(void)sink;QueryPerformanceCounter(&b);
+ return b.QuadPart>a.QuadPart&&f.QuadPart?3.0e6/((double)(b.QuadPart-a.QuadPart)/(double)f.QuadPart)/1e6:0;}
+static void cpu_line(int scene) {
+ HANDLE v=CreateFileA("\\\\.\\VX85598",0,0,0,OPEN_EXISTING,0,0);DWORD in[2],o[8],got=0;memset(o,0,sizeof(o));in[0]=0xBC;in[1]=0x47E0000UL;
+ if(v!=INVALID_HANDLE_VALUE){DeviceIoControl(v,0x85500022UL,in,8,o,32,&got,0);CloseHandle(v);}
+ if(scene)say("   the processor during the scene (v1.64): time-stamp counter %.1f MHz; the fixed chain %.1f M steps a second after it",cm_mhz,cpu_loop());
+ else say("the processor before the timed scenes (v1.64): the fixed chain %.1f M steps a second",cpu_loop());
+ if((o[0]&0xFF)==0xBC&&o[4])say("; IA32_PERF_STATUS %08lX (ratio %lu)\n",o[2],(o[2]>>8)&0xFFUL);else say("; IA32_PERF_STATUS not read here\n");}
 static void test_d3d7(void) {
  HMODULE ddl=LoadLibrary("ddraw.dll");HRESULT (WINAPI *create)(GUID *,void **,REFIID,IUnknown *);IDirectDraw7 *dd=0;IDirect3D7 *d3=0;
  say("1. Direct3D 7: the devices IDirect3D7::EnumDevices offers\n");
@@ -637,7 +660,7 @@ static void test_646(int sw) {
 /* v1.8: 6. the grid scene (see the top); sw: the software-processing device's picture kept for the hardware one's comparison */
 typedef struct {float x,y,z,nx,ny,nz;U32 c;float u,v;} GV; /* FVF 0x152 */
 #define GN 24
-static int g_secs; /* v1.10: GRID, the seconds each device runs (0: 20 frames) */
+static int g_secs,g_ab; /* v1.65: g_ab, GRID AB (no phase frames after a scene); v1.10: GRID, the seconds each device runs (0: 20 frames) */
 static GV g_vb[(GN+1)*(GN+1)];static unsigned short g_ix[GN*GN*6];
 static U32 g_gt_tris;
 static int g_mode; /* v1.19: 4 the GTA3-like frame (6e). v1.18 (.648): 3 the grid scene with a second stage turned on and off between grids (the records change size between draws:
@@ -719,6 +742,11 @@ static int gt_make(void) {
   if(!((HRESULT(__stdcall*)(void*,U32,LR*,void*,U32))VT(gt_tx[k],16))(gt_tx[k],0,&lr,0,0)){int a,b;for(b=0;b<8;b++){U32 *r=(U32*)((char*)lr.bits+b*lr.pitch);for(a=0;a<8;a++)r[a]=((a^b^k)&1)?col[k]:(col[k]&0xFF7F7F7FUL);}((F1)VT(gt_tx[k],17))(gt_tx[k],0);}}
  return 1;
 }
+static int g_lock; /* v1.60 (driver .856, LOCKFAST's A/B): VXTLP LOCK: 6e's frame ends and begins its scene around a one-pixel read-only Lock of the back buffer every 160 draws (a game reading or writing the frame with the CPU) */
+static void gt_lock(void) {void *bb=0;LR lr;RECT r;r.left=0;r.top=0;r.right=1;r.bottom=1;
+ ((F0)VT(dev,DEV_END))(dev);
+ if(!((HRESULT(__stdcall*)(void*,U32,U32,void**))VT(dev,DEV_BACKBUF))(dev,0,0,&bb)&&bb){if(!((HRESULT(__stdcall*)(void*,LR*,void*,U32))VT(bb,SURF_LOCK))(bb,&lr,&r,0x10))((F0)VT(bb,SURF_UNLOCK))(bb);((F0)VT(bb,D3D_REL))(bb);}
+ ((F0)VT(dev,DEV_BEGIN))(dev);}
 static void gt_frame(void) {
  static const float id[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};float pr[16],w[16],mat[17],lt[26];int d;U32 seed=650,tri=0;
  const float zn=1.0f,zf=200.0f;
@@ -742,6 +770,7 @@ static void gt_frame(void) {
    x=((float)((seed>>8)%2000)/1000.0f-1.0f)*z*0.95f;seed=seed*1103515245UL+12345UL;y=-1.5f-(float)((seed>>8)%50)/10.0f;sc=1.5f+(float)((seed>>4)%40)/10.0f;
    c=(float)((seed>>12)%100)/100.0f;sn=1.0f-c*0.5f;c=c*0.8f; /* a rough rotation about y, scaled */
    memcpy(w,id,sizeof(w));w[0]=sn*sc;w[2]=c*sc;w[5]=sc*0.6f;w[8]=-c*sc;w[10]=sn*sc;w[12]=x;w[13]=y;w[14]=z;((F2P)VT(dev,DEV_SETXF))(dev,256,(void*)w);}
+  if(g_lock&&d&&!(d%160))gt_lock(); /* v1.60 */
   ((HRESULT(__stdcall*)(void*,void*,U32))VT(dev,DEV_SETIB))(dev,gt_ib,gt_v0[m]);
   ((HRESULT(__stdcall*)(void*,U32,U32,U32,U32,U32))VT(dev,DEV_DIP))(dev,4,0,gt_nv[m],gt_i0[m],gt_nt[m]);fchk("a DrawIndexedPrimitive of the GTA3-like frame");tri+=gt_nt[m];}
  ((F0)VT(dev,DEV_END))(dev);((F2P)VT(dev,DEV_SETTEX))(dev,0,0);((F3P)VT(dev,DEV_STREAM))(dev,0,0,0);((HRESULT(__stdcall*)(void*,void*,U32))VT(dev,DEV_SETIB))(dev,0,0);
@@ -754,7 +783,7 @@ static void gt_frame(void) {
 #define GRID_SAMPLES 65536UL
 static double grid_samples[GRID_SAMPLES];
 static int grid_cmp(const void *a,const void *b) {double x=*(const double*)a,y=*(const double*)b;return x<y?-1:x>y?1:0;}
-static U32 g_swm[12][WIN*WIN];static int g_havem[12];
+static U32 g_swm[13][WIN*WIN];static int g_havem[13];
 /* v1.20 (.649): 9. depth surfaces swapped and released while the device lives (3DMark 2001 on .648, the second bench: between two
  * tests the context was marked lost for a destroyed depth surface, every ValidateDevice then failed and 3DMark stopped with "failed to
  * validate material"). Three rounds: a new depth surface made, SetRenderTarget(the back buffer, the new one), the previous released (its
@@ -800,6 +829,40 @@ static void tor_make(void) {
  t_made=1;
 }
 static int g_nocull; /* v1.33: 6l's CULL_NONE frame */
+/* v1.54 (.844, REVIEW_841L4 S1): 6m, a city as a strip mesh: one 128 x 128 quad grid (16,641 vertices) as one indexed triangle strip
+ * (rows joined by repeated indices), drawn six times a frame (about 200,000 triangles), each copy 2,000 units wide and 180 deep below
+ * the eye, so about nine in ten triangles lie wholly beside the view; three of the six turned over in x (wound the other way) under
+ * CULL_CCW, so half of what is in view faces away. One directional light, untextured, no fog. GRID 6M times it alone. */
+#define CN 128
+static GV c_vb[(CN+1)*(CN+1)];static unsigned short c_ix[CN*(2*(CN+1)+2)];static U32 c_nix;static int c_made;
+static void city_make(void) {
+ int i,j;U32 k=0;if(c_made)return;
+ for(j=0;j<=CN;j++)for(i=0;i<=CN;i++){GV *g=&c_vb[j*(CN+1)+i];const float h=(float)(((i*7+j*13)%9)==0?1:0);g->x=(float)i/CN-0.5f;g->y=h*0.02f;g->z=(float)j/CN;
+  g->nx=0.2f;g->ny=1.0f;g->nz=0.1f;g->c=0xFFA0A0A0UL;g->u=0;g->v=0;}
+ for(j=0;j<CN;j++){if(j){c_ix[k]=c_ix[k-1];k++;c_ix[k++]=(unsigned short)(j*(CN+1));} /* (two repeats join the rows: degenerate triangles) */
+  for(i=0;i<=CN;i++){c_ix[k++]=(unsigned short)(j*(CN+1)+i);c_ix[k++]=(unsigned short)((j+1)*(CN+1)+i);}}
+ c_nix=k;c_made=1;
+}
+static void city_frame(void) {
+ static const float id[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};float pr[16],w[16],mat[17],lt[26];int k;
+ const float zn=1.0f,zf=200.0f;
+ city_make();
+ memset(pr,0,sizeof(pr));pr[0]=1.5f;pr[5]=2.0f;pr[10]=zf/(zf-zn);pr[11]=1.0f;pr[14]=-zn*zf/(zf-zn);
+ memset(mat,0,sizeof(mat));mat[0]=mat[1]=mat[2]=0.8f;mat[3]=1.0f;mat[4]=mat[5]=mat[6]=0.3f;mat[7]=1.0f;
+ memset(lt,0,sizeof(lt));*(U32*)&lt[0]=3;lt[1]=lt[2]=lt[3]=lt[4]=1.0f;lt[9]=lt[10]=lt[11]=0.2f;lt[12]=1.0f;lt[16]=0.3f;lt[17]=-1.0f;lt[18]=0.4f;lt[19]=1000.0f;
+ ((F0)VT(dev,DEV_BEGIN))(dev);clear();base_states();
+ ((F2P)VT(dev,DEV_SETXF))(dev,2,(void*)id);((F2P)VT(dev,DEV_SETXF))(dev,3,(void*)pr);
+ ((HRESULT(__stdcall*)(void*,void*))VT(dev,DEV_SETMAT))(dev,mat);((F2P)VT(dev,DEV_SETLIGHT))(dev,0,lt);((F2)VT(dev,DEV_LIGHTON))(dev,0,1);
+ rs(137,1);rs(139,0xFF303030UL);rs(145,0);rs(147,0);rs(148,0);rs(22,3);rs(28,0);
+ ((F2P)VT(dev,DEV_SETTEX))(dev,0,0);tss(0,1,1);tss(0,4,1);
+ ((F1)VT(dev,DEV_SETVS))(dev,0x152);
+ for(k=0;k<6;k++){const float sx=(k&1)?-2000.0f:2000.0f;
+  memcpy(w,id,sizeof(w));w[0]=sx;w[5]=1.0f;w[10]=180.0f;w[12]=(float)(k/2-1)*150.0f;w[13]=-3.0f-(float)(k/2);w[14]=8.0f;
+  ((F2P)VT(dev,DEV_SETXF))(dev,256,(void*)w);
+  ((HRESULT(__stdcall*)(void*,U32,U32,U32,U32,const void*,U32,const void*,U32))VT(dev,DEV_DIPUP))(dev,5,0,(CN+1)*(CN+1),c_nix-2,c_ix,101,c_vb,sizeof(GV));fchk("a city strip's DrawIndexedPrimitiveUP");}
+ ((F0)VT(dev,DEV_END))(dev);tss(0,1,4);tss(0,4,2);
+ rs(22,1);rs(137,0);((F2P)VT(dev,DEV_SETXF))(dev,256,(void*)id);((F2P)VT(dev,DEV_SETXF))(dev,3,(void*)id);
+}
 static void tor_frame(void) {
  static const float id[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};float pr[16],w[16],mat[17],lt[26];int k,q;
  const float zn=1.0f,zf=200.0f;
@@ -877,6 +940,7 @@ static void test_proj(int sw) {
   if(d<0||d*100>lr*2){sprintf(nmb,"6M%c%cR.BMP",lt[c],sw?'S':'H');bmp(nmb,rf);sprintf(nmb,"6M%c%c.BMP",lt[c],sw?'S':'H');if(d>=0)bmp(nmb,cur);wrong("6M: a projected case is not its reference's picture");}}
  out:if(t0)((F0)VT(t0,D3D_REL))(t0);if(t1)((F0)VT(t1,D3D_REL))(t1);
 }
+static void wr_floor(int c,U32 *out);static int wr_gross(const U32 *b,const U32 *r,int *lit_out); /* .816 (review 4): declared before 6P uses them (Watcom W131) */
 /* v1.38 (driver .718): 6P. deep floors: depth varying thousands of times across one triangle, the case two outside reviews named (VXTLP
  * 6M's floor varied 33 times; Dragothic's water near the camera far more), and a floor across the near plane and the screen's sides (the
  * third review: the clipper's new vertices). Each case drawn as 2 huge triangles and again as a 32x32 grid of the same plane (rows even in
@@ -1188,34 +1252,49 @@ static void test_clipab(int sw) {
 }
 static void test_grid(int sw) {
  void *tx=0;LR lr;int i,j,k,l;LARGE_INTEGER f,a,b,prev;FILE *csv;
- static const char *const gname[12]={"6. ","6b. a point light: ","6c. 720 draws of 48 triangles: ","6d. a second stage on and off between grids: ","6e. a GTA3-like frame: ","6f. a second stage on for every grid: ","6g. a second stage set off for every grid: ","6h. eight lights with specular lighting: ","6i. spot lights and generated coordinates: ","6j. 30 tori, one light: ","6k. 30 tori, eight lights with specular lighting: ","6l. 30 tori, eight lights with specular lighting, back faces culled: "},*const gcsv[12][2]={{"VXG_HW.CSV","VXG_SW.CSV"},{"VXP_HW.CSV","VXP_SW.CSV"},{"VXS_HW.CSV","VXS_SW.CSV"},{"VXD_HW.CSV","VXD_SW.CSV"},{"VXA_HW.CSV","VXA_SW.CSV"},{"VXF_HW.CSV","VXF_SW.CSV"},{"VXH_HW.CSV","VXH_SW.CSV"},{"VXL_HW.CSV","VXL_SW.CSV"},{"VXI_HW.CSV","VXI_SW.CSV"},{"VXJ_HW.CSV","VXJ_SW.CSV"},{"VXK_HW.CSV","VXK_SW.CSV"},{"VXC_HW.CSV","VXC_SW.CSV"}};
+ static const char *const gname[13]={"6. ","6b. a point light: ","6c. 720 draws of 48 triangles: ","6d. a second stage on and off between grids: ","6e. a GTA3-like frame: ","6f. a second stage on for every grid: ","6g. a second stage set off for every grid: ","6h. eight lights with specular lighting: ","6i. spot lights and generated coordinates: ","6j. 30 tori, one light: ","6k. 30 tori, eight lights with specular lighting: ","6l. 30 tori, eight lights with specular lighting, back faces culled: ","6m. a city strip mesh, nine in ten beside the view (.844): "},*const gcsv[13][2]={{"VXG_HW.CSV","VXG_SW.CSV"},{"VXP_HW.CSV","VXP_SW.CSV"},{"VXS_HW.CSV","VXS_SW.CSV"},{"VXD_HW.CSV","VXD_SW.CSV"},{"VXA_HW.CSV","VXA_SW.CSV"},{"VXF_HW.CSV","VXF_SW.CSV"},{"VXH_HW.CSV","VXH_SW.CSV"},{"VXL_HW.CSV","VXL_SW.CSV"},{"VXI_HW.CSV","VXI_SW.CSV"},{"VXJ_HW.CSV","VXJ_SW.CSV"},{"VXK_HW.CSV","VXK_SW.CSV"},{"VXC_HW.CSV","VXC_SW.CSV"},{"VXM_HW.CSV","VXM_SW.CSV"}};
  if(g_mode==4)say("%s%s: 640 indexed draws from vertex and index buffers, 40%% prelit and 60%% lit by two lights, fog, 8 textures, a world matrix before two draws in three, a quarter off the screen\n",gname[g_mode],sw?"software (the runtime's T&L)":"hardware (the driver's T&L)");
+ else if(g_mode==12)say("%s%s: a 128 x 128 strip grid six times a frame (about 200,000 triangles), most beside the view, half the rest facing away (CULL_CCW), one directional light\n",gname[g_mode],sw?"software (the runtime's T&L)":"hardware (the driver's T&L)");
  else if(g_mode>=9)say("%s%s: 30 untextured, unfogged tori of 5,000 triangles a frame (150,000 triangles), lit by %s\n",gname[g_mode],sw?"software (the runtime's T&L)":"hardware (the driver's T&L)",g_mode==9?"one directional light":g_mode==11?"one directional and seven point lights, specular (power 20), back faces culled":"one directional and seven point lights, specular (power 20)");
  else say("%s%s: 30 lit, fogged, textured 24x24 grids a frame (34,560 triangles), some across the near plane and off the screen\n",gname[g_mode],sw?"software (the runtime's T&L)":"hardware (the driver's T&L)");
  if(g_mode==4&&!gt_make())return;
+ g_lock=strstr(args(),"LOCK")!=0; /* v1.60 */
  for(j=0;j<=GN;j++)for(i=0;i<=GN;i++){GV *g=&g_vb[j*(GN+1)+i];g->x=(float)i-GN/2;g->y=0;g->z=(float)j;g->nx=0.3f;g->ny=1.0f;g->nz=0.1f;g->c=0xFF806040UL;g->u=(float)i/GN;g->v=(float)j/GN;}
  for(k=0,j=0;j<GN;j++)for(i=0;i<GN;i++){unsigned short a0=(unsigned short)(j*(GN+1)+i);g_ix[k++]=a0;g_ix[k++]=(unsigned short)(a0+GN+1);g_ix[k++]=(unsigned short)(a0+1);g_ix[k++]=(unsigned short)(a0+1);g_ix[k++]=(unsigned short)(a0+GN+1);g_ix[k++]=(unsigned short)(a0+GN+2);}
  if(((HRESULT(__stdcall*)(void*,U32,U32,U32,U32,U32,U32,void**))VT(dev,20))(dev,8,8,1,0,22,1,&tx)||!tx){wrong("CreateTexture failed");return;}
  if(!((HRESULT(__stdcall*)(void*,U32,LR*,void*,U32))VT(tx,16))(tx,0,&lr,0,0)){for(k=0;k<8;k++){U32 *r=(U32*)((char*)lr.bits+k*lr.pitch);for(i=0;i<8;i++)r[i]=((i^k)&1)?0xFFE0E0E0UL:0xFF909090UL;}((F1)VT(tx,17))(tx,0);}
- (g_mode==4?gt_frame():g_mode>=9?tor_frame():grid_frame(tx));l=read_bb(cur)?lit(cur):0;present();
+ (g_mode==4?gt_frame():g_mode==12?city_frame():g_mode>=9?tor_frame():grid_frame(tx));l=read_bb(cur)?lit(cur):0;present();
  QueryPerformanceFrequency(&f);
  if(!f.QuadPart){wrong("no performance-counter frequency");((F0)VT(tx,D3D_REL))(tx);gt_free();return;}
- f_scene=gname[g_mode];for(i=0;i<(g_secs?10:5);i++){MSG wm;f_frame=-1-i;(g_mode==4?gt_frame():g_mode>=9?tor_frame():grid_frame(tx));fchk("the frame's draws");present();fchk("Present");while(PeekMessage(&wm,0,0,0,PM_REMOVE))DispatchMessage(&wm);} /* v1.27: the messages read in the warm-up too (the window answered none for up to 3 s: not responding) */ /* warmup, excluded from samples (v1.25: 10 in GRID, 5 outside; 30 before) */
+ f_scene=gname[g_mode];for(i=0;i<(g_secs?10:5);i++){MSG wm;f_frame=-1-i;(g_mode==4?gt_frame():g_mode==12?city_frame():g_mode>=9?tor_frame():grid_frame(tx));fchk("the frame's draws");present();fchk("Present");while(PeekMessage(&wm,0,0,0,PM_REMOVE))DispatchMessage(&wm);} /* v1.27: the messages read in the warm-up too (the window answered none for up to 3 s: not responding) */ /* warmup, excluded from samples (v1.25: 10 in GRID, 5 outside; 30 before) */
+ {static int c0;if(!c0){c0=1;cpu_line(0);}} /* v1.64: the clock before the first timed scene */
+ cpu_mark(1);
  QueryPerformanceCounter(&a);prev=a;
- for(k=0;;k++){MSG msg;if(g_secs){QueryPerformanceCounter(&b);if(f.QuadPart&&(b.QuadPart-a.QuadPart)>=f.QuadPart*g_secs)break;}else if(k==5)break; /* v1.25: 5 outside GRID (20 before): the picture check */
+ for(k=0;;k++){MSG msg;if(g_secs){QueryPerformanceCounter(&b);if(f.QuadPart&&(b.QuadPart-a.QuadPart)>=f.QuadPart*g_secs)break;}
+  else if(k==63)break; /* v1.63 (driver .871, REVIEW_870A 81c, replacing 80d): 63 timed frames (5 before): the first 3 not written to the
+   * CSV, 60 kept; one slow frame moved a 5-frame mean 16% */
   if((U32)k>=GRID_SAMPLES)break;
-  f_frame=k;(g_mode==4?gt_frame():g_mode>=9?tor_frame():grid_frame(tx));fchk("the frame's draws");present();fchk("Present");while(PeekMessage(&msg,0,0,0,PM_REMOVE))DispatchMessage(&msg);
+  f_frame=k;(g_mode==4?gt_frame():g_mode==12?city_frame():g_mode>=9?tor_frame():grid_frame(tx));fchk("the frame's draws");present();fchk("Present");while(PeekMessage(&msg,0,0,0,PM_REMOVE))DispatchMessage(&msg);
   QueryPerformanceCounter(&b);grid_samples[k]=(double)(b.QuadPart-prev.QuadPart)*1000.0/f.QuadPart;prev=b;}
- QueryPerformanceCounter(&b);
+ QueryPerformanceCounter(&b);cpu_mark(0);
+ /* v1.61 (driver .859, REVIEW_858A 57a: the next speed item picked where the time is): after the timed frames, 30 frames more with the
+  * driver's phase timers on (QueryPhases reset and started, read and stopped): each phase's milliseconds a frame */
+ if(hal_phases&&!g_ab){static DWORD pw[144];static const char *const pn[10]={"lock","commands","template","vertices","packets","buffers","VxD","waits","HAL","profiler"};int i2;
+  hal_phases(pw,0x80000000UL|144UL);
+  for(i2=0;i2<30;i2++){MSG pm;(g_mode==4?gt_frame():g_mode==12?city_frame():g_mode>=9?tor_frame():grid_frame(tx));present();while(PeekMessage(&pm,0,0,0,PM_REMOVE))DispatchMessage(&pm);}
+  if(hal_phases(pw,0x40000000UL|144UL)==144&&pw[0]==0x431){double cu=pw[1]?(double)pw[1]:1000.0,all=0;int k2;for(k2=0;k2<10;k2++)all+=pw[34+k2*11]*256.0/cu/1000.0/30;
+   say("   the driver's phases (30 more frames, timers on), ms a frame: all %.3f;",all);for(k2=0;k2<10;k2++)say(" %s %.3f",pn[k2],pw[34+k2*11]*256.0/cu/1000.0/30);say("\n");
+   {const double rt=pw[44]*256.0/cu/1000.0/30;say("   outside the driver (v1.62, driver .861: from each DrawPrimitives2's return to the next one's entry), ms a frame: %.3f over %lu gaps; the driver's share of the two: %.1f%%\n",rt,pw[55],all+rt>0?100.0*all/(all+rt):0.0);}}}
  ((F0)VT(tx,D3D_REL))(tx);gt_free();
  if(f_bad)say("   x87: %d checks found the state changed in this scene (the first 8 above)\n",f_bad);f_bad=0; /* v1.26 */
  if(g_mode==4)say("   %lu triangles a frame\n",(unsigned long)g_gt_tris);
- say("   lit %d; %d frames: %.2f ms a frame\n",l,k,f.QuadPart&&k?(double)(b.QuadPart-a.QuadPart)*1000.0/f.QuadPart/k:0.0);
+ {const int k0=g_secs||k<=3?0:3;double t=0;for(i=k0;i<k;i++)t+=grid_samples[i]; /* v1.63 (review of .871 #4): the log from the frames the CSV keeps */
+  say("   lit %d; %d frames: %.2f ms a frame\n",l,k-k0,k>k0?t/(k-k0):0.0);cpu_line(1);}
  csv=beside(gcsv[g_mode][sw?1:0]);
- if(csv){fprintf(csv,"frame,ms\n");for(i=0;i<k;i++)fprintf(csv,"%d,%.6f\n",i+1,grid_samples[i]);fclose(csv);}
+ if(csv){fprintf(csv,"frame,ms\n");for(i=g_secs||k<=3?0:3;i<k;i++)fprintf(csv,"%d,%.6f\n",i+1,grid_samples[i]);fclose(csv);} /* v1.63 (81c): outside GRID the first 3 left out */
  else wrong("could not write the frame-time CSV");
- if(k){qsort(grid_samples,k,sizeof(grid_samples[0]),grid_cmp);
-  say("   warmup %d; p50 %.3f ms; p95 %.3f ms; CSV %s (%s + driver packing)\n",g_secs?10:5,grid_samples[(k-1)/2],grid_samples[((U32)k*95+99)/100-1],gcsv[g_mode][sw?1:0],sw?"runtime T&L":"custom T&L");}
+ {const int k0=g_secs||k<=3?0:3,kn=k-k0;double *gs=grid_samples+k0;if(kn>0){qsort(gs,kn,sizeof(gs[0]),grid_cmp);
+  say("   warmup %d; p50 %.3f ms; p95 %.3f ms; CSV %s (%s + driver packing)\n",g_secs?10:5+k0,gs[(kn-1)/2],gs[((U32)kn*95+99)/100-1],gcsv[g_mode][sw?1:0],sw?"runtime T&L":"custom T&L");}}
  if((U32)k==GRID_SAMPLES)say("   sample limit reached; run ended at 65536 frames\n");
  if(!l){wrong("the grids were not drawn");return;}
  if(sw){memcpy(g_swm[g_mode],cur,sizeof(cur));g_havem[g_mode]=1;}
@@ -1260,6 +1339,96 @@ static double fill_run(int units,float span) {
  QueryPerformanceCounter(&b);
  if(!f.QuadPart||b.QuadPart<=a.QuadPart)return 0;
  return (double)WIN*WIN*64.0*10.0*units/((double)(b.QuadPart-a.QuadPart)/(double)f.QuadPart)/1e6; /* texels a second, millions */
+}
+/* v1.55 (.845, REVIEW_844F part 4): RANGE, five scenes for the T&L's range path (and the block rejection), each lit (two directional
+ * lights) and unlit, in three variants (still: one world matrix for the whole run; matrix per draw: a new world matrix at every draw,
+ * the matrix-only set-up; material per frame: a material change at every frame, a full set-up), each timed on the driver's T&L (8
+ * frames after 2 warm-up) and drawn once on the software device for the picture (every pixel compared). The scenes:
+ *   R1 dense: a 64 x 64 vertex grid drawn whole as indexed lists, 8 copies (every vertex of the range used)
+ *   R2 partial: the same vertex buffer, each draw a quarter of the grid's triangles picked across it (vertices transformed that no
+ *      triangle of the draw uses)
+ *   R3 many small: 300 meshes of 10 x 10 vertices
+ *   R4 beside the view: 8 wide grids, nine tenths of each beside the view
+ *   R5 across the near plane: the eye inside the grid (draws for the clipper)
+ * After each scene the HAL's range-path counters for it (QueryPhases 601-609, 789-792, 922-923, 390-392) are printed beside the time.
+ * VXTLP RANGE [HW] (HW: the timing alone, no software pictures) */
+#define RN 64
+static GV r_vb[RN*RN];static unsigned short r_ix[(RN-1)*(RN-1)*6],r_ixq[(RN-1)*(RN-1)*6/4+6],s_ix[9*9*6];static GV s_vb[100];static int r_made;static U32 r_nq;
+static DWORD (WINAPI *r_qp)(DWORD*,DWORD);
+/* v1.60 (driver .856; T854 on the VX800: the caps offered T&L, CreateDevice(hardware) was refused, and v1.59 printed the check only when
+ * the caps lacked it): the driver's FPU check (QueryPhases 710-716), printed when the caps lack T&L or the hardware device is refused */
+static void fpu_say(void) {static DWORD fq[1018];static const char *const fw[]={"none","CR0.EM (emulation on)","x87 slow (a timing)","?","STMXCSR faulted"};
+ if(!r_qp){char dl[MAX_PATH];UINT n2=GetSystemDirectoryA(dl,MAX_PATH-16);HMODULE hm=0;
+  if(n2&&n2<MAX_PATH-16){strcpy(dl+n2,dl[n2-1]=='\\'?"VXDDRAW.DLL":"\\VXDDRAW.DLL");hm=LoadLibraryA(dl);}
+  r_qp=hm?(DWORD (WINAPI*)(DWORD*,DWORD))GetProcAddress(hm,"VX_D3D_QueryPhases"):0;}
+ if(!r_qp||r_qp(fq,1018)!=1018){say("   the driver's FPU check: VX_D3D_QueryPhases not read\n");return;}
+ say("   the driver's FPU check (QueryPhases 710-716): %lu checks, %lu found emulated, the last reason %lu (%s), its fastest timing %lu clocks (.856: 400 multiply-adds under control word 027F, emulated above 200,000); SSE state %lu; the caller's control word at the last check %04lX, at the last slow verdict %04lX; CR0 then %08lX (EM bit 2: a real emulator; clear: a stall)\n",
+  fq[710],fq[711],fq[714]&0xFF,(fq[714]&0xFF)<5?fw[fq[714]&0xFF]:"?",fq[715],fq[716],fq[964],fq[965],fq[1017]);}
+static void r_make(void) {
+ int i,j;U32 k=0,q=0,t;if(r_made)return;
+ for(j=0;j<RN;j++)for(i=0;i<RN;i++){GV *g=&r_vb[j*RN+i];g->x=(float)i/(RN-1)-0.5f;g->y=0.04f*(float)(((i*5+j*3)%7)-3)/3.0f;g->z=(float)j/(RN-1);
+  g->nx=0.2f;g->ny=1.0f;g->nz=0.15f;g->c=0xFF000000UL|(0x404040UL+((i*4)&0x7F)*0x10000UL+((j*4)&0x7F)*0x100UL);g->u=g->v=0;}
+ for(j=0;j<RN-1;j++)for(i=0;i<RN-1;i++){unsigned short a0=(unsigned short)(j*RN+i);r_ix[k++]=a0;r_ix[k++]=(unsigned short)(a0+RN);r_ix[k++]=(unsigned short)(a0+1);r_ix[k++]=(unsigned short)(a0+1);r_ix[k++]=(unsigned short)(a0+RN);r_ix[k++]=(unsigned short)(a0+RN+1);}
+ for(t=0;t<k/3;t+=4){r_ixq[q++]=r_ix[t*3];r_ixq[q++]=r_ix[t*3+1];r_ixq[q++]=r_ix[t*3+2];} /* (a quarter of the triangles, spread over the grid) */
+ r_nq=q;
+ for(j=0;j<10;j++)for(i=0;i<10;i++){GV *g=&s_vb[j*10+i];g->x=(float)i/9-0.5f;g->y=0.1f*(float)((i+j)&1);g->z=(float)j/9;g->nx=0.1f;g->ny=1.0f;g->nz=0.2f;g->c=0xFF8080C0UL;g->u=g->v=0;}
+ for(k=0,j=0;j<9;j++)for(i=0;i<9;i++){unsigned short a0=(unsigned short)(j*10+i);s_ix[k++]=a0;s_ix[k++]=(unsigned short)(a0+10);s_ix[k++]=(unsigned short)(a0+1);s_ix[k++]=(unsigned short)(a0+1);s_ix[k++]=(unsigned short)(a0+10);s_ix[k++]=(unsigned short)(a0+11);}
+ r_made=1;
+}
+static void r_undo(int lit_on);
+static void r_frame(int sc,int lit_on,int var,int fr) {
+ static const float id[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};float pr[16],w[16],mat[17],lt[26];int k,n;const float zn=1.0f,zf=200.0f;
+ memset(pr,0,sizeof(pr));pr[0]=1.5f;pr[5]=2.0f;pr[10]=zf/(zf-zn);pr[11]=1.0f;pr[14]=-zn*zf/(zf-zn);
+ memset(mat,0,sizeof(mat));mat[0]=0.8f;mat[1]=0.8f-(var==2?0.02f*(float)(fr&7):0.0f);mat[2]=0.8f;mat[3]=1.0f;mat[4]=mat[5]=mat[6]=0.3f;mat[7]=1.0f;
+ ((F0)VT(dev,DEV_BEGIN))(dev);clear();
+ if(var||!fr){ /* v1.56 (REVIEW_845C 2c): "still" sets its states once, at its first frame */
+ base_states();
+ ((F2P)VT(dev,DEV_SETXF))(dev,2,(void*)id);((F2P)VT(dev,DEV_SETXF))(dev,3,(void*)pr);
+ ((HRESULT(__stdcall*)(void*,void*))VT(dev,DEV_SETMAT))(dev,mat);
+ if(lit_on){for(k=0;k<2;k++){memset(lt,0,sizeof(lt));*(U32*)&lt[0]=3;lt[1]=lt[2]=lt[3]=lt[4]=1.0f;lt[9]=lt[10]=lt[11]=0.1f;lt[12]=1.0f;lt[16]=k?-0.4f:0.3f;lt[17]=-1.0f;lt[18]=k?0.2f:0.4f;lt[19]=1000.0f;
+  ((F2P)VT(dev,DEV_SETLIGHT))(dev,(U32)k,lt);((F2)VT(dev,DEV_LIGHTON))(dev,(U32)k,1);}}
+ rs(137,lit_on?1U:0U);rs(139,0xFF303030UL);rs(145,0);rs(147,0);rs(148,0);rs(22,3);rs(28,0);
+ ((F2P)VT(dev,DEV_SETTEX))(dev,0,0);tss(0,1,1);tss(0,4,1);((F1)VT(dev,DEV_SETVS))(dev,0x152);}
+ n=sc==3?300:8;
+ for(k=0;k<n;k++){float x,y,z,sx,sz;
+  if(sc==3){x=-6.0f+(float)(k%20)*0.62f;y=-2.5f+(float)(k/20)*0.35f;z=10.0f+(float)(k%7);sx=0.5f;sz=0.5f;}
+  else if(sc==4){x=(float)(k%4-1.5f)*40.0f;y=-3.0f-(float)(k/4);z=6.0f;sx=400.0f;sz=60.0f;}
+  else if(sc==5){x=-1.0f+(float)(k&1)*0.4f;y=-0.6f-0.1f*(float)(k>>1);z=-3.37f;sx=2.0f;sz=40.0f;}
+  else{x=-6.0f+(float)(k%4)*3.2f;y=-3.0f+(float)(k/4)*1.5f;z=14.0f+(float)(k%3)*2.0f;sx=3.0f;sz=6.0f;}
+  /* (matrix per draw: each copy its own world matrix, the matrix-only set-up at every draw; still and material per frame: the first
+   * copy's matrix for every copy, set once a frame: the copies overlap, the set-up stays) */
+  memcpy(w,id,sizeof(w));w[0]=sx;w[5]=1.0f;w[10]=sz;w[12]=x;w[13]=y;w[14]=z;
+  if(var==1||(k==0&&(var||!fr)))((F2P)VT(dev,DEV_SETXF))(dev,256,(void*)w);
+  if(sc==3)((HRESULT(__stdcall*)(void*,U32,U32,U32,U32,const void*,U32,const void*,U32))VT(dev,DEV_DIPUP))(dev,4,0,100,9*9*2,s_ix,101,s_vb,sizeof(GV));
+  else if(sc==2)((HRESULT(__stdcall*)(void*,U32,U32,U32,U32,const void*,U32,const void*,U32))VT(dev,DEV_DIPUP))(dev,4,0,RN*RN,r_nq/3,r_ixq,101,r_vb,sizeof(GV));
+  else ((HRESULT(__stdcall*)(void*,U32,U32,U32,U32,const void*,U32,const void*,U32))VT(dev,DEV_DIPUP))(dev,4,0,RN*RN,(RN-1)*(RN-1)*2,r_ix,101,r_vb,sizeof(GV));}
+ ((F0)VT(dev,DEV_END))(dev);
+ if(var)r_undo(lit_on); /* v1.57 (REVIEW_846I 1a): "still" keeps its states between frames (it set them at frame 0 only): undone once after its timed loop */
+}
+static void r_undo(int lit_on) {static const float id[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
+ tss(0,1,4);tss(0,4,2);
+ if(lit_on){((F2)VT(dev,DEV_LIGHTON))(dev,0,0);((F2)VT(dev,DEV_LIGHTON))(dev,1,0);}
+ rs(22,1);rs(137,0);((F2P)VT(dev,DEV_SETXF))(dev,256,(void*)id);((F2P)VT(dev,DEV_SETXF))(dev,3,(void*)id);
+}
+static U32 r_sw[5][2][3][WIN*WIN];static int g_rsw_have;
+static void test_range(int sw) {
+ static const char *const sn[5]={"R1 dense","R2 partial","R3 many small","R4 beside the view","R5 across the near plane"},*const vn[3]={"still","matrix per draw","material per frame"};
+ int sc,l,v,fr;LARGE_INTEGER f,a,b;static U32 cur[WIN*WIN];static DWORD y0[924],y1[924];
+ r_make();QueryPerformanceFrequency(&f);
+ for(sc=1;sc<=5;sc++)for(l=0;l<2;l++)for(v=0;v<3;v++){int have=0;double ms;
+  if(r_qp&&r_qp(y0,924)==924)have=1;
+  /* v1.56 (REVIEW_845C 2a, 2b): two frames to settle, then 2 seconds or 200 frames timed, the counter read before the back buffer */
+  {int nt=0;for(fr=0;;fr++){if(fr==2)QueryPerformanceCounter(&a);r_frame(sc,l,v,fr);present();
+    if(fr>=2){nt++;QueryPerformanceCounter(&b);if(nt>=200||(double)(b.QuadPart-a.QuadPart)>=2.0*(double)f.QuadPart)break;}}
+   ms=(double)(b.QuadPart-a.QuadPart)*1000.0/(double)f.QuadPart/(double)nt;}
+  if(!v)r_undo(l); /* v1.57: "still"'s states undone once */
+  read_bb(cur);
+  if(sw){memcpy(r_sw[sc-1][l][v],cur,sizeof(cur));say("   %-26s %-5s %-18s software %8.3f ms a frame\n",sn[sc-1],l?"lit":"unlit",vn[v],ms);continue;}
+  say("   %-26s %-5s %-18s %8.3f ms a frame",sn[sc-1],l?"lit":"unlit",vn[v],ms);
+  if(have&&r_qp(y1,924)==924)say("; range path: tried %lu, whole %lu, beside %lu, to the gather %lu; ranges with their attributes %lu of %lu; set-ups full %lu, matrices %lu; ended early %lu, beyond a plane outside the mask %lu",
+   y1[601]-y0[601],y1[602]+y1[603]-y0[602]-y0[603],y1[604]-y0[604],y1[605]-y0[605],y1[790]-y0[790],y1[789]-y0[789],y1[390]-y0[390],y1[391]-y0[391],y1[922]-y0[922],y1[923]-y0[923]);
+  say("\n");
+  if(g_rsw_have){int d=ndiff(r_sw[sc-1][l][v],cur);if(d){char m[96];sprintf(m,"RANGE %s %s %s: %d pixels differ from the software device",sn[sc-1],l?"lit":"unlit",vn[v],d);wrong(m);}}}
 }
 static void test_fill(void) {
  static const U32 fmts[3]={23,22,0x31545844UL};static const char *fn[3]={"R5G6B5","X8R8G8B8","DXT1"};
@@ -1360,12 +1529,19 @@ static void test_d3d8(void) {
  d3d=create(220);if(!d3d)d3d=create(120);if(!d3d){wrong("Direct3DCreate8 failed");return;}
  memset(&mode,0,sizeof(mode));((F2P)VT(d3d,D3D_MODE))(d3d,0,&mode);bbfmt=mode.format;
  if(g_secs){ /* v1.10: GRID */
-  for(g_mode=strstr(args(),"6E")?4:strstr(args(),"6I")?8:strstr(args(),"6J")?9:strstr(args(),"6K")?10:strstr(args(),"6L")?11:0;g_mode<12;g_mode=strstr(args(),"6E")||strstr(args(),"6I")||strstr(args(),"6J")||strstr(args(),"6K")||strstr(args(),"6L")?12:g_mode==1?4:g_mode==4?7:g_mode+1){ /* v1.25: 6c (2) left out */ /* v1.24: and 9, 10 (6j, 6k); GRID 6J / 6K alone */ /* v1.23: and 8 (6i); GRID 6I, 6i alone */ /* v1.22: 0, 1, 2, 4 and 7 (6h) */ /* v1.19: 0, 1, 2 and 4 (6e, the GTA3-like frame); not 3 (a correctness scene). v1.21: GRID 6E, 6e alone (for VXD3DMON's profile of each device) */ /* v1.17: the three scenes (the grids, lit by a point light, as 720 small draws), each on both devices */
+  for(g_mode=strstr(args(),"6M")?12:strstr(args(),"6C")?2:strstr(args(),"6E")?4:strstr(args(),"6I")?8:strstr(args(),"6J")?9:strstr(args(),"6K")?10:strstr(args(),"6L")?11:0;g_mode<13;g_mode=strstr(args(),"6M")?13:strstr(args(),"6C")||strstr(args(),"6E")||strstr(args(),"6I")||strstr(args(),"6J")||strstr(args(),"6K")||strstr(args(),"6L")?13:g_ab?g_mode+1:g_mode==1?4:g_mode==4?7:g_mode+1){ /* v1.66 (.884, T883: ABEACH timed 21 of the group's 27 rows): GRID AB runs every scene, 6c, 6d, 6f and 6g too; GRID 6C, 6c alone (VXD3DMON's profile of 720 small draws) */ /* v1.25: 6c (2) left out */ /* v1.24: and 9, 10 (6j, 6k); GRID 6J / 6K alone */ /* v1.23: and 8 (6i); GRID 6I, 6i alone */ /* v1.22: 0, 1, 2, 4 and 7 (6h) */ /* v1.19: 0, 1, 2 and 4 (6e, the GTA3-like frame); not 3 (a correctness scene). v1.21: GRID 6E, 6e alone (for VXD3DMON's profile of each device) */ /* v1.17: the three scenes (the grids, lit by a point light, as 720 small draws), each on both devices */
   if(!strstr(args(),"HW")){if(make_device(0x20)){test_grid(1);((F0)VT(dev,D3D_REL))(dev);dev=0;}else wrong("no software-processing device");}
   if(!strstr(args(),"SW")){if(make_device(0x40)){test_grid(0);((F0)VT(dev,D3D_REL))(dev);dev=0;}else wrong("no hardware-processing device (ACCEL_D3D_TNL off?)");}}
   g_mode=0;
   ((F0)VT(d3d,D3D_REL))(d3d);d3d=0;return;}
  if(strstr(args(),"FILL")){test_fill();((F0)VT(d3d,D3D_REL))(d3d);d3d=0;return;} /* v1.45 */
+ if(strstr(args(),"RANGE")){ /* v1.55 (.845) */
+  {char dl[MAX_PATH];UINT n=GetSystemDirectoryA(dl,MAX_PATH-16);HMODULE hm=0;if(n&&n<MAX_PATH-16){strcpy(dl+n,dl[n-1]=='\\'?"VXDDRAW.DLL":"\\VXDDRAW.DLL");hm=LoadLibraryA(dl);}
+   r_qp=hm?(DWORD (WINAPI*)(DWORD*,DWORD))GetProcAddress(hm,"VX_D3D_QueryPhases"):0;}
+  say("RANGE (.845): the range path's five scenes, lit and unlit, still / matrix per draw / material per frame\n");
+  if(!strstr(args(),"HW")){if(make_device(0x20)){say("== software vertex processing (the pictures)\n");test_range(1);g_rsw_have=1;((F0)VT(dev,D3D_REL))(dev);dev=0;}else wrong("no software-processing device");}
+  if(make_device(0x40)){say("== hardware vertex processing (the driver's T&L)\n");test_range(0);((F0)VT(dev,D3D_REL))(dev);dev=0;}else wrong("no hardware-processing device");
+  ((F0)VT(d3d,D3D_REL))(d3d);d3d=0;return;}
  if(strstr(args(),"ATTACH")){test_attach(1);test_attach(0);g_mode=0;((F0)VT(d3d,D3D_REL))(d3d);d3d=0;return;} /* v1.25 */
  say("2. Direct3D 8: the HAL's caps\n");
  memset(caps,0,sizeof(caps));
@@ -1373,6 +1549,7 @@ static void test_d3d8(void) {
  else{U32 dc=*(U32*)(caps+28),vp=*(U32*)(caps+156),ml=*(U32*)(caps+160);int hw=(dc&0x10000UL)!=0;
   say("   DevCaps %08lX: HWTRANSFORMANDLIGHT %s; VertexProcessingCaps %08lX, MaxActiveLights %lu (expected %s)\n",dc,hw?"yes":"no",vp,ml,probe?"yes, 8 lights":"no");
   if(hw!=probe)wrong(probe?"the probe is on but the caps show no hardware T&L":"hardware T&L in the caps with the probe off");
+  fpu_say(); /* v1.58 (.853, REVIEW_851A 41c); v1.60 (REVIEW_854B 52c): every run, and again after a refused hardware device */
   if(probe&&ml!=8)wrong("not 8 lights");}
  say("3. software vertex processing (the probe must leave it alone)\n");
  if(make_device(0x20)){
@@ -1398,7 +1575,7 @@ static void test_d3d8(void) {
   ((F0)VT(dev,D3D_REL))(dev);dev=0;}
  else wrong("no software-processing device");
  say("4. hardware vertex processing\n");
- if(!make_device(0x40)){if(probe)wrong("the probe is on but the hardware-processing device was refused");else say("   refused, as expected with the probe off\n");}
+ if(!make_device(0x40)){if(probe){wrong("the probe is on but the hardware-processing device was refused");fpu_say();}else say("   refused, as expected with the probe off\n");}
  else{
   if(g_proj){test_proj(0);test_deep(0);test_water(0);test_wref(0);test_clipab(0);((F0)VT(dev,D3D_REL))(dev);dev=0;}else{ /* v1.37 */
   if(!probe)wrong("a hardware-processing device with the probe off");
@@ -1453,7 +1630,7 @@ int main(void) {
  char path[MAX_PATH],*s;WNDCLASS wc;
  SetUnhandledExceptionFilter(crash_log); /* v1.28 */
  GetModuleFileName(0,path,sizeof(path));s=strrchr(path,'\\');if(s)strcpy(s+1,"VXTLP.LOG");logf=fopen(path,"w");
- say("VXTLP v1.53 (driver .776: the VBOX mode gone with the cached boxes; 12c/12d: fog on big triangles, per vertex against per pixel; 10d/10e: three sets through the T&L; 12: fog from W; 11: WRAP0 0.75 to 0.0; 10c: three sets; FILL: one and two units; 6P/6Q/6W against references drawn here; 6Q: guard band A/B; 6P NA: clipped vertex alpha; 6M: projected texture coordinates on large triangles; 6P: deep floors; 6N: a Dragothic-like water scene; PROJ: 6M, 6P and 6N alone; VP: a viewport at (40, 40)): the driver's T&L; 6b-6l timed scenes (6l: 6k with back faces culled) (a point light, small draws, a second stage on and off, a GTA3-like frame, the second stage always on, always off, eight lights with specular lighting, spot lights with generated coordinates, 30 tori with one light and with eight); 7. points, lines, large draws; 8. spot, specular, high light indices, a third stage's set; 9. depth surfaces swapped and released; 10. a state block past 1,024 bytes, 65 lights, three coordinate sets\n");
+ say("VXTLP v1.66 (driver .884: GRID AB times every scene; v1.65, .882B: GRID AB, 3 s a timed scene a device; v1.64, .878: the processor's speed after each timed scene; v1.63, .871: 63 timed frames a scene, the first 3 left out of the CSV; v1.62, .861: the time outside the driver after the phases; .859: the driver's phases after each timed scene; .856: the FPU check printed after a refused hardware device; LOCK: 6e locks a back-buffer pixel every 160 draws; v1.59 driver .854: the FPU check printed in every mode; v1.58 driver .853: the FPU check printed when the caps lack T&L; v1.57 driver .847: RANGE's \"still\" keeps its states; v1.56 driver .846: RANGE timed over 2 s, still really still, ranges ended early; v1.55 driver .845: RANGE, the range path's five scenes; v1.54 (driver .844): 6m, a city strip mesh mostly beside the view (GRID 6M); v1.53 (driver .776): the VBOX mode gone with the cached boxes; 12c/12d: fog on big triangles, per vertex against per pixel; 10d/10e: three sets through the T&L; 12: fog from W; 11: WRAP0 0.75 to 0.0; 10c: three sets; FILL: one and two units; 6P/6Q/6W against references drawn here; 6Q: guard band A/B; 6P NA: clipped vertex alpha; 6M: projected texture coordinates on large triangles; 6P: deep floors; 6N: a Dragothic-like water scene; PROJ: 6M, 6P and 6N alone; VP: a viewport at (40, 40)): the driver's T&L; 6b-6l timed scenes (6l: 6k with back faces culled) (a point light, small draws, a second stage on and off, a GTA3-like frame, the second stage always on, always off, eight lights with specular lighting, spot lights with generated coordinates, 30 tori with one light and with eight); 7. points, lines, large draws; 8. spot, specular, high light indices, a third stage's set; 9. depth surfaces swapped and released; 10. a state block past 1,024 bytes, 65 lights, three coordinate sets\n");
  {char dll[MAX_PATH];UINT n=GetSystemDirectoryA(dll,MAX_PATH-16);HMODULE h=0;
   if(n&&n<MAX_PATH-16){strcpy(dll+n,dll[n-1]=='\\'?"VXDDRAW.DLL":"\\VXDDRAW.DLL");h=LoadLibraryA(dll);}
   hal_phases=h?(DWORD (WINAPI *)(DWORD *,DWORD))GetProcAddress(h,"VX_D3D_QueryPhases"):0;}
@@ -1470,7 +1647,8 @@ int main(void) {
   say("the CPU: SSE %s, SSE2 %s: the driver's T&L uses %s\n",(r[3]>>25)&1?"yes":"no",(r[3]>>26)&1?"yes":"no",((r[3]>>25)&3)==3?"SSE":"the x87");}
  g_vp=strstr(args(),"VP")!=0; /* v1.36 */
  g_proj=strstr(args(),"PROJ")!=0; /* v1.37 */
- if(strstr(args(),"GRID"))g_secs=strstr(args(),"HW")?20:strstr(args(),"SW")?15:10; /* v1.25: 10 s a device (20 and 15 alone); v1.11: HW, the driver's alone, 60 s */ /* v1.10; v1.11: HW, the driver's alone, 60 s; v1.17: each of the three scenes */
+ g_ab=strstr(args(),"GRID")&&strstr(args(),"AB");
+ if(strstr(args(),"GRID"))g_secs=g_ab?3:strstr(args(),"HW")?20:strstr(args(),"SW")?15:10; /* v1.25: 10 s a device (20 and 15 alone); v1.11: HW, the driver's alone, 60 s */ /* v1.10; v1.11: HW, the driver's alone, 60 s; v1.17: each of the three scenes */
  if(!g_secs&&!g_proj)test_d3d7();
  test_d3d8();
  DestroyWindow(wnd);

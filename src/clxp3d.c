@@ -1,4 +1,4 @@
-/* CLXP3D v2.12 (driver .738B: the probe judged against each form's no-bump texel). CLXP3D v2.11 (driver .738: T164-T179, the VX900 bump probe: where the environment map is read for known du, dv and matrices).
+/* CLXP3D v2.14 (driver .885: the stage counts on a line of their own, four under DirectX 7). CLXP3D v2.13 (driver .810: four bump probes with one off-diagonal matrix term, T180-T183). CLXP3D v2.12 (driver .738B: the probe judged against each form's no-bump texel). CLXP3D v2.11 (driver .738: T164-T179, the VX900 bump probe: where the environment map is read for known du, dv and matrices).
  * CLXP3D v2.10 (driver .737: T163, 3DMark's environment-bump layout with stage 2 on TEXCOORDINDEX 2, the alien of its EMBM test).
  * CLXP3D v2.9 (driver .668: three texture-coordinate sets, T161 and T162: stage 0 MODULATE a texture on set 0, stage 1 MODULATE a
  * second on set 1, stage 2 MODULATE a third on set 2, the three sets different (set 1 set 0's doubled, set 2 set 0 mirrored), so each unit's
@@ -562,6 +562,9 @@ PRC(pr2_zero,0,0,0,1,0,0,1) PRC(pr2_du,0,32,0,1,0,0,1) PRC(pr2_dv,0,0,32,1,0,0,1
 PRC(pr2_half,0,32,0,.5f,0,0,.5f) PRC(pr2_swap,0,32,0,0,1,1,0) PRC(pr2_both,0,48,16,1,0,0,1)
 PRC(pr3_zero,1,0,0,1,0,0,1) PRC(pr3_du,1,32,0,1,0,0,1) PRC(pr3_dv,1,0,32,1,0,0,1) PRC(pr3_ndu,1,-32,0,1,0,0,1) PRC(pr3_ndv,1,0,-32,1,0,0,1)
 PRC(pr3_half,1,32,0,.5f,0,0,.5f) PRC(pr3_swap,1,32,0,0,1,1,0) PRC(pr3_both,1,48,16,1,0,0,1)
+/* v2.13 (driver .810, review of .809 second pass #3: the bump matrix sent as M00 M01 M10 M11 where the program's swizzles read M00 M10 M01
+ * M11; every case above is symmetric): one off-diagonal term at a time, so a transposed matrix moves the read to the other axis */
+PRC(pr2_m01,0,32,0,1,1,0,1) PRC(pr2_m10,0,0,32,1,0,1,1) PRC(pr3_m01,1,32,0,1,1,0,1) PRC(pr3_m10,1,0,32,1,0,1,1)
 
 /* v2.9 (driver .668): three coordinate sets on three stages */
 typedef struct vtx3s {float x,y,z,rhw;DWORD diffuse,specular;float u0,v0,u1,v1,u2,v2;} vtx3s;
@@ -793,6 +796,8 @@ static const tcase cases[]={
  {"v2.11 bump probe, three stages: dv +32, matrix 1",pr3_dv},{"v2.11 bump probe, three stages: du -32, matrix 1",pr3_ndu},
  {"v2.11 bump probe, three stages: dv -32, matrix 1",pr3_ndv},{"v2.11 bump probe, three stages: du +32, matrix 0.5",pr3_half},
  {"v2.11 bump probe, three stages: du +32, matrix swap (M01 = M10 = 1)",pr3_swap},{"v2.11 bump probe, three stages: du +48 dv +16, matrix 1",pr3_both},
+ {"v2.13 bump probe, two stages: du +32, M01 = 1 (M10 = 0)",pr2_m01},{"v2.13 bump probe, two stages: dv +32, M10 = 1 (M01 = 0)",pr2_m10},
+ {"v2.13 bump probe, three stages: du +32, M01 = 1 (M10 = 0)",pr3_m01},{"v2.13 bump probe, three stages: dv +32, M10 = 1 (M01 = 0)",pr3_m10},
 };
 #define NCASES ((int)(sizeof(cases)/sizeof(cases[0])))
 
@@ -1076,6 +1081,8 @@ static int setup(void) {
   (unsigned long)caps.dwMinTextureWidth,(unsigned long)caps.dwMinTextureHeight,(unsigned long)caps.dwMaxTextureWidth,(unsigned long)caps.dwMaxTextureHeight,(unsigned long)caps.dwMaxTextureRepeat,
   (unsigned long)caps.dwMaxTextureAspectRatio,(unsigned long)caps.dwMaxAnisotropy,(unsigned long)caps.dwStencilCaps,(unsigned long)caps.dwFVFCaps,(unsigned long)caps.dwTextureOpCaps,
   (unsigned)caps.wMaxTextureBlendStages,(unsigned)caps.wMaxSimultaneousTextures,caps.dvGuardBandLeft,caps.dvGuardBandTop,caps.dvGuardBandRight,caps.dvGuardBandBottom);
+ fprintf(logf,"   stages (v2.14, driver .885: four under DirectX 7): %u blend stages, %u textures, %lu coordinate sets: %s\n",(unsigned)caps.wMaxTextureBlendStages,(unsigned)caps.wMaxSimultaneousTextures,(unsigned long)(caps.dwFVFCaps&D3DFVFCAPS_TEXCOORDCOUNTMASK),
+  caps.wMaxTextureBlendStages>=4&&caps.wMaxSimultaneousTextures>=4&&(caps.dwFVFCaps&D3DFVFCAPS_TEXCOORDCOUNTMASK)>=4?"four":"fewer than four");
  fprintf(logf,"   lines: raster %08lX shade %08lX\n",(unsigned long)caps.dpcLineCaps.dwRasterCaps,(unsigned long)caps.dpcLineCaps.dwShadeCaps);
  fprintf(logf,"texture formats:\n");IDirect3DDevice7_EnumTextureFormats(dev,on_texfmt,0);
  memset(&vp,0,sizeof(vp));vp.dwWidth=W;vp.dwHeight=H;vp.dvMaxZ=1;ok("SetViewport",IDirect3DDevice7_SetViewport(dev,&vp));
@@ -1090,7 +1097,7 @@ int main(int argc,char **argv) {
  if(argc>=3){if(!strcmp(argv[2],"pause"))pause_mode=1;else if(!strcmp(argv[2],"nocapture"))nocap=1;else hook=argv[2];}
  if(only>=NCASES){printf("no case %d (CLXP3D list)\n",only);return 1;}
  logf=fopen(only>=0?"CLXP3D_1.TXT":"CLXP3D.TXT","w");if(!logf)return 1;
- fprintf(logf,"CLXP3D v2.12: XP Direct3D 7 capture cases, target %dx%d; %s\n",W,H,pause_mode?"pausing for PRE/END snapshots":hook?"running the capture hook":"built-in ring capture");
+ fprintf(logf,"CLXP3D v2.14: XP Direct3D 7 capture cases, target %dx%d; %s\n",W,H,pause_mode?"pausing for PRE/END snapshots":hook?"running the capture hook":"built-in ring capture");
  if(!nocap)capture_init();
  if(!setup()){cx_stop();fclose(logf);printf("setup failed, see the TXT\n");return 1;}
  if(capture_on){DWORD i;pre_regs[0]=0;capture_pre();Sleep(200);capture_end(999,"IDLE");(void)i;} /* 200 ms with nothing drawn: the driver's own background traffic */

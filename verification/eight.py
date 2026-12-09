@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v10.71: the compiled VxD side of 8bpp: BIOS mode acceptance (VX_mode_layout), the DAC request (VX_dac) and the GDI palette shadow."""
+"""v10.71: the compiled VxD side of 8bpp: BIOS mode acceptance (VX_mode_layout), the DAC request (VX_dac_h, .900L: the header as the ioctl read it once) and the GDI palette shadow."""
 import struct
 from engine import GPU,ARENA,pack
 W=lambda v,i:struct.unpack('<I',v[i*4:i*4+4])[0]
@@ -23,7 +23,7 @@ def eight_checks():
  # DAC request
  req=lambda first,count,cols=(),cb=1040,abi=1:pack([cb,abi,first,count,*cols])+bytes(1040-16-4*len(cols))
  def dac(raw,bpp=8):
-  g.dac=[];u.mem_write(ARENA+0x7000,raw);r=g.call('VX_dac',(ARENA+0x7000,));return r,list(g.dac)
+  g.dac=[];u.mem_write(ARENA+0x7000,raw);r=g.call('VX_dac_h',tuple(struct.unpack('<4I',bytes(g.u.mem_read(ARENA+0x7000,16))))+(ARENA+0x7010,));return r,list(g.dac)
  u.mem_write(g.addr('wram'),pack([ARENA+0x20000]))
  assert dac(req(0xFFFFFFFE,0))==(1,[]);cases.append('DAC probe answers yes at 8bpp and touches nothing')
  r,log=dac(req(5,2,[0xFF8040,0x102030]));assert r==1 and log==[(0x3c6,0xff),(0x3c8,5),(0x3c9,63),(0x3c9,32),(0x3c9,16),(0x3c9,4),(0x3c9,8),(0x3c9,12)],log
@@ -33,7 +33,7 @@ def eight_checks():
  cases.append('DAC rejects an index past 255, an empty request, a range past the end, a wrong size and a wrong ABI before touching the hardware')
  for bpp in (16,32):
   h=GPU(bpp);h.u.mem_write(h.addr('wram'),pack([ARENA+0x20000]));h.u.mem_write(ARENA+0x7000,req(0,1,[0x112233]));h.dac=[]
-  assert h.call('VX_dac',(ARENA+0x7000,))==0 and not h.dac
+  assert h.call('VX_dac_h',tuple(struct.unpack('<4I',bytes(h.u.mem_read(ARENA+0x7000,16))))+(ARENA+0x7010,))==0 and not h.dac
  cases.append('DAC request is refused at 16 and 32bpp')
  # the GDI shadow follows every palette write, whatever the mode; at the desktop depth it also reaches the hardware
  g.dac=[];g.call('FBHDA_palette_set',(7,0xA1B2C3));assert W(bytes(u.mem_read(ARENA+0x20000+28,4)),0)==0xA1B2C3
@@ -42,7 +42,7 @@ def eight_checks():
  cases.append('DAC restore writes all 256 shadow colours back')
 
  # DAC read-back returns what was written (6-bit components at the shipped default)
- g.u.mem_write(ARENA+0x7000,req(0,3,[0x102030,0xFF8040,0x010203]));g.call('VX_dac',(ARENA+0x7000,))
+ g.u.mem_write(ARENA+0x7000,req(0,3,[0x102030,0xFF8040,0x010203]));g.call('VX_dac_h',tuple(struct.unpack('<4I',bytes(g.u.mem_read(ARENA+0x7000,16))))+(ARENA+0x7010,))
  g.u.mem_write(ARENA+0x7000,pack([1040,1,0xFFFFFFFD,0])+bytes(1024));assert g.call('VX_dac_read',(ARENA+0x7000,))==1
  o=bytes(u.mem_read(ARENA+0x7000,1040));assert W(o,0)==1040 and W(o,1)==1 and W(o,2)==6 and W(o,3)==256 and W(o,4)==0x04080C and W(o,5)==0x3F2010 and W(o,6)==0 and W(o,7)==0
  cases.append('DAC read-back returns the written components and the DAC width')

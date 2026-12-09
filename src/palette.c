@@ -48,8 +48,10 @@ static void SetRAMDAC( UINT bStart, UINT bCount, RGBQUAD FAR *lpPal )
 	  BYTE    bIndex = bStart;
 
     if( !lpPal ) return; /* E775 (outside audit of E768, DRV-5): no colour table at 16 and 32 bits a pixel (lpColorTable is NULL there) */
-    if( bStart >= 256 ) return; /* .728 (Gemini review #17): the BYTE index wrapped past 255 to 0 */
+    if( bStart >= 256 ) return; /* .728 (outside review #17): the BYTE index wrapped past 255 to 0 */
     if( bCount > 256 - bStart ) bCount = 256 - bStart;
+    /* .888 (CRITIQUE_R15A_887 S128; .896 fixed on): the range in one VxD call */
+    if( bCount && FBHDA_palette_range( bStart, bCount, &lpPal[bStart] ) ) return;
     while( bCount-- ) {
     	 DWORD rgb = ((DWORD)lpPal[bIndex].rgbRed << 16) |
     	     ((DWORD)lpPal[bIndex].rgbGreen << 8) | (DWORD)lpPal[bIndex].rgbBlue;

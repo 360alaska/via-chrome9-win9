@@ -1025,6 +1025,7 @@ _swrast_choose_triangle( GLcontext *ctx )
       if (ctx->Query.CurrentOcclusionObject &&
           !(swrast->_RasterMask & DEPTH_BOUNDS_BIT) &&
           ctx->Depth.Test &&
+          ctx->DrawBuffer->Visual.depthBits > 0 && /* VXGL .817 (E-C1) */
           ctx->Depth.Mask == GL_FALSE &&
           ctx->Depth.Func == GL_LESS &&
           !ctx->Stencil.Enabled) {

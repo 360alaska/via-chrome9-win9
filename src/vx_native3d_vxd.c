@@ -12,6 +12,8 @@ volatile uint32_t vx_smp_ph; /* .520: the step the VxD is at (VX_SMP_PH_*), for 
 #define SMP_PH(x) do{vx_smp_ph=(x);}while(0)
 #define IO_IN8
 #define IO_OUT8
+#define IO_IN32
+#define IO_OUT32 /* .843: dev_gone's PCI read */
 #include "io32.h"
 extern FBHDA_t *hda;
 int VX2D_busy(void);
@@ -19,9 +21,9 @@ int VX2D_lost(void);
 int VX3D_busy(void);
 int VX3D_lab_busy(void);
 void VX2D_sync(void);
-void VX2D_device_lost(void);
 void VX2D_3d_reset(void); /* v10.281 */
 void vx_lock(void);void vx_unlock(void); /* .515 (vx855_2d.c) */
+int VX_setmode_busy(void); /* .888 (R10-267b): vxd_vesa.c */
 unsigned long VX_irq_save(void);
 void VX_irq_restore(unsigned long);
 #pragma aux VX_irq_save = "pushfd" "pop eax" "cli" value [eax] modify exact [eax];
@@ -36,12 +38,13 @@ static uint32_t busy_why;
  * the way v9.40 recovered it on the board (SR4E bits 5:4 = 01 pulsed, then SR1A bit 6 pulsed if still busy, 5 ms each way), then given
  * 250 ms to read idle (0x400 & 1FF7 = 0). Idle: the draw is dropped (never replayed) and VX3DN_RECOVERED returned; the device stays
  * usable. Not idle: the old fence. vx3dn_rec[]: recoveries, failures, status before, status after, last step (1 SR4E, 2 SR4E + SR1A). */
-volatile unsigned long vx3dn_recover=1;
+/* .831: vx3dn_recover (ACCEL_D3D_RECOVER, hard-coded 1 since the registry rule) deleted with its never-taken 0 path */
 /* .689 (T688 board A: after a ring hang the engine was reset and drawing went on through one-shot fetches, which hung again and again: 41
  * hangs and 41 resets of up to 250 ms each in one VXNOSYNC run, the machine stalled for seconds, and each reset's SR1A pulse is the one
  * suspected of breaking the cursor): the engine is reset once a session. A second hang loses the device (fault, VX2D_device_lost: no 3D,
  * the 2D side by the CPU) instead of another reset. VXREG's capture tests (rh_capture) keep their own reset. vx3dn_rec[0] stays the
  * recoveries (at most 1 now), vx3dn_rec[1] the hangs that lost the device. */
+void VX2D_device_lost(void);
 static uint32_t rec_tries,rec_good,rec_good_at,rec_hung_resets;uint32_t vx3dn_rec_run,vx3dn_rec_runmax,vx3dn_rec_limit=8,vx3dn_rec_off,vx3dn_gave_up,vx3dn_xr_late,vx3dn_fr_late;static int rec_ring_hung,rec_refused;
 /* .689: resets in a row with no group finished between them (rec_good unchanged) are counted; past vx3dn_rec_limit (8; the emulator's
  * no-vertex-area check needs 4) the device is lost instead, and after a ring hang (rec_ring_hung, fx_ring_hang) past 1: T688 had 41 in a
@@ -50,7 +53,6 @@ static uint32_t rec_tries,rec_good,rec_good_at,rec_hung_resets;uint32_t vx3dn_re
  * A run would start over at every group that finished between two hangs, so T688's 41 hangs could come back with good groups between
  * them. Before any ring hang the run limit (8) stays: one-shot hangs with work done between them are recovered as before. */
 static int recover_once(void) {
- if(!vx3dn_recover)return 0;
  if(rec_tries&&rec_good==rec_good_at)vx3dn_rec_run++;else vx3dn_rec_run=1;
  if(vx3dn_rec_run>vx3dn_rec_runmax)vx3dn_rec_runmax=vx3dn_rec_run;
  if(rec_ring_hung?rec_hung_resets>=1:vx3dn_rec_run>vx3dn_rec_limit){rec_refused=1;return 0;}
@@ -96,7 +98,7 @@ unsigned long VX_tsc(void);
  * VXGL_LOG clear before they measure). Off, a reading is 0 and nothing is added: the recovery and hang records stay as they were */
 volatile uint32_t vx_prof;
 static unsigned long PT(void) {return vx_prof?VX_tsc():0UL;}
-#define LAT(l,v) do{if(vx_prof)vx_lat_add(l,v);}while(0)
+#define LAT(l,v) do{if(vx_prof){const unsigned long f_=VX_irq_save();vx_lat_add(l,v);VX_irq_restore(f_);}}while(0) /* .900L (R18_900K M01 B9): a sample added whole (VX3DN_lat reads and clears with interrupts off too) */
 /* v10.321: latency distributions (TSC cycles; TEXDBG 0x64-0x67 read one, 0x68 clears them): [0] the 3D critical section held (entry to
  * exit, every 3D call), [1] fetch_idle (the wait for the engine to read idle), [2] the wait for the draw before (fx_retire with a draw in
  * flight), [3] a whole draw submit or batch call */
@@ -105,8 +107,8 @@ static uint32_t cs_t0,cs_depth;
 /* TEXDBG 0x64-0x67: [0] the code, [1] samples, [2] p50, [3] p95, [4] p99, [5] max (TSC cycles), [6] sum (cycles / 256); 0x68 clears them */
 void VX3DN_lat(uint32_t code,uint32_t *o) {
  uint32_t k,i;o[0]=code;
- if(code>=0x64&&code<0x68)vx_lat_out(&vx3dn_lat[code-0x64],o+1);
- else if(code==0x68)for(k=0;k<4;k++){vx3dn_lat[k].n=vx3dn_lat[k].sum=vx3dn_lat[k].max=0;for(i=0;i<VX_LAT_B;i++)vx3dn_lat[k].h[i]=0;}
+ if(code>=0x64&&code<0x68){vx_lat s;{const unsigned long f=VX_irq_save();s=vx3dn_lat[code-0x64];VX_irq_restore(f);}vx_lat_out(&s,o+1);} /* .900L (M01 B9): a snapshot, then worked out */
+ else if(code==0x68){const unsigned long f=VX_irq_save();for(k=0;k<4;k++){vx3dn_lat[k].n=vx3dn_lat[k].sum=vx3dn_lat[k].max=0;for(i=0;i<VX_LAT_B;i++)vx3dn_lat[k].h[i]=0;}VX_irq_restore(f);}
 }
 unsigned long cs_tsc(void);
 #pragma aux cs_tsc = 0x0F 0x31 value [eax] modify exact [eax edx];
@@ -114,8 +116,14 @@ static uint32_t cs_wt; /* v10.393: TSC / 256 waited for the critical section (th
 /* .512: the thread waiting in cs_enter for the system critical section (the sampler, while it is on, records what runs meanwhile: the
  * holder; board, GTA3 .511: clears waited 86-194 ms for it). */
 volatile uint32_t vx_cs_waiter;
-static void cs_enter(void) {uint32_t a=cs_tsc();vx_cs_waiter=(uint32_t)Get_Cur_Thread_Handle();vx_lock();vx_cs_waiter=0;cs_wt+=(cs_tsc()-a)>>8;if(!cs_depth++)cs_t0=PT();}
-static void cs_leave(void) {if(cs_depth&&!--cs_depth)LAT(&vx3dn_lat[0],PT()-cs_t0);vx_unlock();}
+uint32_t vx_smp_active(void);
+static void cs_enter(void) {const int tw=vx_prof!=0;uint32_t a=tw?cs_tsc():0;const int s=vx_smp_active()!=0;if(s)vx_cs_waiter=(uint32_t)Get_Cur_Thread_Handle();vx_lock();if(s)vx_cs_waiter=0;if(tw)cs_wt+=(cs_tsc()-a)>>8; /* .862 (SPD861, REVIEW_860F 67t): the wait's two time stamps only under the profile (the slow-call records' wait column is 0 without it) */if(!cs_depth++)cs_t0=PT();} /* .820 (S1): the waiter (only the sampler reads it) only while it runs */
+/* .818 (findings after VXCRACK on .816, lower items): vx3dn_vsrc points into the caller's packet (its process's memory) and vx3dn_vsrc_pkt at
+ * request_copy, which every caller reuses: they were left set when a call ended, so a later call that reached request_copy without the copy
+ * that sets them (bad_note, the emitter's p==vx3dn_vsrc_pkt tests) read the last caller's address in another process. Cleared as the
+ * outermost call leaves */
+extern const uint32_t *vx3dn_vsrc;extern const vx3dn_packet *vx3dn_vsrc_pkt;
+static void cs_leave(void) {if(cs_depth&&!--cs_depth){if(cs_t0)LAT(&vx3dn_lat[0],PT()-cs_t0);cs_t0=0; /* .900L (R18_900K M01 B8): only a hold whose start was measured (the profile turned on inside it had cs_t0 0) */vx3dn_vsrc=0;vx3dn_vsrc_pkt=0;}vx_unlock();}
 static uint32_t read_mmio(void *ctx,uint32_t r) {(void)ctx;if(vx_prof){if(r==0x400)vx3dn_prof[3]++;else vx3dn_prof[4]++;}return *(volatile uint32_t*)(mapped+r);}
 static void write_mmio(void *ctx,uint32_t r,uint32_t v) {(void)ctx;*(volatile uint32_t*)(mapped+r)=v;if(vx_prof)vx3dn_prof[2]++;}
 static uint32_t read_fb(void *ctx,uint32_t r) {(void)ctx;return *(volatile uint32_t*)(vx_status.fb_linear+r);}
@@ -127,7 +135,7 @@ static void wait5(void) {uint32_t s=Get_System_Time();while((uint32_t)(Get_Syste
 static void pulse(unsigned char i,unsigned char on,unsigned char clear) {
  unsigned long f;unsigned char old,v;
  f=VX_irq_save();old=inp(0x3C4);v=sr(i);sw(i,(unsigned char)((v&~clear)|on));outp(0x3C4,old);VX_irq_restore(f);wait5();
- f=VX_irq_save();old=inp(0x3C4);sw(i,(unsigned char)(v&~clear&~on));outp(0x3C4,old);VX_irq_restore(f);wait5();
+ f=VX_irq_save();old=inp(0x3C4);v=sr(i);sw(i,(unsigned char)(v&~clear&~on));outp(0x3C4,old);VX_irq_restore(f);wait5(); /* .900L (R18_900K M01 B5): the register read again for the second phase (not the value from before the 5 ms wait) */
 }
 /* called with SR10 unlocked (inside the submit's sequencer window); returns 1 when the engine reads idle again */
 extern volatile uint32_t vx2d_reset_epoch;
@@ -171,7 +179,7 @@ uint32_t vx3dn_xr_prof[12];
 #define XP_ADD(i,t) (vx3dn_xr_prof[i]+=(PT()-(t)+128)>>8)
 static int fx_in_ring(uint32_t a) {return xr_lin&&a>=XR_GPU&&a<XR_GPU+XR_BYTES;}
 static uint32_t fx_rd(uint32_t a) {return fx_in_ring(a)?*(volatile uint32_t*)(xr_lin+a-XR_GPU):*(volatile uint32_t*)(vx_status.fb_linear+a);}
-#define RESET_IDLE_MASK 0x101FF7UL /* v10.391 (review): the reset's idle check also waits for bit 20, which fetch_idle and XP's wait (0x101FF3) test */
+#define RESET_IDLE_MASK VX3DN_IDLE_MASK /* v10.391 (review): the reset's idle check also waits for bit 20, which fetch_idle and XP's wait (0x101FF3) test */
 /* .688 (T686 board A: after the reset below that follows a ring hang, the screen from the pointer's row down repeats one line wherever the
  * hardware cursor is shown, and is right with the pointer off the screen; the registers read the same before and after (.619, VX900: the
  * pointer then followed y only)): the display's request and FIFO registers (SR16-18, SR21-22, SR1C-1D) and the icon unit's FIFO word
@@ -188,8 +196,18 @@ static void dq_restore(void) {
  if(dq_hi!=0xFFFFFFFFUL)write_mmio(0,0x2E8,dq_hi);
  vx3dn_dq_stat[0]++;
 }
-static int engine_reset(void) {
+static int ring_map(void);
+/* the occlusion query's state (VX3DN_query, below); here so that a reset marks an open query (.849, REVIEW_848C 24b) */
+static uint32_t q_owner,q_acc,q_aside,q_away,q_bad;static void *q_thread;
+static uint32_t fx_owner,fx_powner,fail_owner,fail_owner_set; /* .875 (CRITIQUE_R10_872 R10-66): fail_owner_set, fail_owner was recorded (0 then means a mixed group: nobody) */ /* .849 (22f, at gave_owner below); .852 (REVIEW_850C 39h): fx_powner the group being built's sender, fx_owner the one in flight's (set at the kick) */
+static int engine_reset_x(void);
+/* .849 (24b, 16f): a reset that worked marks an open query (the engine's count restarted or is garbage): its end answers UNSUPPORTED */
+static int engine_reset(void) {const int r=engine_reset_x();if(r){if(q_owner)q_bad=1;fail_owner=0;fail_owner_set=0;}return r;} /* .849 (22f): a recovery that worked strikes nobody */
+static int engine_reset_x(void) {
  uint32_t st,s;
+ /* .837 (the advisor's MASTER_836D G4): the registers mapped first (a failed 2D-path clear before the first mapping read linear 400h here
+  * and dq_restore wrote linear 2E8h, the real-mode interrupt table): not mapped, no reset (not idle) */
+ if(!mapped&&!ring_map())return 0;
  fx_pend=0xFFFFFFFFUL;fx_park_forget();
  vx2d_reset_epoch++; /* v10.252: the cursor is programmed again at its next show */
  vx3dn_rec[2]=read_mmio(0,0x400);vx3dn_rec[4]=1;
@@ -218,29 +236,116 @@ static int engine_reset(void) {
  * (the reset ration is per program, not per boot), and GDI proves the 2D engine before it uses it again (VX2D_3d_reset). Not idle: 3D stays
  * off as before. At most vx3dn_lift_limit lifts a boot (16: T688's storm was 41 resets in seconds; a lift costs a program's lifetime).
  * vx3dn_lift[4]: owners closed, lifts made, lifts whose reset failed, lifts refused by the limit. */
-uint32_t vx3dn_lift[4],vx3dn_lift_limit=16;static uint32_t gave_hdev;static int gave_owner_gone;
+/* .831 (the advisor's reading of T830, VXCRACK v3.5 N19 on the VX855 and VX800: every 3D device refused for the rest of the boot). Three
+ * ways a give-up stayed for good: (1) rec_fail with a reset that did not leave the engine idle took VX2D_device_lost with fault set and
+ * no give-up, which nothing lifts; (2) a lift whose reset failed counted against vx3dn_lift_limit, and the limit, once met, refused
+ * every lift after it; (3) the give-up waited for its owner's handle to close, so the program that met it had no 3D for the rest of its
+ * run. Now every 3D failure is a give-up (GDI on the CPU, VX2D_accel_off); a lift is tried at each readiness question once the owner has
+ * gone, or VX3DN_LIFT_MS after the give-up for the owner itself; a failed reset is tried again at the next question; only lifts that
+ * worked count, and the limit is a storm guard (vx3dn_lift_limit lifts within VX3DN_LIFT_WIN ms), not a boot's allowance. (.831B: that
+ * guard replaced by the strike, bench and backstop rule below.) */
+#define VX3DN_LIFT_MS 2000UL
+/* .831B (the advisor's GIVEUP_GUARD_831B, the rule chosen from three outside opinions): .831's guard (4 lifts that worked within 10 s)
+ * could not trip: a program that hangs the engine every time cycles in 6 s or more (4 s to find the hang, 2 s to its own lift), so at
+ * most two lifts fit the window and it looped for good. The rule now:
+ *  1. strike: a give-up counts against its owner (the program's own VxD handle) only within VX3DN_STRIKE_MS of that owner's last lift;
+ *     after that long without one the owner's count goes back to 0;
+ *  2. bench: at VX3DN_BENCH_AT strikes the owner gets no 3D (its submits refused, its readiness 0) until its handle closes, which
+ *     deletes its entry;
+ *  3. everyone else lifts on the VX3DN_LIFT_MS timer as before, the benched program running or not (the give-up itself is global; the
+ *     bench is by handle);
+ *  4. owner 0 (no 3D program known) is never benched: its lift delay doubles at each give-up within VX3DN_STRIKE_MS of its last lift
+ *     (2, 4, 8 ... s, at most VX3DN_DELAY_MAX) and goes back to VX3DN_LIFT_MS after VX3DN_STRIKE_MS without one;
+ *  5. backstop: past VX3DN_STORM_N give-ups from all owners within VX3DN_STORM_WIN, the same doubling delay for every lift (a program
+ *     that exits and starts again, a new handle each time, or a give-up blamed on the wrong handle); back to VX3DN_LIFT_MS after
+ *     VX3DN_STRIKE_MS without a give-up.
+ * Nothing is off until a restart: a bench ends at its handle's close and every delay is at most VX3DN_DELAY_MAX.
+ * vx3dn_giveup_guard (.832: was vx3dn_guard in .831B, a name vx_native3d_hw.c already had for the guard band switch: the linker
+ * kept that one and these counters wrote over it and the five switches after it): [0] handles benched now, [1] the backstop's delay (ms), [2] give-ups in the last VX3DN_STORM_WIN, [3] owner 0's delay
+ * (ms), [4] submits and readiness questions refused for a bench, [5] lifts held by a delay (TEXDBG BC 451, VXD3DMON, VXREG) */
+#define VX3DN_STRIKE_MS 30000UL
+#define VX3DN_BENCH_AT 2U
+#define VX3DN_DELAY_MAX 60000UL
+#define VX3DN_STORM_WIN 60000UL
+#define VX3DN_STORM_N 4U
+#define GB_N 8
+typedef struct {uint32_t h,strikes,lift_at,benched;} gb_ent;
+static gb_ent gb[GB_N];static uint32_t gu_t[8],gu_i,z_delay=VX3DN_LIFT_MS,z_lift_at,s_delay=VX3DN_LIFT_MS,last_gu_at;
+uint32_t vx3dn_lift[4],vx3dn_giveup_guard[6]={0,VX3DN_LIFT_MS,0,VX3DN_LIFT_MS,0,0}; /* lift: [0] owners closed, [1] lifts made, [2] lifts whose reset failed, [3] unused from .831B (the old limit's refusals) */static uint32_t gave_hdev,gave_at;static int gave_owner_gone;
+static gb_ent *gb_find(uint32_t h,int add) {
+ uint32_t k,now;gb_ent *f=0,*old=0;if(!h)return 0;
+ now=Get_System_Time(); /* .900L (R18_900K M01 B10): the oldest by age (now - lift_at), right across the 49.7-day wrap of the millisecond clock */
+ for(k=0;k<GB_N;k++){if(gb[k].h==h)return &gb[k];if(!gb[k].h&&!f)f=&gb[k];if(gb[k].h&&!gb[k].benched&&(!old||(uint32_t)(now-gb[k].lift_at)>(uint32_t)(now-old->lift_at)))old=&gb[k];}
+ if(!add)return 0;
+ if(!f)f=old;if(!f)return 0; /* every entry benched: the backstop alone */
+ f->h=h;f->strikes=0;f->lift_at=0;f->benched=0;return f;
+}
+static void gb_recount(void) {uint32_t k,n=0;for(k=0;k<GB_N;k++)if(gb[k].h&&gb[k].benched)n++;vx3dn_giveup_guard[0]=n;}
+static int gb_benched(uint32_t h) {const gb_ent *e=gb_find(h,0);return e&&e->benched;}
+static int gb_benched_l(uint32_t h) {int r;cs_enter();r=gb_benched(h);cs_leave();return r;} /* .849 (17 small): gb[] read under the engine lock (VX3DN_owner_close changes it), only when something is benched */
+#define GB_BENCHED_ME() (vx3dn_giveup_guard[0]&&gb_benched_l(hdev_cur())) /* .832 (advisor): nothing benched, nothing looked up (one load a submit) */
+static uint32_t dbl(uint32_t d) {d=d<VX3DN_LIFT_MS?VX3DN_LIFT_MS*2:d*2;return d>VX3DN_DELAY_MAX?VX3DN_DELAY_MAX:d;}
+static void gave_count(uint32_t h) { /* at each give-up, h its owner */
+ const uint32_t now=Get_System_Time();uint32_t k,n=0;gb_ent *e;
+ if(last_gu_at&&(uint32_t)(now-last_gu_at)>=VX3DN_STRIKE_MS)s_delay=VX3DN_LIFT_MS; /* 5: quiet long enough */
+ last_gu_at=now;gu_t[gu_i++&7]=now;
+ for(k=0;k<8;k++)if(gu_t[k]&&(uint32_t)(now-gu_t[k])<VX3DN_STORM_WIN)n++;
+ vx3dn_giveup_guard[2]=n;if(n>VX3DN_STORM_N)s_delay=dbl(s_delay);vx3dn_giveup_guard[1]=s_delay;
+ if(h&&(e=gb_find(h,1))!=0){
+  if(e->strikes&&(uint32_t)(now-e->lift_at)<VX3DN_STRIKE_MS)e->strikes++;else e->strikes=1; /* 1; .832 (advisor): the first give-up is strike 1 (no lift
+   * before it counts as "just lifted"), so the bench comes at the second hang; one more than VX3DN_STRIKE_MS after its last lift starts again at 1 */
+  if(e->strikes>=VX3DN_BENCH_AT)e->benched=1;gb_recount();} /* 2 */
+ else if(!h){z_delay=z_lift_at&&(uint32_t)(now-z_lift_at)<VX3DN_STRIKE_MS?dbl(z_delay):VX3DN_LIFT_MS;vx3dn_giveup_guard[3]=z_delay;} /* 4 */
+}
 /* E776 (outside audit of E768, VXD-7): the handle of the request this thread is in. It was one word written by every request before any
  * lock: two programs' requests at once and a give-up or a query was recorded under the other one's handle, so closing the right handle
  * no longer cleared it. A small table by thread, written with interrupts off. */
 #define HD_N 16
-static uint32_t hd_t[HD_N],hd_h[HD_N];
-void VX_hdev_set(uint32_t h) {uint32_t t=(uint32_t)Get_Cur_Thread_Handle(),k,f=HD_N;unsigned long fl=VX_irq_save();
+static uint32_t hd_t[HD_N],hd_h[HD_N],hd_over; /* .861: hd_over the requests inside that found the table full */
+uint32_t VX_hdev_set(uint32_t h) {uint32_t t=(uint32_t)Get_Cur_Thread_Handle(),k,f=HD_N;unsigned long fl=VX_irq_save();
  for(k=0;k<HD_N;k++){if(hd_t[k]==t){f=k;break;}if(!hd_t[k]&&f==HD_N)f=k;}
- if(f==HD_N)f=(t>>4)%HD_N; /* full (16 threads inside at once): one entry given up */
- hd_t[f]=t;hd_h[f]=h;VX_irq_restore(fl);}
-void VX_hdev_clear(void) {uint32_t t=(uint32_t)Get_Cur_Thread_Handle(),k;unsigned long fl=VX_irq_save();for(k=0;k<HD_N;k++)if(hd_t[k]==t){hd_t[k]=0;hd_h[k]=0;}VX_irq_restore(fl);}
+ if(f<HD_N){hd_t[f]=t;hd_h[f]=h;}else hd_over++; /* .861 (REVIEW_860C 64c): a request with no entry counted (VX_hdev_unknown) */ /* .849 (REVIEW_848C 22h): full (16 threads inside at once): nothing recorded for this caller (a live
+  * entry was evicted: that thread's later hdev_cur() was 0) */
+ VX_irq_restore(fl);return f;} /* .869 (SPD869, CRITIQUE_R8_866_U2 speed): the entry, so the clear needs no thread look-up or scan */
+void VX_hdev_clear(uint32_t f) {unsigned long fl;
+ fl=VX_irq_save();if(f<HD_N){hd_t[f]=0;hd_h[f]=0;}else if(hd_over)hd_over--;VX_irq_restore(fl);} /* .871: SPD869 hard-coded on (T869: neutral on all three boards, exact; REVIEW_869A 80b), the thread scan gone */
+/* .861 (64c): requests inside with no entry: a handle of 0 may then be one of them (not the VxD's own caller) */
+int VX_hdev_unknown(void) {return hd_over!=0;}
 static uint32_t hdev_cur(void) {uint32_t t=(uint32_t)Get_Cur_Thread_Handle(),k,h=0;unsigned long fl=VX_irq_save();for(k=0;k<HD_N;k++)if(hd_t[k]==t){h=hd_h[k];break;}VX_irq_restore(fl);return h;}
-void VX3DN_owner_close(uint32_t h) {if(vx3dn_gave_up&&gave_hdev&&h==gave_hdev){gave_owner_gone=1;vx3dn_lift[0]++;}}
+/* .818 (findings after VXCRACK on .816, F3): a give-up found outside a request (GDI through the DRV, a mode set, VX2D_sync) had owner 0,
+ * which VX3DN_owner_close never matches: 3D off until a restart. hd_last3d, the last handle that made a 3D request (submit, query, page
+ * lock: VX3DN_note3d), owns it then; with none (no 3D program yet) the give-up is ownerless and the next program's query lifts it */
+static uint32_t hd_last3d;
+uint32_t VX_hdev_now(void) {return hdev_cur();} /* .818 (F8): the request's handle, for the 2D side's Lock brackets */
+void VX3DN_note3d(void) {const uint32_t h=hdev_cur();if(h){cs_enter();hd_last3d=h;cs_leave();}} /* .900L (R18_900K M02ge B3): under the engine lock, as VX3DN_owner_close clears it */
+/* .849 (REVIEW_848C 22f): the handle that sent the group in flight (fx_owner: set at the group's open); a hang found by a retire (another
+ * program's Lock or blit retiring it) strikes that program, not the caller (fail_owner, taken by rec_fail) */
+static uint32_t gave_owner(void) {uint32_t h=fail_owner;const uint32_t set=fail_owner_set;fail_owner=0;fail_owner_set=0;if(set)return h; /* .875 (R10-66): as recorded, 0 for a group of two programs (U8: nobody struck) */if(!h)h=hdev_cur();return h?h:hd_last3d;}
+void VX3DN_owner_close(uint32_t h) {cs_enter(); /* .837 (C-8): under the lock, as the bench and the lift (a close racing a bench could leave the count at 0) */
+ if(h&&h==hd_last3d)hd_last3d=0; /* .818 (F3): a closed handle owns nothing later */
+ if(h&&h==fx_owner)fx_owner=0;if(h&&h==fx_powner)fx_powner=0; /* .852 (39h) */
+ if(vx3dn_gave_up&&gave_hdev&&h==gave_hdev){gave_owner_gone=1;vx3dn_lift[0]++;}
+ {gb_ent *e=gb_find(h,0);if(e){e->h=0;e->strikes=0;e->lift_at=0;e->benched=0;gb_recount();}} /* .831B: its entry deleted (a bench ends) */
+ cs_leave();}
 static int engine_reset(void);
 static void lift_try(void) {
  unsigned long f;unsigned char old,unlock;int idle;
- if(!vx3dn_gave_up||!gave_owner_gone||running)return;
- if(vx3dn_lift[1]+vx3dn_lift[2]>=vx3dn_lift_limit){vx3dn_lift[3]++;gave_owner_gone=0;return;}
+ uint32_t now;
+ if(vx3dn_gave_up&&!gave_hdev&&!gave_owner_gone&&hdev_cur())gave_owner_gone=1; /* .818 (F3): an ownerless give-up, lifted by a program's query */
+ if(!vx3dn_gave_up||running)return;
+ if(VX_setmode_busy())return; /* .900L (R18_900K M01 B1, M01ge B1): no engine reset (SR10 unlocked, the sequencer written) while a mode set runs under the BIOS: the next query lifts it */
+ if(!mapped&&!ring_map())return; /* .820 (B2): never with the registers unmapped; .843 (REVIEW_841K 8a 5): mapped here when they are not (a give-up taken with the mapping failed, .837 G4, was never lifted) */
+ now=Get_System_Time();
+ {uint32_t d=gave_hdev?VX3DN_LIFT_MS:z_delay; /* 3, 4: the owner's own delay (its owner gone: none) */
+  if(gave_owner_gone&&gave_hdev)d=0; /* .837 (MASTER_836D C-7): an owned give-up whose owner closed; an ownerless one keeps owner 0's doubling delay (the shortcut above set gave_owner_gone for it at any query, so rule 4 never applied) */
+  if(s_delay>VX3DN_LIFT_MS&&s_delay>d)d=s_delay; /* 5: the backstop's, for every lift */
+  if((uint32_t)(now-gave_at)<d){vx3dn_giveup_guard[5]++;return;}}
  f=VX_irq_save();old=inp(0x3C4);unlock=sr(0x10);sw(0x10,(unsigned char)(unlock|1));outp(0x3C4,old);VX_irq_restore(f);
  idle=engine_reset();
  f=VX_irq_save();old=inp(0x3C4);sw(0x10,unlock);outp(0x3C4,old);VX_irq_restore(f);
+ if(!idle){vx3dn_lift[2]++;gave_owner_gone=0;gave_at=Get_System_Time();return;} /* .870 (CRITIQUE_R9_868 R9-2): the owner's delay again after a failed reset (with its owner gone the delay was 0: a reset at every INFO query, 250 ms each under vx_lock) */ /* .849 (22i): the time after the reset (up to 250 ms after now) */ /* .831: tried again at a question after the delay */
+ {gb_ent *e=gave_hdev?gb_find(gave_hdev,0):0;if(e)e->lift_at=now;else if(!gave_hdev)z_lift_at=now;} /* .831B: the strike clock */
  gave_owner_gone=0;
- if(!idle){vx3dn_lift[2]++;return;}
  vx3dn_lift[1]++;vx3dn_gave_up=0;fault=0;gave_hdev=0;
  rec_tries=0;rec_good_at=rec_good;rec_hung_resets=0;rec_ring_hung=0;rec_refused=0;vx3dn_rec_run=0;
  {extern void VX2D_accel_retry(void);VX2D_accel_retry();} /* GDI on the engine again, after its proof */
@@ -248,27 +353,73 @@ static void lift_try(void) {
 }
 /* .740: test only (TEXDBG BC 4500000): a give-up owned by the calling handle, as rec_fail makes one after a refused recovery, without a
  * hang (VXCRASH run e: its child takes it and dies; the next programs must have 3D again) */
-void VX3DN_test_giveup(void) {extern void VX2D_accel_off(void);if(running)return;fault=1;vx3dn_gave_up=1;vx3dn_rec_off++;gave_hdev=hdev_cur();gave_owner_gone=0;VX2D_accel_off();}
+static int fx_retire_stop(int reset);
+void VX3DN_test_giveup(void) {extern void VX2D_accel_off(void);cs_enter();if(running){cs_leave();return;}(void)fx_retire_stop(1); /* .849 (REVIEW_848C 17e): under the engine lock, the work in flight retired first */
+ fault=1;vx3dn_gave_up=1;vx3dn_rec_off++;gave_hdev=gave_owner();gave_count(gave_hdev);gave_owner_gone=0;gave_at=Get_System_Time();VX2D_accel_off();cs_leave();}
+/* .853 (REVIEW_852B 43a, VXCRASH run h; TEXDBG BC 4500001): test only: a give-up owned as one found outside a request is (GDI, a mode set):
+ * by the last handle that made a 3D request, not by the caller's */
+void VX3DN_test_giveup_out(void) {extern void VX2D_accel_off(void);cs_enter();if(running){cs_leave();return;}(void)fx_retire_stop(1);
+ fault=1;vx3dn_gave_up=1;vx3dn_rec_off++;fail_owner=0;fail_owner_set=0;gave_hdev=hd_last3d;gave_count(gave_hdev);gave_owner_gone=0;gave_at=Get_System_Time();VX2D_accel_off();cs_leave();}
+/* .843 (REVIEW_841K 10b 1): one read of 400h as all ones lost the device for good (GDI and 3D fenced until a restart); now 400h is read
+ * again over about 10 ms and the PCI vendor ID from configuration space: only if both still answer all ones is the device gone, else the
+ * ordinary give-up, which lift_try lifts */
+uint32_t vx3dn_lost_saved;
+static int dev_gone(void) {
+ uint32_t s=Get_System_Time(),v;unsigned long f,saved;
+ do{if(read_mmio(0,0x400)!=0xFFFFFFFFUL){vx3dn_lost_saved++;return 0;}}while((uint32_t)(Get_System_Time()-s)<10);
+ f=VX_irq_save();saved=inpd(0xCF8);outpd(0xCF8,vx_status.pci_address);v=inpd(0xCFC);outpd(0xCF8,saved);VX_irq_restore(f);
+ if((v&0xFFFFUL)==0x1106UL){vx3dn_lost_saved++;return 0;}
+ return 1;
+}
 static void rec_fail(void) {
  extern void VX2D_accel_off(void);unsigned long f;unsigned char old,unlock;int idle=0;
- if(rec_refused){f=VX_irq_save();old=inp(0x3C4);unlock=sr(0x10);sw(0x10,(unsigned char)(unlock|1));outp(0x3C4,old);VX_irq_restore(f);
+ const uint32_t own=gave_owner(); /* .849 (22f): taken before the reset below (a reset that works forgets fail_owner) */
+ const int m=mapped||ring_map(); /* .837 (G4): no register read or reset before the registers are mapped */
+ if(rec_refused&&m){f=VX_irq_save();old=inp(0x3C4);unlock=sr(0x10);sw(0x10,(unsigned char)(unlock|1));outp(0x3C4,old);VX_irq_restore(f);
   idle=engine_reset();f=VX_irq_save();old=inp(0x3C4);sw(0x10,unlock);outp(0x3C4,old);VX_irq_restore(f);}
- rec_refused=0;fault=1;
- if(idle){vx3dn_rec_off++;vx3dn_gave_up=1;gave_hdev=hdev_cur();gave_owner_gone=0;VX2D_accel_off();}else VX2D_device_lost(); /* .740: its owner */
+ rec_refused=0;fault=1;(void)idle;
+ /* .831: a give-up (its owner: .740; .818 F3), the engine idle or not: GDI goes to the CPU (VX2D_accel_off) and lift_try resets the engine
+  * again later. Before, a reset that left the engine busy took VX2D_device_lost, which nothing ever lifted (3D off until a restart). Only an
+  * engine that cannot be read at all (400h all ones: the device gone from the bus) still loses the device, GDI and the display fenced */
+ if(m&&read_mmio(0,0x400)==0xFFFFFFFFUL&&dev_gone()){VX2D_device_lost();return;} /* .843: dev_gone, not one read */
+ vx3dn_rec_off++;vx3dn_gave_up=1;gave_hdev=own;gave_count(gave_hdev);gave_owner_gone=0;gave_at=Get_System_Time();VX2D_accel_off();
 }
-uint32_t vx_stretch3d; /* .628: ACCEL_STRETCH3D (vxd_main.c reads it, the HAL asks for it) */
 
-void VX3DN_info(vx3dn_info *i) {
+/* .820 (outside review of 818B, B2): the INFO request (vxd_main.c) ran VX3DN_info with no lock: its lift_try can reset the engine and
+ * write SR10, and only the running flag stood between it and a submit starting on another thread. The request now takes the 3D lock for
+ * the call and fills a copy, written to the caller's buffer after the lock (B1's rule: no page-in of the caller's memory under vx_lock).
+ * Inside a submit (the lock held) VX3DN_info is called as before */
+void VX3DN_info_request(vx3dn_info *out) {vx3dn_info t;cs_enter();VX3DN_info(&t);if(GB_BENCHED_ME()){t.ready=0;vx3dn_giveup_guard[4]++;}cs_leave();memcpy(out,&t,sizeof(t));} /* .831B: a benched program is told 3D is not ready */
+int VX3DN_benched_me(void) {return GB_BENCHED_ME();} /* .831B: TEXDBG BC 450 word 7 */
+/* .867 (REVIEW_866B 75c, T866: the VX800's 3D stayed given up for every later program): TEXDBG BC 452, the lift's inputs: [0] the give-up's
+ * owner handle, [1] its owner gone, [2] running, [3] mapped, [4] ms since the give-up, [5] the asking handle */
+void VX3DN_giveup_state(uint32_t *o) {uint32_t u[6]; /* .870 (CRITIQUE_R9_868 R9-1): no lock (a snapshot; it must answer while a stuck submission holds vx_lock), and the caller's buffer written from locals (no page-in of caller memory under vx_lock, B1) */
+ u[0]=gave_hdev;u[1]=(uint32_t)gave_owner_gone;u[2]=running;u[3]=mapped;u[4]=vx3dn_gave_up?(uint32_t)(Get_System_Time()-gave_at):0;u[5]=hdev_cur();
+ o[0]=u[0];o[1]=u[1];o[2]=u[2];o[3]=u[3];o[4]=u[4];o[5]=u[5];}
+/* info_x(i, note): note, the program noted as the last 3D one (.883: always 1 again, S72 dumped) */
+static uint32_t prim_bound(void) { /* .883 (T882AB): S72 dumped (its kept bound and single note gone) */
+ /* .892 (S147; .896 fixed on, T893 noise on all three boards): the FBHDA's volatile fields read once, one remainder (none for a power-of-two
+  * pitch): VX_MONO_CURSOR_OFF's bound, word for word */
+ const uint32_t st=hda->stride,pi=hda->pitch,fl=hda->flags,ss=hda->system_surface;uint32_t b=st;
+ if((fl&FB_VESA_MODES)&&pi){const uint32_t r=VX_PRIM_ROUND(st),m=(pi&(pi-1UL))?r%pi:(r&(pi-1UL));b=r+(m?pi-m:0UL);}
+ return ((ss+b+1023UL)&~1023UL)+VX_MONO_CURSOR_BYTES;}
+static void info_x(vx3dn_info *i,int note);
+void VX3DN_info(vx3dn_info *i) {info_x(i,1);}
+static void info_x(vx3dn_info *i,int note) {
  uint32_t limit;
+ if(note)VX3DN_note3d(); /* .818 (F3) */
  lift_try(); /* .740: a give-up whose owner has gone */
- memset(i,0,sizeof(*i));i->cb=sizeof(*i);i->abi=VX3DN_ABI;
+ memset(i,0,sizeof(*i));i->cb=sizeof(*i);i->abi=VX3DN_ABI;i->speed=0; /* .872: bit 1 free (SPD870 hard-coded) */ /* .870 (R9-21): bit 1 SPD870; .871: bit 2 SPD871, bit 0 free (SPD869 hard-coded) */
  i->generation=vx_status.set_successes;i->fault=fault;
  i->submitted=submitted;i->triangles=triangles;i->clears=clears;i->last_status=last_status;i->last_result=last_result;
  if(!hda) return;
- i->width=hda->width;i->height=hda->height;i->pitch=hda->pitch;i->bpp=hda->bpp;i->primary_bytes=hda->stride;
+ i->width=hda->width;i->height=hda->height;i->pitch=hda->pitch;i->bpp=hda->bpp;i->primary_bytes=prim_bound(); /* .850 (REVIEW_849A 26a): the protected bound is DirectDraw's heap start (dddrv.c: the primary rounded to pages and lines, then the mono cursor's 1 KB), not the primary's raw size: a target or depth surface in the gap drew over the cursor pattern; a primary draw still keeps the primary's own width / height / pitch (surface()) */
  limit=hda->vram_size_virt;if(limit>vx_status.fb_bytes)limit=vx_status.fb_bytes;
  if(limit>VX_FB_LIMIT)limit=VX_FB_LIMIT;
  if(hda->overlays_size<=limit) i->fb_bytes=limit-hda->overlays_size;
+ /* .900CC: the low-resolution present block (the lowest reserved block, vxd_main.c) is the 3D engine's too: the HAL stretches a scaled
+  * mode's frames into its two scan-out buffers (DirectDraw never places a surface there) */
+ {extern DWORD vx_lowres_pres_off,vx_lowres_pres_size;if(vx_lowres_pres_off&&i->fb_bytes==vx_lowres_pres_off&&vx_lowres_pres_size<=limit-vx_lowres_pres_off)i->fb_bytes+=vx_lowres_pres_size;}
  {extern int VX_chip_accel(void);if(!VX_chip_accel())return;} /* .579: VX900: no 3D yet (ready 0: Direct3D is not offered, OpenGL draws in software) */
  {extern int VX2D_unproved(void);i->ready=!fault&&!VX2D_lost()&&!VX2D_unproved()&&vx_status.stage==6&&!vx_status.failure&&!vx_status.vga_mode&&!vx_native_display_hold&&
   !hda->surface&&!hda->system_surface&&hda->vram_pm32&&
@@ -316,7 +467,7 @@ static uint32_t fill2d(const vx3dn_packet *p,const vx3dn_surface *s,uint32_t c,u
  return fill_one(&p->clip,s,c&m,0xFA,async);
 }
 uint32_t vx3dn_plane_fill2d; /* v10.248: the stencil plane cleared by the 2D engine (count) */
-static uint32_t submit_impl(const vx3dn_packet *p);
+static uint32_t submit_impl(const vx3dn_packet *p,uint32_t *cons,uint32_t wo);
 /* v10.228: ACCEL_D3D_FETCH (default 1): draw packets go to the engine through the command fetcher (cookbook 16.17) from the command
  * block in video memory (vx3dn_cmd_off, VX3DN_CMD_BYTES, reserved by vxd_main.c below the save block; 0 = none: register path).
  * 0 = every packet through the 0x43C/0x440 registers as before. TEXDBG 0xA1 on, 0xA2 off, 0xA3 reads, 0xA4 reads and clears
@@ -376,25 +527,27 @@ static uint32_t fx_state_bytes;
  * them there, the words the engine will read, with the validation's tests (vx3dn_vsrc, vx3dn_vsrc_pkt; vx3dn_validate leaves those tests
  * to it). A word that fails refuses the packet before its group is started (fx_build puts the group back as it was), as the validation
  * would have. One copy of the vertices instead of two, and no separate pass over them. */
-volatile uint32_t vx3dn_onecopy=1;static int cp_defer;
-volatile uint32_t vx3dn_ixfuse=1; /* .732-.733: an indexed packet's words copied and tested in one pass. T732 (FXAB, A-B-A-B in one session): GRID
- * 0.3-0.9% faster on the VX855, 0.5-1.5% on the VX800, pursuit flat; the VX900 0.3-0.5% slower in the tori (6j-6l), flat elsewhere: on,
- * the VX900 excepted (ACCEL_D3D_IXFUSE removed; the host tests set this word) */
+/* .849 (REVIEW_848C 24c): vx3dn_onecopy, vx3dn_ringblt, vx3dn_delta, vx3dn_shadow, vx3dn_texonly, vx3dn_fastclock and vx3dn_ixfuse
+ * (constants 1 since .524-.733) deleted with their off paths */
+static int cp_defer;
+/* (.732's ACCEL_D3D_IXFUSE: an indexed packet's words copied and tested in one pass; 0.3-0.9% faster on the VX855, 0.5-1.5% on the VX800,
+ * the VX900 0.3-0.5% slower in the tori: on, the VX900 excepted. .849: its word deleted, 24c) */
 extern const uint32_t *vx3dn_vsrc;extern const vx3dn_packet *vx3dn_vsrc_pkt;
 /* .524 (ACCEL_D3D_DELTA, vx_native3d.h): delta 1 = the caller's state-delta word is honoured (d holds the previous packet of the same
  * batch call, validated); cp_same = the ranges kept (bits 0-5 = ranges 1-6), cp_sbytes the state bytes read. vx3dn_delta_stat: [0]
  * packets with the word honoured, [1] ranges kept, [2] state bytes not read (16-byte units), [3] packets whose state's checks were not
  * done again, [4] tagged packets copied whole (the first of a call, alone, rebuilt) */
-volatile uint32_t vx3dn_delta=1;uint32_t vx3dn_delta_stat[5];static uint32_t cp_same;
+uint32_t vx3dn_delta_stat[5];static uint32_t cp_same;
 static void copy_packet_d(vx3dn_packet *d,const vx3dn_packet *s,int delta) {
- uint32_t k,n=s->vertex_count,sb=0,same=0,cd;const uint32_t po=s->pre.on,lim=po==2?VX3DN_IX_VERTICES:VX3DN_MAX_VERTICES; /* .529: pre.on read once: an
+ uint32_t k,n=s->vertex_count,sb=0,same=0,cd;const uint32_t po=s->pre.on,lim=VX3DN_IS_IX(po)?VX3DN_IX_VERTICES:VX3DN_MAX_VERTICES; /* .529: pre.on read once: an
   * indexed packet's limit (384) only for the copy that goes the indexed way */
  vx3dn_vsrc_pkt=0;vx3dn_vsrc=0; /* v10.449 */
  if(n>lim)n=lim+1; /* still refused by the validation; only lim entries are copied */
  copy_words(d,s,fx_ranges[0][1]);sb=fx_ranges[0][1]; /* the header: always */
  cd=d->clear_depth; /* read once, from the copy */
- if(d->op==VX3DN_DRAW&&VX3DN_IS_SAME(cd)){d->clear_depth=0;if(delta&&vx3dn_delta)same=cd&VX3DN_SAME_MASK;else vx3dn_delta_stat[4]++;}
- for(k=1;k<7;k++)if(!((same>>(k-1))&1)){copy_words((char*)d+fx_ranges[k][0],(const char*)s+fx_ranges[k][0],fx_ranges[k][1]-fx_ranges[k][0]);sb+=fx_ranges[k][1]-fx_ranges[k][0];}
+ if(d->op==VX3DN_DRAW&&VX3DN_IS_SAME(cd)){d->clear_depth=0;if(delta)same=cd&VX3DN_SAME_MASK;else vx3dn_delta_stat[4]++;}
+ if(same==VX3DN_SAME_MASK)vx3dn_delta_stat[1]+=6; /* .849 (REVIEW_848C 24h, 14i): every range kept (the usual batched packet): no walk */
+ else for(k=1;k<7;k++)if(!((same>>(k-1))&1)){copy_words((char*)d+fx_ranges[k][0],(const char*)s+fx_ranges[k][0],fx_ranges[k][1]-fx_ranges[k][0]);sb+=fx_ranges[k][1]-fx_ranges[k][0];}
   else vx3dn_delta_stat[1]++;
  if(same){vx3dn_delta_stat[0]++;if(!fx_state_bytes)for(k=0;k<7;k++)fx_state_bytes+=fx_ranges[k][1]-fx_ranges[k][0];vx3dn_delta_stat[2]+=(fx_state_bytes-sb+15)>>4;}
  cp_same=same;
@@ -408,26 +561,33 @@ static void copy_packet_d(vx3dn_packet *d,const vx3dn_packet *s,int delta) {
  {uint32_t nb=s->bursts.n;d->bursts.n=nb;if(nb>VX3DN_MAX_BURSTS)nb=VX3DN_MAX_BURSTS; /* v10.236 (a count above 32 is refused by the validation) */
   copy_words(d->bursts.b,s->bursts.b,nb*4);}
  d->pre.on=0;
+ /* .849 (REVIEW_848C 14d): a form above 2 kept as it came (the validation refuses it; it was copied as 1); a prepacked packet this
+  * emitter cannot send as prepacked is refused too (marked 3), not unpacked with q and r1 = 0 (no driver sends it, and it drew wrong) */
+ if(po==VX3DN_PRE_SLOT){ /* .878 (SPD878): the HAL's slot form: its slot number and its indices (the vertices are in video memory already) */
+  uint32_t ni=d->bursts.n?d->bursts.b[0]&0xFFFFUL:0;if(ni>VX3DN_MAX_INDICES)ni=VX3DN_MAX_INDICES;
+  d->pre.on=po;d->pre.w[0]=s->pre.w[0];copy_words(d->vertices,s->vertices,(ni*2+3)&~3UL);vx3dn_pre_stat[3]+=(sb+ni*2+4+15)>>4;goto runs;}
+ if(po>2){d->pre.on=po;
+  if(po==VX3DN_PRE_WIDE){uint32_t m=n*VX3DN_WIDE_STRIDE(d->stages.s3);if(m>VX3DN_IX_VERTICES*10UL)m=VX3DN_IX_VERTICES*10UL; /* .856: the wide form's words (the copy's s3 and count: the validation and the emitter read the copy) */
+   copy_words(d->pre.w,s->pre.w,m*4);sb+=m*4;}
+  vx3dn_pre_stat[3]+=(sb+15)>>4;goto runs;}
  if(po==2){ /* v10.470: an indexed packet: its vertices and indices copied (vx3dn_validate tests the copy; the emitter uploads it) */
-  uint32_t ni=d->bursts.n?d->bursts.b[0]&0xFFFFUL:0;const uint32_t vb=d->bursts.n&&(d->bursts.b[0]&VX3DN_IX_V8)?32UL:40UL; /* .524: an 8-word packet's 32 bytes a vertex (was 40 for both: a
+  uint32_t ni=d->bursts.n?d->bursts.b[0]&0xFFFFUL:0;const uint32_t vb=40UL; /* .848: 40 bytes a vertex (the 8-word form deleted). .524: (was 40 for both: a
    * fifth more read than sent; the stride read once here, the validation and the emitter go by the copy's word, so a word changed meanwhile
    * only leaves this copy's own words there) */
   if(ni>VX3DN_MAX_INDICES)ni=VX3DN_MAX_INDICES;
   d->pre.on=2;
   /* .732 (ACCEL_D3D_IXFUSE, default 1; 0 = as before): in a batch (cp_defer) the vertex words stay in the caller's packet; vx3dn_validate
    * copies them here and tests the copy in one pass (vx3dn_vsrc, vx3dn_vsrc_pkt); the indices are copied as before (tested there too) */
-  if(cp_defer&&vx3dn_ixfuse&&!vx3dn_chip900&&n<=VX3DN_IX_VERTICES&&vb==VX3DN_PRE_STRIDE(d)*4UL){vx3dn_vsrc=s->pre.w;vx3dn_vsrc_pkt=d;}
+  if(cp_defer&&!vx3dn_chip900&&n<=VX3DN_IX_VERTICES){vx3dn_vsrc=s->pre.w;vx3dn_vsrc_pkt=d;} /* .852 (39m): vb == 40 always since the 8-word form went */
   else copy_words(d->pre.w,s->pre.w,n*vb);
   copy_words(d->vertices,s->vertices,(ni*2+3)&~3UL);
   vx3dn_pre_stat[3]+=(sb+(vx3dn_vsrc_pkt==d?0:n*vb)+ni*2+15)>>4;goto runs;}
  if(po){ /* v10.441: prepacked vertices: the 10-word form copied when this emitter sends it, else unpacked into the arrays */
   extern int vx3dn_pre_ok(const vx3dn_packet *);
   if(vx3dn_pre_ok(d)){d->pre.on=1;vx3dn_pre_stat[0]++;
-   if(cp_defer&&vx3dn_onecopy&&n<=VX3DN_MAX_VERTICES){vx3dn_vsrc=s->pre.w;vx3dn_vsrc_pkt=d;vx3dn_pre_stat[2]++;} /* v10.449: the emitter copies and checks them */
+   if(cp_defer&&n<=VX3DN_MAX_VERTICES){vx3dn_vsrc=s->pre.w;vx3dn_vsrc_pkt=d;vx3dn_pre_stat[2]++;} /* v10.449: the emitter copies and checks them */
    else copy_words(d->pre.w,s->pre.w,n*40);}
-  else{uint32_t v;const uint32_t *w=s->pre.w;vx3dn_pre_stat[1]++;
-   for(v=0;v<n;v++,w+=10){d->vertices[v].x=w[0];d->vertices[v].y=w[1];d->vertices[v].z=w[2];d->vertices[v].rhw=w[3];d->vertices[v].color=w[4];
-    d->shader.spec[v]=w[5];d->tex.uv[v][0]=w[6];d->tex.uv[v][1]=w[7];d->stages.uv1[v][0]=w[8];d->stages.uv1[v][1]=w[9];d->stages.q[v]=0;d->stages.r1[v]=0;}}
+  else{vx3dn_pre_stat[1]++;d->pre.on=3;} /* .849 (14d): refused (pre.on > 2) */
   vx3dn_pre_stat[3]+=(sb+(vx3dn_vsrc_pkt==d?0:n*40)+15)>>4;
   goto runs;}
  copy_words(d->vertices,s->vertices,n*sizeof(vx3dn_vertex));
@@ -443,12 +603,20 @@ runs: /* .532: the bursts were copied above */
 }
 static void copy_packet(vx3dn_packet *d,const vx3dn_packet *s) {copy_packet_d(d,s,0);}
 static void fx_prefetch_packet(const vx3dn_packet *s) { /* v10.412: what copy_packet reads (the flags read here are only hints) */
- uint32_t k,n=s->vertex_count;
+ uint32_t k;const uint32_t vc=((const volatile vx3dn_packet*)s)->vertex_count;uint32_t n=vc; /* .849 (REVIEW_848C 14k): read once */
  if(n>VX3DN_MAX_VERTICES)n=VX3DN_MAX_VERTICES;
  vx3dn_pf_stat[0]++;
- for(k=0;k<7;k++)pf_range((const char*)s+fx_ranges[k][0],fx_ranges[k][1]-fx_ranges[k][0]);
- if(s->pre.on){uint32_t vb=s->bursts.n&&(s->bursts.b[0]&VX3DN_IX_V8)?32UL:40UL; /* .532 (review of .530, M1): an 8-word packet's 32 bytes a vertex, as copy_packet_d reads */
-  if(s->vertex_count<=VX3DN_IX_VERTICES)n=s->vertex_count;pf_range(s->pre.w,n*vb);k=s->bursts.n;if(k>VX3DN_MAX_BURSTS)k=VX3DN_MAX_BURSTS;pf_range(&s->bursts,4+k*4);return;} /* v10.441 */
+ { /* .900J (FINDINGS_SINCE_900B S211); .900L hard-coded (T900J: +0.07 to +0.28%, 9-19 of 29 scenes faster and none slower on four boards): the state ranges a batched packet marks unchanged (clear_depth's
+                            * VX3DN_SAME bits: copy_packet_d skips them) not prefetched; an indexed or slot packet's index words and its
+                            * texture runs prefetched (they returned with nothing of either read ahead). Hints only: nothing else changes */
+  const uint32_t cd=s->clear_depth,po=s->pre.on;const uint32_t same=(s->op==VX3DN_DRAW&&VX3DN_IS_SAME(cd))?(cd&VX3DN_SAME_MASK):0;
+  pf_range(s,fx_ranges[0][1]);
+  for(k=1;k<7;k++)if(!((same>>(k-1))&1))pf_range((const char*)s+fx_ranges[k][0],fx_ranges[k][1]-fx_ranges[k][0]);
+  if(po==2||po==VX3DN_PRE_SLOT){uint32_t ni=s->bursts.n?s->bursts.b[0]&0xFFFFUL:0,nr=s->runs.n;if(ni>VX3DN_MAX_INDICES)ni=VX3DN_MAX_INDICES;if(nr>VX3DN_TEXRUNS_MAX)nr=VX3DN_TEXRUNS_MAX;
+   if(po==2){if(vc<=VX3DN_IX_VERTICES)n=vc;pf_range(s->pre.w,n*40UL);}
+   pf_range(&s->bursts,8);pf_range(s->vertices,ni*2);if(nr)pf_range(s->runs.r,nr*sizeof(vx3dn_texrun));return;}}
+ if(s->pre.on){const uint32_t vb=40UL; /* .848: the 8-word form deleted */
+  if(vc<=VX3DN_IX_VERTICES)n=vc;if(s->pre.on!=VX3DN_PRE_SLOT)pf_range(s->pre.w,n*vb); /* .878: the slot form's vertices are not in the packet */k=s->bursts.n;if(k>VX3DN_MAX_BURSTS)k=VX3DN_MAX_BURSTS;pf_range(&s->bursts,4+k*4);return;} /* v10.441 */
  pf_range(s->vertices,n*sizeof(vx3dn_vertex));
  if(s->tex.enable)pf_range(s->tex.uv,n*8);
  if(s->shader.count)pf_range(s->shader.spec,n*4);
@@ -457,12 +625,21 @@ static void fx_prefetch_packet(const vx3dn_packet *s) { /* v10.412: what copy_pa
  if((s->stages.s3&2)||VX3DN_C3(s))pf_range(s->stages.r1,n*4);
  k=s->bursts.n;if(k>VX3DN_MAX_BURSTS)k=VX3DN_MAX_BURSTS;pf_range(&s->bursts,4+k*4);
 }
+/* .850 (REVIEW_848C 14l, a live A/B: VXREG AB SAMEPASS, TEXDBG BC 465000x): when batch_impl found packet k's whole state equal to
+ * packet k - 1's (geo) and k - 1's build left fx_prev equal to its state (fx_mirror: built or matched, not empty, no texture runs that
+ * moved fx_prev on), fx_build_b takes "the same" without comparing the 243 words again (repe cmpsd, about 300 cycles a packet on the
+ * C7); the cache's own conditions (on, primed, the generation) still hold. 1 the pass-through (the default), 0 the compare as .849 */
+static int fx_hint_same,fx_mirror; /* .852 (REVIEW_850C 40b: SAMEPASS on won on every board): always passed through, the switch deleted */
+/* .868 (SPD868, a live A/B): fx_equal, the ranges before the first that differed (all 7 when none did) of the last fx_same_state, whose
+ * copy into fx_prev is skipped (they hold the same bytes); 0 when the cache was not valid. Exact: only ranges found equal are skipped */
+static uint32_t fx_equal;uint32_t vx3dn_spd868_n[2]; /* .870: SPD868 hard-coded on (T868: neutral to +0.1%, exact); the counters kept for VXREG */
 static int fx_same_state(const vx3dn_packet *p) {
  uint32_t k;
+ fx_equal=0;
  if(!vx3dn_state_cache||!fx_prev_ok||fx_prev_gen!=vx3dn_state_gen)return 0;
  for(k=0;k<7;k++) /* v10.234: dword compare (the library memcmp went byte by byte); v10.236: repe cmpsd */
-  if(vx_cmpsd((const char*)p+fx_ranges[k][0],(const char*)&fx_prev+fx_ranges[k][0],(fx_ranges[k][1]-fx_ranges[k][0])>>2))return 0;
- return 1;
+  if(vx_cmpsd((const char*)p+fx_ranges[k][0],(const char*)&fx_prev+fx_ranges[k][0],(fx_ranges[k][1]-fx_ranges[k][0])>>2)){fx_equal=k;return 0;}
+ fx_equal=7;return 1;
 }
 /* v10.429 (diagnostic, for a per-group state cache): what differed from the last packet when the whole-state cache missed, every 8th miss:
  * [mask] counts by which groups differed (bit 0 T textures: the units' surfaces, filters, addressing, mip chains, cube faces, borders;
@@ -497,7 +674,7 @@ static void fx_classify(const vx3dn_packet *p) {
  * misses) sends the texture cache strobe and the texture units' words only (vx3dn_tex_only): setup()'s other words, the program and the
  * layout depend on none of those fields, and the engine holds the last packet's. The compare covers every byte the whole-state cache
  * compares (fx_ranges) but the texture fields' (fx_rest, worked out once). vx3dn_texonly_stat: [0] packets sent so, [1] misses seen. */
-volatile uint32_t vx3dn_texonly=1;uint32_t vx3dn_texonly_stat[2];
+uint32_t vx3dn_texonly_stat[2];
 extern uint32_t vx3dn_tex_only;
 static uint16_t fx_rest[48][2];static int fx_rest_n=-1;
 static void fx_rest_make(void) {
@@ -544,6 +721,12 @@ static int fx_tp_only(const vx3dn_packet *p) { /* .763: 1 textures and program o
  if(fx_rest3_n==-1)fx_rest3_make();
  if(fx_rest2_n<0)return 0;
  vx3dn_tp_stat[1]++;
+ if(fx_rest3_n>=0){ /* .900J (FINDINGS_SINCE_900B S212); .900L hard-coded (T900J: noise on four boards, on as they ran): rest3 (rest2 less Z write, blend, raster) first, then
+  * those three fields: the same answers (rest2 is exactly rest3 and fx_cls_z, which shares no byte with the texture and program classes),
+  * and a packet that misses in rest3 is not scanned twice */
+  for(k=0;k<fx_rest3_n;k++)if(vx_cmpsd((const char*)p+fx_rest3[k][0],(const char*)&fx_prev+fx_rest3[k][0],fx_rest3[k][1]>>2))return 0;
+  for(k=0;k<(int)(sizeof(fx_cls_z)/4);k++)if(vx_cmpsd((const char*)p+fx_cls_z[k][0],(const char*)&fx_prev+fx_cls_z[k][0],fx_cls_z[k][1]>>2))return (vx3dn_setup_lvl&8)?2:0;
+  return 1;}
  for(k=0;k<fx_rest2_n;k++)if(vx_cmpsd((const char*)p+fx_rest2[k][0],(const char*)&fx_prev+fx_rest2[k][0],fx_rest2[k][1]>>2)){r=0;break;}
  if(r)return 1;
  if(!(vx3dn_setup_lvl&8)||fx_rest3_n<0)return 0;
@@ -552,7 +735,7 @@ static int fx_tp_only(const vx3dn_packet *p) { /* .763: 1 textures and program o
 }
 static int fx_tex_only(const vx3dn_packet *p) {
  int k;
- if(!vx3dn_texonly||!vx3dn_state_cache||!fx_prev_ok||fx_prev_gen!=vx3dn_state_gen)return 0;
+ if(!vx3dn_state_cache||!fx_prev_ok||fx_prev_gen!=vx3dn_state_gen)return 0;
  if(p->cb!=sizeof(*p)||p->op!=VX3DN_DRAW||!p->tex.enable)return 0;
  if(fx_rest_n<0)fx_rest_make();
  vx3dn_texonly_stat[1]++;
@@ -564,19 +747,19 @@ static uint32_t fx_inflight,fx_t0; /* v10.285: fx_t0 = when the draw in flight w
  * group's start for the 100 ms limits) read from the VMM's own system-time word (Get_System_Time_Address, the address taken once), not
  * through Get_System_Time, which on Windows 98 also reads the timer chip for the time since the last tick (port I/O, microseconds). The
  * word is the time at the last tick: at most a tick early, so a limit counted from it lasts at most a tick longer. */
-volatile uint32_t vx3dn_fastclock=1;static volatile DWORD *xr_stp;
-static uint32_t xr_now(void) {if(vx3dn_fastclock){if(!xr_stp)xr_stp=Get_System_Time_Address();if(xr_stp)return *xr_stp;}return Get_System_Time();}
+static volatile DWORD *xr_stp;
+static uint32_t xr_now(void) {{if(!xr_stp)xr_stp=Get_System_Time_Address();if(xr_stp)return *xr_stp;}return Get_System_Time();}
 /* v10.291 (board, v10.290 at 16 bpp: VXSTEN's run lost about 32 stencil draws with 2 groups not finished, and VXDX7's draw after the
  * hang recovery hung too): what each packet of a group was, kept for the group in flight, and for the last group that did not finish
  * (vx3dn_hang, TEXDBG 0xE0 + n reads packet n). Per packet: [0] op | target format << 8 | depth format << 16 | vertices (255 at most)
  * << 24; [1] z enable | z write << 1 | z func << 4 | blend << 8 | textured << 9 | units << 10 | primitive << 12 | dither << 16 |
- * stencil << 17 | alpha func << 20 | program instructions << 24; [2] stencil word 1; [3] stencil word 2; [4] write mask; [5] its words */
+ * stencil << 17 | four units << 19 (.877) | alpha func << 20 | program instructions << 24; [2] stencil word 1; [3] stencil word 2; [4] write mask; [5] its words */
 static uint32_t fx_sum[32][6],fx_nsum,fx_fly[32][6],fx_nfly; /* v10.365: 32 (a batch's packets) */
 uint32_t vx3dn_hang[16][6],vx3dn_hang_n,vx3dn_hang_count,vx3dn_hang_status;
 static void fx_note(const vx3dn_packet *p,uint32_t words) {
  uint32_t *d;if(fx_nsum>=32)return;d=fx_sum[fx_nsum++];
  d[0]=(p->op&0xFF)|((p->target.format&0xFF)<<8)|((p->depth.format&0xFF)<<16)|((p->vertex_count>255?255:p->vertex_count)<<24);
- d[1]=(p->z_enable&1)|((p->z_write&1)<<1)|((p->z_func&15)<<4)|((p->blend&1)<<8)|((p->tex.enable&1)<<9)|((p->stages.units&3)<<10)|((p->ext.prim&15)<<12)|
+ d[1]=(p->z_enable&1)|((p->z_write&1)<<1)|((p->z_func&15)<<4)|((p->blend&1)<<8)|((p->tex.enable&1)<<9)|((p->stages.units>3?3UL:p->stages.units&3)<<10)|(p->stages.units>3?0x80000UL:0) /* .877 (REVIEW_877A 2): four units: 3 and bit 19 */|((p->ext.prim&15)<<12)|
   ((p->ext.dither&1)<<16)|((p->ext.stencil&3)<<17)|((p->raster.alpha_func&15)<<20)|((p->shader.count&0xFF)<<24);
  d[2]=p->ext.stencil_w1;d[3]=p->ext.stencil_w2;d[4]=p->write_mask;d[5]=words;
 }
@@ -599,7 +782,9 @@ static void stall_note(uint32_t st) {
  vx3dn_stall[n][4]=Get_System_Time();vx3dn_stall[n][5]=(uint32_t)ring;vx3dn_stall[n][6]=vx3dn_stall_n;vx3dn_stall[n][7]=fx_pend;
  base=(a&~3UL)-STALL_BEFORE*4UL;
  for(k=0;k<STALL_W;k++){uint32_t w=base+k*4;
-  vx3dn_stall_w[n][k]=(ring?fx_in_ring(w):(vx3dn_cmd_off&&vx_status.fb_linear&&w>=vx3dn_cmd_off&&w+4<=vx3dn_cmd_off+VX3DN_CMD_BYTES-256UL))?fx_rd(w):0xDEADDEADUL;}
+  /* .849 (REVIEW_848C 22a): the window's test without a wrap (a 43C under 3,584 or of FFFFFFFF wrapped base and w + 4: fx_rd read the page
+   * before the frame buffer's mapping, in ring 0, on the hang path); no window for a fetcher that reads FFFFFFFF (off the bus) */
+  vx3dn_stall_w[n][k]=(a!=0xFFFFFFFFUL&&(ring?fx_in_ring(w):(vx3dn_cmd_off&&vx_status.fb_linear&&w>=vx3dn_cmd_off&&w-vx3dn_cmd_off<=VX3DN_CMD_BYTES-256UL-4UL)))?fx_rd(w):0xDEADDEADUL;}
 }
 static int ring_map(void);
 uint32_t VX3DN_peek(uint32_t reg) {if((reg&3UL)||reg>0x1FFCUL)return 0;if(!mapped&&!ring_map())return 0xEEEEEEEEUL;return read_mmio(0,reg);} /* .612: a register read for VXREG's list (TEXDBG BC 400h); .613: the registers mapped first (the .612 list on a clean start read address 0, the 3D layer not yet used) */
@@ -627,13 +812,13 @@ static int fx_ring,fx_gring;uint32_t vx3dn_ring_stat[3]; /* XP's ring: starts, k
 uint32_t vx3dn_rf_stat[6]; /* v10.387: [4] kicks written again, [5] of them the fence then came */ /* fences put; retires with the engine idle before the fence came (then waited for); hangs in the ring; ring turned off after a hang */
 static int fx_ring_dead,fx_rfenced;uint32_t fx_seq; /* .532: public (the emulator's B1 test reads it) */static uint32_t fx_rkicks,fx_rreason,fx_2d[14],fx_trace[64][10],fx_tn,fx_gtgt,fx_gdep;
 static const uint32_t fx_2d_reg[14]={0x04,0x08,0x14,0x1C,0x30,0x48,0x58,0x5C,0x20,0x4C,0x0C,0x10,0x40,0x18}; /* v10.453: + 18, the source position of the ring's copies (ACCEL_D3D_RINGBLT) */
-extern volatile uint32_t vx3dn_flip_ring;extern uint32_t vx3dn_fr_stat[8];extern int vx3dn_fr_pend;uint32_t vx3dn_rhang_disp[18];
+extern uint32_t vx3dn_fr_stat[8];extern int vx3dn_fr_pend;uint32_t vx3dn_rhang_disp[18];
 uint32_t vx3dn_rhang[2][6],vx3dn_rhang_trace[64][10],vx3dn_rhang_words[1024],vx3dn_rhang_wn[4],vx3dn_rhang_ok; /* v10.386: [0-511] the group after the fence, [512-1023] the fence's group; wn: their words and starts */
 static uint32_t fx_fence_read(void) {uint32_t a=vx_status.fb_linear+FX_FENCE_OFF;return hda&&hda->bpp==16?*(volatile uint16_t*)a:(*(volatile uint32_t*)a&0xFFFFUL);}
 static void fx_2d_back(void) {uint32_t k;if(!fx_rfenced)return;for(k=0;k<14;k++)write_mmio(0,fx_2d_reg[k],fx_2d[k]);fx_rfenced=0;}
 static int fx_2d_dirty;
 static void fx_2d_restore(void) {uint32_t k;if(!fx_rfenced)return;for(k=0;k<14;k++)write_mmio(0,fx_2d_reg[k],fx_2d[k]);fx_2d_dirty=1;}
-static void fx_park_forget(void) {fx_ring=0;fx_2d_dirty=0;if(xr_state==2)xr_state=1;}
+static void fx_park_forget(void) {fx_ring=0;fx_2d_dirty=0;xr_lap=0;if(xr_state==2)xr_state=1;} /* .849 (17 small): xr_lap cleared after a reset (a needless room check and retire) */
 #include "vx_ring.h"
 uint32_t vx3dn_xr_unit[VX_XR_UNIT_N]; /* .504: the ring's cache work by unit (vx_ring.h) */
 /* v10.393: the ring tape (vx_ring.h): the hung ring's words and groups, kept at the first hang for VXRING's replay (op 11) */
@@ -643,30 +828,34 @@ static vx_tape tape;
  * late, 11 the fences' 2D registers put back, 12 flip (vx855_flip.c), 13 2D submit (op, vx855_2d.c), 14 cursor move, 15 Lock or CPU
  * access (VX2D_access), 16 the engine idle wait done (polls / 16) */
 static uint32_t ev_ring[128][2],ev_n;
-void VX3DN_ev(uint32_t type,uint32_t arg) {uint32_t k=ev_n++&127;ev_ring[k][0]=cs_tsc();ev_ring[k][1]=type|(arg<<8);}
+static uint32_t ev_take(volatile uint32_t *p); /* .885 (CRITIQUE_884 R10-224f): lock xadd (two threads took one slot) */
+#pragma aux ev_take = "mov eax,1" "lock xadd [edx],eax" parm [edx] value [eax] modify exact [eax];
+void VX3DN_ev(uint32_t type,uint32_t arg) {const unsigned long f=VX_irq_save();const uint32_t k=ev_take(&ev_n)&127;ev_ring[k][0]=cs_tsc();ev_ring[k][1]=type|(arg<<8);VX_irq_restore(f);} /* .900L (R18_900K M02 B6): the slot taken and both words written with interrupts off: a reader with them off (tape_capture) sees whole entries */
 static void tape_capture(uint32_t st,uint32_t f) {
  uint32_t n=fx_rkicks<64?fx_rkicks:64,k,first,end,s0,j;
  if(n>fx_tn)n=fx_tn;if(!n||!vx_status.fb_linear)return;
  end=fx_trace[(fx_tn-1)&63][2]+0x10;
- for(k=0;k<n;k++){uint32_t *e=fx_trace[(fx_tn-n+k)&63];if(end-e[1]<=VX_TAPE_WORDS*4UL&&(fx_in_ring(e[1])?fx_in_ring(end-4):e[1]>=vx3dn_cmd_off+256UL))break;} /* the earliest group that fits */
+ /* .900L (R18_900K M02 B5): only the latest groups of the ring's current lap (each one's start above the one before's): a group from
+  * the lap before can lie inside the range by its address while its words have been written over */
+ {uint32_t lap=1;while(lap<n&&fx_trace[(fx_tn-1-lap)&63][1]<fx_trace[(fx_tn-lap)&63][1])lap++; /* (strictly below: a group that began where a later one begins was written over by it) */if(lap<n){k=n-lap;}else k=0;}
+ for(;k<n;k++){uint32_t *e=fx_trace[(fx_tn-n+k)&63];if(end-e[1]<=VX_TAPE_WORDS*4UL&&(fx_in_ring(e[1])?fx_in_ring(end-4):e[1]>=vx3dn_cmd_off+256UL))break;} /* the earliest group that fits */
  if(k==n)return;first=fx_tn-n+k;n-=k;s0=fx_trace[first&63][1];
- memset(&tape,0,sizeof(tape));tape.magic=VX_TAPE_MAGIC;tape.version=1;tape.captured=1;tape.cmd_off=vx3dn_cmd_off;tape.block_end=vx3dn_cmd_off+FX_BLOCK_BYTES;
+ memset(&tape,0,sizeof(tape));tape.magic=VX_TAPE_MAGIC;tape.version=3; /* .850 (26b): 3, the structure's third form (events v2.4, mode v2.5) */tape.captured=1;tape.cmd_off=vx3dn_cmd_off;tape.block_end=vx3dn_cmd_off+FX_BLOCK_BYTES;
  if(fx_in_ring(s0)){tape.cmd_off=XR_GPU;tape.block_end=XR_GPU+XR_BYTES;} /* v10.402: XP's ring (flags 8): its GPU addresses */
  tape.start=s0;tape.words=(end-s0)/4;tape.ngroups=n;tape.bpp=hda?hda->bpp:0;tape.status=st;tape.r440=read_mmio(0,0x440);tape.fence=f;tape.boot_ms=Get_System_Time();
  tape.ring_kicks=fx_rkicks;tape.flags=(k?1UL:0)|(fx_rkicks>n?2UL:0)|(fx_rfenced?4UL:0)|(fx_in_ring(s0)?8UL:0);tape.fence_off=FX_FENCE_OFF; /* 1: not from the first group kept, 2: not from the ring's first group, 4: fenced */
  for(j=0;j<n;j++){uint32_t *e=fx_trace[(first+j)&63];tape.group[j][0]=e[1];tape.group[j][1]=e[2];tape.group[j][2]=e[3];tape.group[j][3]=e[0]&0xFFFFUL;}
  for(j=0;j<tape.words;j++)tape.w[j]=fx_rd(s0+j*4);
  if(hda){tape.mode_w=hda->width;tape.mode_h=hda->height;tape.mode_pitch=hda->pitch;}
- {uint32_t m=ev_n<128?ev_n:128;tape.nev=m;tape.ev_tsc_hang=cs_tsc();for(j=0;j<m;j++){tape.ev[j][0]=ev_ring[(ev_n-m+j)&127][0];tape.ev[j][1]=ev_ring[(ev_n-m+j)&127][1];}}
+ {const unsigned long fl=VX_irq_save();const uint32_t en=ev_n;uint32_t m=en<128?en:128;tape.nev=m;tape.ev_tsc_hang=cs_tsc();for(j=0;j<m;j++){tape.ev[j][0]=ev_ring[(en-m+j)&127][0];tape.ev[j][1]=ev_ring[(en-m+j)&127][1];}VX_irq_restore(fl);} /* .900L (M02 B6): one count, read with interrupts off */
 }
-uint32_t VX3DN_tape(uint32_t op,const void *in,uint32_t in_bytes,void *out,uint32_t out_bytes) { /* 0 read (out: vx_tape), 1 put one back */
- if(op==0){uint32_t n=out_bytes<sizeof(tape)?out_bytes:sizeof(tape);if(!out||n<(uint32_t)((char*)&tape.nev-(char*)&tape))return 87;cs_enter();memcpy(out,&tape,n);cs_leave();return 0;} /* v10.396: an older program's shorter tape too */
- if(op==1){const vx_tape *t=(const vx_tape*)in;uint32_t j;
-  if(!t||in_bytes<(uint32_t)((const char*)&t->nev-(const char*)t)||t->magic!=VX_TAPE_MAGIC||t->cmd_off!=vx3dn_cmd_off||!vx3dn_cmd_off||t->words>VX_TAPE_WORDS||!t->ngroups||t->ngroups>VX_TAPE_GROUPS||
-     t->start<vx3dn_cmd_off+256UL||t->start>vx3dn_cmd_off+FX_BLOCK_BYTES||t->words*4>vx3dn_cmd_off+FX_BLOCK_BYTES-t->start)return 13;
-  /* .729 (review of .723, #11): every bound tested without a sum that can wrap (start + words * 4 and group + 0x10 could pass past 4 GB) */
-  for(j=0;j<t->ngroups;j++)if(t->group[j][0]<t->start||t->group[j][1]<t->group[j][0]||t->group[j][1]>t->start+t->words*4-0x10UL)return 13;
-  cs_enter();memset(&tape,0,sizeof(tape));memcpy(&tape,t,in_bytes<sizeof(tape)?in_bytes:sizeof(tape));tape.captured=2;cs_leave();return 0;}
+/* .816 (review): op 1 (put a tape back) deleted: nothing read a put-back tape (the replay, VXRING op 11, is refused), and it read the
+ * caller's memory twice. op 0 copies the tape under the lock into a snapshot and gives it out after (the caller's memory may page in) */
+uint32_t VX3DN_tape(uint32_t op,const void *in,uint32_t in_bytes,void *out,uint32_t out_bytes) { /* 0 read (out: vx_tape) */
+ static vx_tape snap;static volatile int snap_busy;(void)in;(void)in_bytes;
+ if(op==0){uint32_t n=out_bytes<sizeof(tape)?out_bytes:sizeof(tape);if(!out||n<(uint32_t)((char*)&tape.nev-(char*)&tape))return 87;
+  {unsigned long f0=VX_irq_save();const int was=snap_busy;snap_busy=1;VX_irq_restore(f0);if(was)return 170;} /* .849 (18b B13): one reader of the snapshot at a time (it is copied out after the lock is let go) */
+  cs_enter();memcpy(&snap,&tape,n);cs_leave();memcpy(out,&snap,n);snap_busy=0;return 0;} /* v10.396: an older program's shorter tape too */
  return 1;
 }
 static void fx_ring_hang(uint32_t st) {
@@ -678,7 +867,7 @@ static void fx_ring_hang(uint32_t st) {
   vx3dn_rhang[0][0]=st;vx3dn_rhang[0][1]=read_mmio(0,0x440);vx3dn_rhang[0][2]=f;vx3dn_rhang[0][3]=fx_seq&0xFFFFUL;vx3dn_rhang[0][4]=Get_System_Time()-fx_t0;vx3dn_rhang[0][5]=fx_rkicks;
   {extern uint32_t VX2D_mmio_read(uint32_t);unsigned long fl=VX_irq_save();unsigned char o4=inp(0x3D4);uint32_t t0,l0;outp(0x3D4,0x32);vx3dn_rhang_disp[0]=inp(0x3D5);outp(0x3D4,o4);VX_irq_restore(fl); /* .686: the display at the first hang: CR32, IGA1's line twice 2 ms apart, the ring-flip arm */
    l0=(uint32_t)VX2D_mmio_read(0x1290UL);t0=Get_System_Time();{uint32_t i;for(i=0;i<20000UL&&(uint32_t)(Get_System_Time()-t0)<2UL;i++)(void)inp(0x3DA);}
-   vx3dn_rhang_disp[1]=l0;vx3dn_rhang_disp[2]=(uint32_t)VX2D_mmio_read(0x1290UL);vx3dn_rhang_disp[3]=vx3dn_flip_ring;vx3dn_rhang_disp[4]=vx3dn_fr_stat[0];vx3dn_rhang_disp[5]=vx3dn_fr_pend;
+   vx3dn_rhang_disp[1]=l0;vx3dn_rhang_disp[2]=(uint32_t)VX2D_mmio_read(0x1290UL);vx3dn_rhang_disp[3]=1;vx3dn_rhang_disp[4]=vx3dn_fr_stat[0];vx3dn_rhang_disp[5]=vx3dn_fr_pend;
    /* .686 (second opinion: which of the flip's two blank waits holds the regulator; are the blank pulses still coming): over up to 100 ms,
     * before the retire: IGA1's blank (3DA bit 3) changes counted, the address-flip status (MMIO 204h) and the fence before and after;
     * and the flip side's CR32 counters (set, cleared, CPU flips after ring flips). The loop is also bounded by its count of port reads. */
@@ -731,7 +920,7 @@ static void fx_ring_hang(uint32_t st) {
  * [69] their kicks written again, [70] those never done, [71] done after the kick was written again. [8] counts 444 bit 31 read clear
  * with nothing in flight (v10.405: no longer a restart, XP has none). 43C is read until two reads agree (VIA's Linux driver: a single read is sometimes wrong). A first start
  * that does not reach its pause in the ring is tried once more with SR6C bit 7 (the table's write protection) set after the entries. */
-extern uint32_t sv_wait_pub;static uint32_t sv_wait;
+extern uint32_t sv_wait_pub; /* .849: sv_wait (the batch's own, reset per call) gone: sv_wait_pub */
 unsigned long fx_cpuid1_ebx(void);
 #pragma aux fx_cpuid1_ebx = 0xB8 0x01 0x00 0x00 0x00 0x0F 0xA2 0x89 0xD8 value [eax] modify exact [eax ebx ecx edx];
 void xr_clflush(unsigned long a);
@@ -744,6 +933,9 @@ static uint32_t xr_alloc,xr_pte[XR_PAGES_MAX+1],xr_ls=64;static int xr_flushmode
 /* v10.466 (review): xr_rp_ok says whether two reads agreed; after 8 that did not, the value is not taken as the fetcher's position */
 static uint32_t xr_rp_ok(int *ok) {uint32_t a=read_mmio(0,0x43C),b,n;*ok=0;for(n=0;n<8;n++){b=read_mmio(0,0x43C);if(a==b){*ok=1;break;}a=b;}return a;}
 static uint32_t xr_rp(void) {int ok;return xr_rp_ok(&ok);}
+/* .900L (R18_900K M02 B3): for a progress test: a reading whose reads never agreed is no movement (the last position kept), so an unstable
+ * fetcher no longer counts as progress (the 100 ms test took the 4 s path) */
+static uint32_t xr_rp_st(uint32_t last) {int ok;const uint32_t v=xr_rp_ok(&ok);return ok?v:last;}
 static void xr_off(uint32_t why) {xr_state=-1;vx3dn_xr_stat[0]=0;vx3dn_xr_stat[1]=why;}
 /* The ring's entries keep bit 25 (snoop) clear: the engine reads memory, not the CPU's caches (board, v10.408). */
 /* v10.411 (board, v10.410: the flush 7.5 of 60 microseconds a packet, 15.4 a kick): ACCEL_D3D_XPRING_NT (default 1, needs SSE2): a group
@@ -772,7 +964,7 @@ static void xr_flush(uint32_t lo,uint32_t hi) { /* ring offsets lo..hi out of th
   if(d&(1UL<<19)){xr_ls=((fx_cpuid1_ebx()>>8)&0xFFUL)*8UL;if(xr_ls<32||xr_ls>256||(xr_ls&(xr_ls-1)))xr_ls=32;xr_flushmode=(d&(1UL<<26))?1:3;}else xr_flushmode=2;
   vx3dn_xr_stat[11]=(uint32_t)xr_flushmode|(xr_ls<<8);}
  if(xr_flushmode==2){unsigned long f=VX_irq_save();xr_wbinvd();VX_irq_restore(f);vx3dn_xr_unit[VX_XR_UNIT_WBINVD]++;return;}
- {uint32_t a=(xr_lin+lo)&~(xr_ls-1),e=xr_lin+hi;for(;a<e;a+=xr_ls){xr_clflush(a);vx3dn_xr_unit[VX_XR_UNIT_LINES]++;}}
+ {uint32_t a=(xr_lin+lo)&~(xr_ls-1),e=xr_lin+hi,nl=0;for(;a<e;a+=xr_ls){xr_clflush(a);nl++;}vx3dn_xr_unit[VX_XR_UNIT_LINES]+=nl;} /* .849 (22n): the line count added once */
  if(xr_flushmode==1)xr_mfence();else publish();
 }
 /* v10.403 (board, v10.402: both first starts stayed idle, 43C 0, 444 000801FF): the first start tries the forms below in turn until
@@ -797,7 +989,8 @@ static void xr_table(void) { /* SR6C bit 7 (the table's write protection, VIA's 
  t[XR_IDX0-1]=xr_entry(XR_PAGES);for(k=0;k<XR_PAGES;k++)t[XR_IDX0+k]=xr_entry(k);for(k=0;k<4;k++)t[XR_IDX0+XR_PAGES+k]=xr_entry(XR_PAGES);
  publish();(void)t[XR_ENTRIES-1];
 }
-static int xr_table_ok(void) {volatile uint32_t *t=(volatile uint32_t*)(vx_status.fb_linear+vx3dn_gart_off);return t[XR_IDX0]==xr_entry(0)&&t[XR_IDX0+XR_PAGES-1]==xr_entry(XR_PAGES-1);}
+static int xr_table_ok(void) {volatile uint32_t *t=(volatile uint32_t*)(vx_status.fb_linear+vx3dn_gart_off);uint32_t k; /* .816 (review): every entry, not the first and last (a table written over in the middle passed) */
+ for(k=0;k<XR_PAGES;k++)if(t[XR_IDX0+k]!=xr_entry(k))return 0;return 1;}
 static int xr_srs_ok(void) {
  unsigned long f=VX_irq_save();unsigned char old=inp(0x3C4),a,b,c;
  a=sr(0x6A);b=sr(0x6B);c=sr(0x6C);outp(0x3C4,old);VX_irq_restore(f);
@@ -869,11 +1062,25 @@ static int xr_quiet(uint32_t *st) {
  * it gives up after 100 ms with neither the fetcher's position (43C) nor the fence moving, and after 2 s in all. vx3dn_rp_stat: [0]
  * waits that went past 100 ms on progress, [1] the longest wait (ms). */
 volatile uint32_t vx3dn_ringprog=1;uint32_t vx3dn_rp_stat[2],vx3dn_rp_hist[6]; /* v10.467: the waits by length: 0-1, 2-10, 11-50, 51-100, 101-500, 501+ ms */
+/* .831 (board, N19MON on .830: VXCRACK v3.5 N19's 300 full-screen layers in one group; the VX800's first "ring hang" came 600 ms after its
+ * only kick, and its fence then MOVED ON BY ITSELF, as the VX855's did 401 ms after: the engine was still drawing). The waits judged
+ * progress by the fetcher's position (43C) and the fence only: once a group's words are read the fetcher stands still while the engine
+ * fills, and after 100 ms (or 2 s in all) a live draw was taken for a hang, reset, and 3D given up (the cursor band came with the reset).
+ * Now the drawing units' busy bits (400h & 0x101FE3: every unit but the fetcher, xr_quiet) count as progress too, up to VX3DN_BUSY_MS
+ * in all; the 100 ms rule stays for a fetcher stopped with the units idle (a lost kick). A real hang is now found after VX3DN_BUSY_MS. */
+/* (VX3DN_BUSY_MS, VX3DN_DRAWING: vx_native3d.h since .849) */
+uint32_t vx3dn_busy_ext[3]; /* .831: waits carried past 100 ms by the drawing units' busy bits alone: [0] the ring, [1] the one-shot idle wait, [2] ring flips */
 static int xr_wait_b(uint32_t *st);
 static int xr_wait(uint32_t *st) {uint32_t o=vx_smp_ph;int r;vx_smp_ph=VX_SMP_PH_WAIT;r=xr_wait_b(st);vx_smp_ph=o;return r;} /* .520 */
+/* .900L (S238, R18_900K M01ge S2; fixed on .900M: T900L noise on every row, T900G's rule): the wait's clock from VMM's time word (xr_now: a
+ * memory read) instead of Get_System_Time (the timer chip by port reads); the 3 ms kick retry compared on the same clock its start was
+ * read on (t0 is xr_now's then: whole milliseconds, so 3 to 4 ms) */
+#define XRW_NOW() xr_now()
 static int xr_wait_b(uint32_t *st) { /* the last group kicked done: the fence at it (or no fence) and the fetcher paused */
- uint32_t t0=Get_System_Time(),want=fx_seq&0xFFFFUL,n,stable=0,t2=VX_tsc(),dw,rk=0,tp=t0,lrp=0,lfe=0,ext=0;int q,r=0;
- if(vx3dn_ringprog){lrp=xr_rp();lfe=fx_rfenced?fx_fence_read():0;}
+ /* .900J (FINDINGS_SINCE_900B S210, live A/B): the clock, the read pointer and the fence taken only at the first timeout check (poll
+  * 15), not before the first polls: a fast retire (most of them) paid three Get_System_Time calls and two MMIO reads. The limits count
+  * from that check (16 quiet-register polls later: microseconds) */
+ uint32_t t0=0,want=fx_seq&0xFFFFUL,n,stable=0,t2=VX_tsc(),dw,rk=0,tp=t0,lrp=0,lfe=0,ext=0;int q,r=0,tset=0; /* .900J (S210); .900L hard-coded (T900J: noise on four boards, on as they ran) */
  for(n=0;;n++){q=xr_quiet(st);if(q<0)break;
   if(q>0&&(!fx_rfenced||fx_fence_read()==want)){if(++stable>=2){if(q==2){vx3dn_xr_stat[12]++;vx3dn_xr_cr_pause=1;}r=1;break;}}else stable=0;
   /* v10.405: a group after a wrap whose fence does not come with every engine idle: its kick written again once (the count tells) */
@@ -883,16 +1090,17 @@ static int xr_wait_b(uint32_t *st) { /* the last group kicked done: the fence at
    * that end the wait); the fence is tested now. And on the VX900 a pause address written again lets a fetcher standing at that
    * pause go on (there the pause holds until the next pause write and is only met by reading up to it; the VX800 and VX855 compare
    * the position), so on the VX900 a kick is never written twice. */
-  if(xr_wrapgrp&&!rk&&q>0&&fx_rfenced&&!vx3dn_chip900&&fx_fence_read()!=want&&(uint32_t)(Get_System_Time()-t0)>=3){uint32_t pz=xr_pend-0x10;rk=1;vx3dn_xr_stat[69]++;
+  if(xr_wrapgrp&&!rk&&q>0&&fx_rfenced&&!vx3dn_chip900&&tset&&fx_fence_read()!=want&&(uint32_t)(XRW_NOW()-t0)>=3){uint32_t pz=xr_pend-0x10;rk=1;vx3dn_xr_stat[69]++;
    vx3dn_xr_stat2[3]=xr_rp();vx3dn_xr_stat2[4]=read_mmio(0,0x444);vx3dn_xr_stat2[5]=read_mmio(0,0x400);
    write_mmio(0,0x41C,0x00100000UL);write_mmio(0,0x420,0x64000000UL|(pz&0xFFFFFFUL));write_mmio(0,0x420,0x65000000UL|(pz>>24));}
-  if(!(n&15)){uint32_t now=Get_System_Time();
+  if(!tset){if((n&15)==15){t0=tp=XRW_NOW();tset=1;if(vx3dn_ringprog){lrp=xr_rp();lfe=fx_rfenced?fx_fence_read():0;}}continue;} /* .900J (S210) */
+  if(!(n&15)){uint32_t now=XRW_NOW();
    if(!vx3dn_ringprog){if((uint32_t)(now-t0)>=100)break;}
-   else if((uint32_t)(now-tp)>=100){uint32_t rp=xr_rp(),fe=fx_rfenced?fx_fence_read():0;
-    if((uint32_t)(now-t0)<2000UL&&(rp!=lrp||fe!=lfe)){if(!ext){ext=1;vx3dn_rp_stat[0]++;}lrp=rp;lfe=fe;tp=now;}else break;}}}
- {uint32_t ms=Get_System_Time()-t0;if(ms>vx3dn_rp_stat[1])vx3dn_rp_stat[1]=ms;vx3dn_rp_hist[ms<=1?0:ms<=10?1:ms<=50?2:ms<=100?3:ms<=500?4:5]++;}
+   else if((uint32_t)(now-tp)>=100){uint32_t rp=xr_rp_st(lrp),fe=fx_rfenced?fx_fence_read():0;
+    if((uint32_t)(now-t0)<VX3DN_BUSY_MS&&(rp!=lrp||fe!=lfe||VX3DN_DRAWING(*st))){if(!ext){ext=1;vx3dn_rp_stat[0]++;}if(rp==lrp&&fe==lfe)vx3dn_busy_ext[0]++;lrp=rp;lfe=fe;tp=now;}else break;}}} /* .831: the units' busy bits too, VX3DN_BUSY_MS in all (was 2 s) */
+ {uint32_t ms=tset?XRW_NOW()-t0:0;if(ms>vx3dn_rp_stat[1])vx3dn_rp_stat[1]=ms;vx3dn_rp_hist[ms<=1?0:ms<=10?1:ms<=50?2:ms<=100?3:ms<=500?4:5]++;}
  if(xr_wrapgrp){xr_wrapgrp=0;if(r)vx3dn_xr_stat[rk?71:68]++;else vx3dn_xr_stat[70]++;}
- dw=(VX_tsc()-t2)>>8;sv_wait+=dw;sv_wait_pub+=dw;
+ dw=(VX_tsc()-t2)>>8;sv_wait_pub+=dw;
  return r;
 }
 static void xr_stop(void) {
@@ -908,9 +1116,11 @@ static void xr_reset_engine(void) {
  if(ok){vx3dn_rec[0]++;vx3dn_forget();}else{vx3dn_rec[1]++;rec_fail();}
 }
 static void fr_gone(void); /* .532 (B1, below) */
+static uint32_t vbw_epoch; /* .900L (M03 B4): defined below (its 0xFFFFFFFF start) */
 static int xr_start(void) { /* s3ginv 0xBB370 */
  volatile uint32_t *w=(volatile uint32_t*)xr_lin;uint32_t p,pause,k,st=0;unsigned long f;
- fr_gone(); /* .532 (review of .530, B1): a ring flip queued before this start whose fence never came is lost, not run (the ring is rebuilt
+ fr_gone(); vbw_epoch=0xFFFFFFFFUL; /* .900L (R18_900K M03 B4): a blank-wait block queued before this start is gone with the ring's words: the flip it was for waits again (the next packet queues it again or the CPU waits); it counted as done */
+ /* .532 (review of .530, B1): a ring flip queued before this start whose fence never came is lost, not run (the ring is rebuilt
   * from its start, its words discarded; newer fences would pass its number) */
  if(!xr_srs_ok()||!xr_table_ok()){xr_table();vx3dn_xr_stat[9]++;
   if(!xr_srs()){write_mmio(0,0x41C,0x00100000UL);write_mmio(0,0x420,0x680A0000UL);fx_ring=0;fx_rfenced=0;fx_pend=0xFFFFFFFFUL;xr_off(VX_XR_OFF_TLBFLUSH);return 0;}} /* v10.426 (review M08): as a failed start */
@@ -953,7 +1163,7 @@ static int xr_start(void) { /* s3ginv 0xBB370 */
   vx3dn_xr_stat[20]=s;vx3dn_xr_stat[21]=c;vx3dn_xr_stat[22]=q;vx3dn_xr_stat[24]=read_mmio(0,0x440);vx3dn_xr_stat[25]=read_mmio(0,0x45C);vx3dn_xr_stat[26]=read_mmio(0,0x464);xr_tested=1;
   if(xr_try<6){uint32_t *r=&vx3dn_xr_stat[30+5*xr_try];r[0]=s|(xr_variant<<28);r[1]=c;r[2]=q;r[3]=vx3dn_xr_stat[25];r[4]=vx3dn_xr_stat[26];vx3dn_xr_stat[61]=xr_try+1;}
   if(!ok){write_mmio(0,0x41C,0x00100000UL);write_mmio(0,0x420,0x680A0000UL);fx_ring=0;fx_rfenced=0;xr_state=1;
-   if(s&0x101FF3UL)xr_reset_engine();
+   if(s&RESET_IDLE_MASK)xr_reset_engine(); /* .853 (REVIEW_852B 43b): the reset's full mask (bit 2, the 2D engine, too) */
    if(xr_variant&4)xr_vq(0);
    fx_pend=0xFFFFFFFFUL;
    if(++xr_try<6&&!fault){xr_variant=xr_forms[xr_try];xr_table();if(!xr_srs()){xr_variant=0;vx3dn_xr_stat[60]=0xFF;xr_off(VX_XR_OFF_TLBFLUSH);return 0;}if(xr_variant&8)xr_claim(); /* v10.426 (review M08) */xr_tested=0;xr_ran=0;return xr_start();} /* the next form */
@@ -969,12 +1179,12 @@ static int xr_retire(int reset,int stop) {
  fx_inflight=0;
  t=PT();idle=xr_wait(&st);LAT(&vx3dn_lat[2],PT()-t);XP_ADD(6,t);vx3dn_xr_prof[11]++;
  if(!idle){
-  vx3dn_fetch_stat[3]++;last_status=st;hang_note(st,fx_fly,fx_nfly);vx3dn_xr_stat[13]++;vx3dn_xr_stat[14]=xr_rp();vx3dn_xr_stat[15]=read_mmio(0,0x444);vx3dn_xr_stat[27]=read_mmio(0,0x440);vx3dn_xr_stat[28]=read_mmio(0,0x45C);vx3dn_xr_stat[29]=xr_pend;
+  vx3dn_fetch_stat[3]++;last_status=st;fail_owner=fx_owner;fail_owner_set=1; /* .849 (22f): the group's sender */hang_note(st,fx_fly,fx_nfly);vx3dn_xr_stat[13]++;vx3dn_xr_stat[14]=xr_rp();vx3dn_xr_stat[15]=read_mmio(0,0x444);vx3dn_xr_stat[27]=read_mmio(0,0x440);vx3dn_xr_stat[28]=read_mmio(0,0x45C);vx3dn_xr_stat[29]=xr_pend;
   {int was=rec_ring_hung; /* .695: a late finish puts back the mark as it was (an earlier real hang keeps it) */
   fx_ring_hang(st);
-  if(fx_rfenced&&fx_fence_read()==(fx_seq&0xFFFFUL)&&read_mmio(0,0x400)!=0xFFFFFFFFUL){ /* .694 (review of .693): the work finished while the hang record sampled (up to
+  if(fx_rfenced&&fx_fence_read()==(fx_seq&0xFFFFUL)&&read_mmio(0,0x400)!=0xFFFFFFFFUL&&xr_quiet(&st)>0){ /* .849 (REVIEW_848C 16c): quiet too, as the normal wait (the fence alone let the 2D restore and a stop run under the fetcher's tail) */ /* .694 (review of .693): the work finished while the hang record sampled (up to
    * about 200 ms): a slow group, not a hang. The ring stays on; the record stays for VXD3DMON (vx3dn_xr_late counts these) */
-   fx_ring_dead=0;rec_ring_hung=was;vx3dn_xr_late++;
+   fx_ring_dead=0;rec_ring_hung=was;vx3dn_xr_late++;fail_owner=0;fail_owner_set=0; /* .849 (review): a late finish strikes nobody */
    if(fx_rfenced){fx_2d_restore();vx3dn_xr_prof[9]++;}
    if(stop)xr_stop();
    last_status=st;rec_good++;return 1;}}
@@ -999,7 +1209,7 @@ static int fx_retire_xb(int reset,int stop) { /* XP's ring: xr_retire; a one-sho
  t=PT();idle=fetch_idle(&st);LAT(&vx3dn_lat[2],PT()-t); /* v10.321 */
  write_mmio(0,0x41C,0x00100000UL);write_mmio(0,0x420,0x680A0000UL);
  if(!idle) {
-  vx3dn_fetch_stat[3]++;last_status=st;hang_note(st,fx_fly,fx_nfly); /* v10.291 */
+  vx3dn_fetch_stat[3]++;last_status=st;fail_owner=fx_owner;fail_owner_set=1; /* .849 (22f): the group's sender */hang_note(st,fx_fly,fx_nfly); /* v10.291 */
   if(reset) {
    unsigned long f;unsigned char old,unlock;int ok;
    f=VX_irq_save();old=inp(0x3C4);unlock=sr(0x10);sw(0x10,(unsigned char)(unlock|1));outp(0x3C4,old);VX_irq_restore(f);
@@ -1024,29 +1234,45 @@ uint32_t vx3dn_rt_stat[4]; /* v10.418: retires of work in flight: [0] for a CPU 
  * their time (TSC / 256). TEXDBG BC CA reads causes 0-5's counts, CB their times. */
 volatile uint32_t vx3dn_rt_why;uint32_t vx3dn_rt_cause[8][2];
 static void rt_note(uint32_t t) {uint32_t w=vx3dn_rt_why<8?vx3dn_rt_why:0;vx3dn_rt_stat[0]++;vx3dn_rt_stat[1]+=(PT()-t+128)>>8;vx3dn_rt_cause[w][0]++;vx3dn_rt_cause[w][1]+=(PT()-t+128)>>8;}
-int VX3DN_retire_inflight(void) {if(fx_inflight){uint32_t t=PT();VX3DN_ev(5,0);(void)fx_retire(1);rt_note(t);}vx3dn_rt_why=0;return running||fault;}
+void VX3DN_retire_inflight(void) {if(fx_inflight){uint32_t t=PT();VX3DN_ev(5,0);(void)fx_retire(1);rt_note(t);}vx3dn_rt_why=0;} /* .849 (22j): no answer (its one caller ignored it) */
 int VX3DN_busy(void) {if(fx_inflight){uint32_t t=PT();VX3DN_ev(5,0);(void)fx_retire(1);rt_note(t);}vx3dn_rt_why=0;vx3dn_forget();return running||(fault&&!vx3dn_gave_up);} /* .694 (review of .693): an engine given up idle (rec_fail) is not busy: mode sets and the flip reset go on */
 /* .575 (peer review of .572, finding 10): what VX3DN_busy answers when nothing is in flight, without its retire and without starting the
  * state cache over (VX2D_access's status query after VX3DN_poll: it touched no register) */
 int VX3DN_stopped(void) {return running||(fault&&!vx3dn_gave_up);} /* .694: as VX3DN_busy */
+/* .856 (REVIEW_853B 48a, LOCKFAST): VX2D_access's wait for a draw in flight before the CPU touches video memory: retired as VX3DN_busy
+ * retires it, the state cache forgotten only when the retire failed (the reset), as VX3DN_poll; answers as VX3DN_busy */
+static uint32_t fx_cpu_touch; /* .856: set by VX3DN_settle: the CPU may have written a texture the next packet's same state would not strobe */
+int VX3DN_settle(void) {if(fx_inflight){uint32_t t=PT();VX3DN_ev(5,0);if(!fx_retire(1))vx3dn_forget();rt_note(t);}vx3dn_rt_why=0;fx_cpu_touch=1;return VX3DN_stopped();}
+/* .862 (REVIEW_860F 67a): a read-only Lock's wait leaves the strobe flag alone (nothing written); a texture's writing Unlock sets it again
+ * (a draw between the Lock and the Unlock, another thread's or program's, had used it up while the CPU was still writing) */
+int VX3DN_settle_ro(void) {if(fx_inflight){uint32_t t=PT();VX3DN_ev(5,0);if(!fx_retire(1))vx3dn_forget();rt_note(t);}vx3dn_rt_why=0;return VX3DN_stopped();}
+void VX3DN_touch(void) {fx_cpu_touch=1;}
+/* (the CPU's write into a texture the next draw binds again: the state cache kept, the engine's texture cache is not: a packet the cache
+ * finds the same state is sent as one whose textures changed, the strobe and the texture units, or the whole set-up where that form is
+ * not taken; VX3DN_busy's forget did that by sending the whole state) */
 void VX3DN_ring_stop(void) {cs_enter();(void)fx_retire_stop(1);cs_leave();} /* v10.391: before a mode set */
 /* v10.285: the status query's look at a draw in flight: 1 while the engine still works on it (and for less than 100 ms since its start),
  * else it is retired as VX3DN_busy would (a hung one reset after its 100 ms) and 0; the state cache is left alone when nothing changed */
 int VX3DN_poll(void) {
  uint32_t st;
  if(!fx_inflight) return 0;
- if(xr_state==2){int q=xr_quiet(&st);if(q>=0&&!(q>0&&(!fx_rfenced||fx_fence_read()==(fx_seq&0xFFFFUL)))&&(uint32_t)(xr_now()-fx_t0)<100UL)return 1;} /* v10.402; v10.449: xr_now */
- else {
+ /* .849 (REVIEW_848C 16b): busy while the drawing units work, up to VX3DN_BUSY_MS (the 100 ms cut fell into a blocking retire) */
+ if(xr_state==2){int q=xr_quiet(&st);const uint32_t el=(uint32_t)(xr_now()-fx_t0);if(q>=0&&!(q>0&&(!fx_rfenced||fx_fence_read()==(fx_seq&0xFFFFUL)))&&(el<100UL||(VX3DN_DRAWING(st)&&el<VX3DN_BUSY_MS)))return 1;} /* v10.402; v10.449: xr_now */
+ else {const uint32_t el=(uint32_t)(xr_now()-fx_t0);
  st=read_mmio(0,0x400);
- if(st!=0xFFFFFFFFUL&&(st&0x101FF3UL)&&(uint32_t)(xr_now()-fx_t0)<100UL) return 1;}
+ if(st!=0xFFFFFFFFUL&&(st&0x101FF3UL)&&(el<100UL||(VX3DN_DRAWING(st)&&el<VX3DN_BUSY_MS))) return 1;}
  VX3DN_ev(6,0);if(!fx_retire(1)) vx3dn_forget();
  return 0;
 }
 /* v10.236: the triangles in a draw packet (a strip run of n vertices holds n - 2) */
+/* .849 (REVIEW_848C 14a): the burst count read once (a caller's buffer raised between the check and the loop sent k past the packet in
+ * ring 0); points and lines (ext.prim) are not triangles (22j); / 3 as a multiply (exact below 2^16 / 3 times 3: counts are 16 bits) */
+#define DIV3(x) ((uint32_t)(((x)*0xAAABUL)>>17))
 static uint32_t packet_triangles(const vx3dn_packet *p) {
- uint32_t k,t=0;
- if(p->cb!=sizeof(*p)||!p->bursts.n||p->bursts.n>VX3DN_MAX_BURSTS)return p->vertex_count/3;
- for(k=0;k<p->bursts.n;k++){uint32_t c=p->bursts.b[k]&0xFFFFUL,tp=p->bursts.b[k]>>16;t+=tp==VX3DN_TOPO_STRIP?(c>=2?c-2:0):c/3;} /* v10.470: an indexed run's count is indices */
+ uint32_t k,t=0;const volatile vx3dn_packet *v=p;const uint32_t n=v->bursts.n;
+ if(v->ext.prim)return 0;
+ if(v->cb!=sizeof(*p)||!n||n>VX3DN_MAX_BURSTS){const uint32_t vc=v->vertex_count;return vc<0x10000UL?DIV3(vc):vc/3;}
+ for(k=0;k<n;k++){const uint32_t w=v->bursts.b[k],c=w&0xFFFFUL,tp=w>>16;t+=tp==VX3DN_TOPO_STRIP?(c>=2?c-2:0):DIV3(c);} /* v10.470: an indexed run's count is indices */
  return t;
 }
 uint32_t vx3dn_reg_draws; /* v10.227: register-path draws since the VxD loaded (VXRING) */
@@ -1069,7 +1295,7 @@ static uint32_t vbw_epoch=0xFFFFFFFFUL;uint32_t vx3dn_vbw[4];
 static int vbw_queue(void);
 uint32_t vx3dn_ss_worst[8][8],vx3dn_ss_count; /* v10.393: VX3DN_submit calls of 10 ms and more, the 8 longest: whole, critical-section wait,
  * engine wait (TSC / 256), op | clear flags << 8, triangles, thread run ms, wall ms, target offset */
-static uint32_t submit_x(const vx3dn_packet *p);
+static uint32_t submit_x(const vx3dn_packet *p,uint32_t *cons);
 static uint32_t packet_triangles(const vx3dn_packet *p);
 extern uint32_t sv_wait_pub;
 /* v10.470 (ACCEL_D3D_INDEXED): the vertex area of indexed packets: VX3DN_VA_SLOTS slots of one packet's vertices (192 x 40 bytes) in video
@@ -1088,29 +1314,32 @@ extern void (*vx3dn_write_n)(const uint32_t *w,uint32_t n);
 /* .529: an indexed packet of more than 192 vertices takes two slots side by side (384 x 40 bytes); both must be free, the run of slots
  * starts again at slot 0 when it would pass the last */
 static uint32_t va_seq[VX3DN_VA_SLOTS]; /* .726 (outside review of .723): each slot's whole ring sequence beside its 16-bit tag */
-static uint32_t va_busy(uint32_t t,uint32_t cur,uint32_t k) { /* 1 refused for the group being built, 2 for a group in flight, else 0 */
+/* .849 (REVIEW_848C 22g): the age test first, and a ring tag equal to the group being built only with its whole sequence (cur holds 16
+ * bits: a slot last used a multiple of 65,536 kicks ago was refused as the current group's); 22r: the fence read once an allocation (fr,
+ * 0xFFFFFFFF when there is none to read): an older value only refuses a slot that just finished */
+static uint32_t va_busy(uint32_t t,uint32_t cur,uint32_t k,uint32_t fr) { /* 1 refused for the group being built, 2 for a group in flight, else 0 */
  if(!t||!cur)return 0;
- if(t==cur)return 1;
+ if((t&VA_RING)&&(int32_t)(fx_seq+1-va_seq[k])>0x4000)return 0; /* .726: more than 16,384 kicks old: done */
+ if(t==cur&&(!(t&VA_RING)||va_seq[k]==fx_seq+1))return 1;
  if(fx_inflight){
-  /* .726: the tag holds 16 bits of the sequence, so a slot left alone for 32,768 kicks (draws without indexed packets) compared as
-   * newer than the fence and was taken as in flight: a needless retire when indexed draws came back. A slot whose whole sequence is
-   * more than 16,384 kicks old is done (the ring holds far fewer groups than that) */
-  if((t&VA_RING)&&(int32_t)(fx_seq+1-va_seq[k])>0x4000)return 0;
-  if(t&VA_RING){if(fx_gring==2&&!(fx_rfenced&&(int16_t)(uint16_t)(fx_fence_read()-(t&0xFFFFUL))>=0))return 2;}
+  if(t&VA_RING){if(fx_gring==2&&!(fr!=0xFFFFFFFFUL&&(int16_t)(uint16_t)(fr-(t&0xFFFFUL))>=0))return 2;}
   else if(fx_gring!=2&&t==va_started)return 2;}
  return 0;
 }
+static int va_pre; /* .873: va_prealloc running */
+/* (.900L's S237, va_filled's index kept from va_alloc: dumped .900M, T900L two rows slower and none faster) */
 static uint32_t va_alloc(uint32_t bytes) {
- uint32_t k=va_next,cur,m,j,b;
- if(!vx3dn_va_off||!bytes)return 0xFFFFFFFFUL;
- m=(bytes+VX3DN_VA_SLOT-1)/VX3DN_VA_SLOT;
+ uint32_t k=va_next,cur,m,j,b,fr;
+ if(!vx3dn_va_off||!bytes||bytes>3UL*VX3DN_VA_SLOT)return 0xFFFFFFFFUL;
+ m=1+(bytes>VX3DN_VA_SLOT)+(bytes>2UL*VX3DN_VA_SLOT); /* .849 (24g): no DIV for an answer of 1 to 3 (.559: three slots at most) */
  if(!vx3dn_va_nslots||vx3dn_va_nslots>VX3DN_VA_SLOTS)vx3dn_va_nslots=VX3DN_VA_SLOTS;vx3dn_va_stat[3]=vx3dn_va_nslots;
- if(m>3||m>vx3dn_va_nslots)return 0xFFFFFFFFUL; /* .559: three (512 vertices: 512 x 40 bytes = 2.7 slots; .529-.558 two for 384) */
+ if(m>vx3dn_va_nslots)return 0xFFFFFFFFUL;
  if(k+m>vx3dn_va_nslots)k=va_next=0;
  /* the register path (no capture: vx3dn_write_n unset) draws synchronously after every group was retired: every slot is free and this one
   * is done when the draw returns */
- cur=!vx3dn_write_n?0:fx_gring==2?VA_RING|((fx_seq+1)&0xFFFFUL):(va_gid&0x7FFFFFFFUL);
- for(j=0;j<m;j++)if((b=va_busy(va_tag[k+j],cur,k+j))!=0){vx3dn_va_stat[b==1?2:1]++;return 0xFFFFFFFFUL;}
+ cur=!vx3dn_write_n&&!va_pre?0:fx_gring==2?VA_RING|((fx_seq+1)&0xFFFFUL):(va_gid&0x7FFFFFFFUL); /* .873 (SPD873): validate_x's slot (va_pre) is checked as the group being built would check it (the capture is not on yet there: cur 0 took every slot as free, those in flight too) */
+ fr=fx_inflight&&fx_gring==2&&fx_rfenced?fx_fence_read():0xFFFFFFFFUL;
+ for(j=0;j<m;j++)if((b=va_busy(va_tag[k+j],cur,k+j,fr))!=0){if(!va_pre)vx3dn_va_stat[b==1?2:1]++;return 0xFFFFFFFFUL;} /* .873: validate_x's try not counted (the emitter tries again and counts it: SPD873's own [1] counts these) */
  for(j=0;j<m;j++){va_tag[k+j]=cur;va_seq[k+j]=fx_seq+1;}
  va_next=k+m>=vx3dn_va_nslots?0:k+m;vx3dn_va_stat[0]++;
  return vx3dn_va_off+k*VX3DN_VA_SLOT;
@@ -1118,33 +1347,121 @@ static uint32_t va_alloc(uint32_t bytes) {
 static void va_write(uint32_t off,const uint32_t *w,uint32_t n) {
  uint32_t bytes=n*4;if(!vx_status.fb_linear||off>vx_status.fb_bytes||bytes>vx_status.fb_bytes-off)return;
  vx_movsd((void*)(vx_status.fb_linear+off),w,n);
+ if(!vx3dn_write_n)publish(); /* .849 (REVIEW_848C 22l): the register path programs the fetch at once: the written vertices drained first */
 }
-static void va_hooks(void) {if(!vx3dn_varena){vx3dn_varena=va_alloc;vx3dn_vwrite=va_write;}}
-uint32_t VX3DN_submit(const vx3dn_packet *p) {
- uint32_t t=VX_tsc(),c0=cs_wt,w0,rc,d,k,lo=0;void *th=Get_Cur_Thread_Handle();uint32_t x0=vx3dn_fastclock?0xFFFFFFFFUL:Get_Thread_Exec_Time(th),m0=xr_now(); /* v10.449: no thread time with FASTCLOCK (another timer-chip read) */
- VX3DN_ev(7,p?p->op:0xFF);w0=sv_wait_pub;va_hooks(); /* v10.470 */
- rc=submit_x(p);d=(VX_tsc()-t)>>8;
- if(d>=39062UL){vx3dn_ss_count++;for(k=1;k<8;k++)if(vx3dn_ss_worst[k][0]<vx3dn_ss_worst[lo][0])lo=k;
+/* .873 (SPD873, S43): validate_x's direct fill. va_ptr: the slot's address in the frame buffer's linear mapping (0 outside it); va_filled:
+ * the emitter drawing from a slot validate_x filled: tagged again as va_alloc tags a slot now (a group may have been opened or ended
+ * since validate_x took it) and, on the register path, the written vertices drained, as va_write does */
+static uint32_t *va_ptr(uint32_t off,uint32_t bytes) {if(!vx_status.fb_linear||off>vx_status.fb_bytes||bytes>vx_status.fb_bytes-off)return 0;return (uint32_t*)(vx_status.fb_linear+off);}
+static void va_filled(uint32_t off,uint32_t bytes) {uint32_t k,m,j,cur;
+ if(vx3dn_va_off&&off>=vx3dn_va_off&&bytes&&bytes<=3UL*VX3DN_VA_SLOT){const uint32_t x=off-vx3dn_va_off;
+  k=x/VX3DN_VA_SLOT; /* .883: S72 dumped */m=1+(bytes>VX3DN_VA_SLOT)+(bytes>2UL*VX3DN_VA_SLOT);
+  cur=!vx3dn_write_n?0:fx_gring==2?VA_RING|((fx_seq+1)&0xFFFFUL):(va_gid&0x7FFFFFFFUL);
+  for(j=0;j<m&&k+j<VX3DN_VA_SLOTS;j++){va_tag[k+j]=cur;va_seq[k+j]=fx_seq+1;}}
+ if(!vx3dn_write_n)publish();}
+static uint32_t va_prealloc(uint32_t bytes) {uint32_t r;va_pre=1;r=va_alloc(bytes);va_pre=0;return r;}
+/* .878 (SPD878, RESPONSE_878 94f): the HAL's slots (vx3dn_hs_off, VX3DN_HS_SLOTS of VX3DN_HS_SLOT bytes): a slot a packet draws from is
+ * tagged with its group as va_filled tags the VxD's own (hs_done, through vx3dn_hdone); VX3DN_hs_busy gives the HAL, at the end of each
+ * VX_IOCTL_3DN_SUBMITN, bit k set for a slot still read by a group in flight or the group being built (va_busy's test). The HAL takes
+ * the slots in turn and only one not set: no slot is written while the engine may read it. vx3dn_hs_stat: [0] slot packets drawn,
+ * [1] masks given, [2] slots busy in the last mask */
+extern uint32_t vx3dn_hs_off,vx3dn_chip900; /* (vx_native3d_hw.c) */
+static uint32_t hs_tag[VX3DN_HS_SLOTS],hs_seq[VX3DN_HS_SLOTS];uint32_t vx3dn_hs_stat[3];
+static void hs_done(uint32_t k) {
+ if(k>=VX3DN_HS_SLOTS)return;
+ hs_tag[k]=!vx3dn_write_n?0:fx_gring==2?VA_RING|((fx_seq+1)&0xFFFFUL):(va_gid&0x7FFFFFFFUL);hs_seq[k]=fx_seq+1;vx3dn_hs_stat[0]++;
+ if(!vx3dn_write_n)publish();}
+static uint32_t hs_busy1(uint32_t t,uint32_t sq,uint32_t cur,uint32_t fr) { /* va_busy's test on a HAL slot's tag and sequence */
+ if(!t)return 0;
+ if((t&VA_RING)&&(int32_t)(fx_seq+1-sq)>0x4000)return 0;
+ if(cur&&t==cur&&(!(t&VA_RING)||sq==fx_seq+1))return 1;
+ if(fx_inflight){
+  if(t&VA_RING){if(fx_gring==2&&!(fr!=0xFFFFFFFFUL&&(int16_t)(uint16_t)(fr-(t&0xFFFFUL))>=0))return 2;}
+  else if(fx_gring!=2&&t==va_started)return 2;}
+ return 0;
+}
+void VX3DN_hs_busy(uint32_t *m) {
+ uint32_t k,cur,fr,n=0,t[2];
+ m[0]=m[1]=0xFFFFFFFFUL;if(!vx3dn_hs_off||vx3dn_chip900)return;
+ /* .881 (CRITIQUE_R12_880 R10-147): worked out under the engine lock (a submit from another process moved fx_seq / fx_inflight midway and
+  * a slot still being read came back free); the caller's buffer written after (the call runs outside vx_lock) */
+ t[0]=t[1]=0;cs_enter();
+ if(!vx3dn_hs_off){cs_leave();return;} /* .900L (R18_900K M03 B14): tested again under the lock (a mode set between the test above and here gave the slots up): every slot busy, as above */
+ cur=fx_gring==2?VA_RING|((fx_seq+1)&0xFFFFUL):(va_gid&0x7FFFFFFFUL); /* (as va_prealloc: the group being built, whether a packet is in the emitter or not) */
+ fr=fx_inflight&&fx_gring==2&&fx_rfenced?fx_fence_read():0xFFFFFFFFUL;
+ for(k=0;k<VX3DN_HS_SLOTS;k++) /* (.885's S109: T887 a loss, gone .888) */if(hs_busy1(hs_tag[k],hs_seq[k],cur,fr)){t[k>>5]|=1UL<<(k&31);n++;}
+ vx3dn_hs_stat[1]++;vx3dn_hs_stat[2]=n;cs_leave();
+ m[0]=t[0];m[1]=t[1];
+}
+static void va_hooks(void) {if(!vx3dn_varena){extern uint32_t *(*vx3dn_vptr)(uint32_t,uint32_t);extern void (*vx3dn_vdone)(uint32_t,uint32_t);extern uint32_t (*vx3dn_vpre)(uint32_t);vx3dn_vwrite=va_write;vx3dn_vptr=va_ptr;vx3dn_vdone=va_filled;vx3dn_vpre=va_prealloc;{extern void (*vx3dn_hdone)(uint32_t);vx3dn_hdone=hs_done;}vx3dn_varena=va_alloc;}} /* .880 (R10-119): the hooks first, vx3dn_varena (the emitter's test that they are there) last */
+/* .816 (review): packets in a process's own memory (below 2 GB: the OpenGL ICD's queue and contexts; the HAL's are in its locked shared
+ * image) brought in, a read a page, before the lock: a page-in under cs_enter / vx_lock waits for the system critical section, which GDI
+ * and the mode set take before vx_lock (AB-BA). The copy under the lock follows at once. */
+/* .849 (REVIEW_848C 14f): skipped only for a range inside the HAL's locked one (VX_lock_covers); a shared-arena packet outside it (a lock
+ * refused, or not asked) is touched as any other, below the system arena (0xC0000000) */
+extern int VX_lock_covers(uint32_t a,uint32_t n);
+/* .900L (R18_900K M03 B1, S235; fixed on .900M): touched pages can go out again before the copy under the lock (memory pressure): with
+ * S235 the range is locked for the call (one _LinPageLock of its pages, with no lock held: it may wait for a page) and let go by
+ * untouch_user once the call is done; a refused lock falls back to the touch. Returns the pages locked (*pg the first), 0 if none */
+static int user_range(const void *p,uint32_t bytes) {return p&&bytes&&(uint32_t)p<0xC0000000UL&&bytes<=0xC0000000UL-(uint32_t)p;} /* .900L (M03 B2): a program's memory (below the system arena), not null, no wrap */
+static uint32_t touch_user(const void *p,uint32_t bytes,uint32_t *pg) {
+ const volatile unsigned char *b=(const volatile unsigned char *)p;uint32_t o;unsigned char x=0;
+ *pg=0;
+ if(!p||!bytes||(uint32_t)p>=0xC0000000UL||bytes>0xC0000000UL-(uint32_t)p)return 0;
+ if((uint32_t)p>=0x80000000UL&&VX_lock_covers((uint32_t)p,bytes))return 0;
+ {const uint32_t a=(uint32_t)p,first=a>>12,np=((a+bytes-1UL)>>12)-first+1UL; /* .900L (S235, M03 B1): fixed on .900M (a fix: T900L -0.67% on pitlane within a 0.56% spread) */
+  if(np<=512UL&&_LinPageLock(first,np,0)){*pg=first;return np;} /* (a batch is at most 32 packets: 257 pages) */
+  }
+ for(o=0;o<bytes;o+=4096U)x^=b[o];x^=b[bytes-1];(void)x;
+ return 0;
+}
+static void untouch_user(uint32_t pg,uint32_t np) {if(np)_LinPageUnLock(pg,np,0);}
+static uint32_t submit_c(const vx3dn_packet *p,uint32_t *cons);
+uint32_t VX3DN_submit(const vx3dn_packet *p) {return submit_c(p,0);}
+static uint32_t submit_c(const vx3dn_packet *p,uint32_t *cons) { /* .871 (R9-30): VX3DN_submit, with whether the packet was used */
+ uint32_t t=VX_tsc(),c0=cs_wt,w0,rc,d,k,lo=0,ppg,pnp;uint32_t m0=xr_now(); /* .849 (24c): no thread run time (the fast clock is the only clock). .820 (S1): the thread only for its run time (not with the fast clock) */
+ if(!user_range(p,sizeof(*p))){if(cons)*cons=0;return VX3DN_BAD_PACKET;} /* .900L (R18_900K M03 B2): a packet outside a program's memory refused before anything reads it (touch_user's own test answered nothing, and the submit read it anyway) */
+ pnp=touch_user(p,sizeof(*p),&ppg); /* v10.449: no thread time with FASTCLOCK (another timer-chip read) */
+ if(GB_BENCHED_ME()){untouch_user(ppg,pnp);vx3dn_giveup_guard[4]++;if(cons)*cons=0;return VX3DN_LOST;} /* .831B: a benched program's draws refused, as under a give-up */
+ /* .900L (R18_900K M02ge B3): no unlocked VX3DN_note3d here: info_x notes the program under the lock on every path that sends */
+ /* .900L (R18_900K M03 B15): the slow-call record's words from the packet as it came, read before the call (not after: the program can
+  * change its packet meanwhile); the pages touched or locked above */
+ {const volatile vx3dn_packet *pv=(const volatile vx3dn_packet *)p;const uint32_t op0=p?pv->op:0xFFUL,opcf=p?(op0|(pv->clear_flags&0xFFFFFFUL)<<8):0,tri=p&&op0==VX3DN_DRAW?packet_triangles(p):0,toff=p?pv->target.offset:0;
+ VX3DN_ev(7,op0);w0=sv_wait_pub;va_hooks(); /* v10.470 */
+ rc=submit_x(p,cons);d=(VX_tsc()-t)>>8;
+ if((uint32_t)(xr_now()-m0)>=10UL){ /* .900L (R18_900K N02 B9): 10 ms by the millisecond clock (39,062 x 256 cycles is 10 ms only at 1 GHz: 8.3 ms on the 1.2 GHz Nano) */ /* .892 (CRITIQUE_R16B_890 R10-342): the caller's packet read before vx_lock (its pages may have gone out during a 10 ms call: a page-in under vx_lock can deadlock against a GDI call or mode set holding the system critical section) */
+  cs_enter();vx3dn_ss_count++;for(k=1;k<8;k++)if(vx3dn_ss_worst[k][0]<vx3dn_ss_worst[lo][0])lo=k; /* .885 (R10-224f): the worst list under cs_enter (two threads updated it at once) */
   if(d>vx3dn_ss_worst[lo][0]){vx3dn_ss_worst[lo][0]=d;vx3dn_ss_worst[lo][1]=cs_wt-c0;vx3dn_ss_worst[lo][2]=sv_wait_pub-w0;
-   vx3dn_ss_worst[lo][3]=p?(p->op|(p->clear_flags&0xFFFFFFUL)<<8):0;vx3dn_ss_worst[lo][4]=p&&p->op==VX3DN_DRAW?packet_triangles(p):0;
-   vx3dn_ss_worst[lo][5]=x0==0xFFFFFFFFUL?0xFFFFFFFFUL:Get_Thread_Exec_Time(th)-x0;vx3dn_ss_worst[lo][6]=xr_now()-m0;vx3dn_ss_worst[lo][7]=p?p->target.offset:0;}}
+   vx3dn_ss_worst[lo][3]=opcf;vx3dn_ss_worst[lo][4]=tri;
+   vx3dn_ss_worst[lo][5]=0xFFFFFFFFUL;vx3dn_ss_worst[lo][6]=xr_now()-m0;vx3dn_ss_worst[lo][7]=toff;}cs_leave();}}
+ untouch_user(ppg,pnp); /* .900L (S235) */
  return rc;
 }
 /* v10.416 (board, GTA3 v10.414: 185 single submits of 14.6 ms each were depth-only clears of the back buffer waiting for the flip away
  * from it; 315 waits, 2902 ms in a session): ACCEL_D3D_FRONTZ (default 1): only a packet that writes the target's colour waits for the old
  * front to leave the screen; a depth/stencil-only clear, or a draw with no colour channel written, goes at once (it touches the depth
  * surface, the stencil plane and Coarse Z storage, never the shown pixels). 0 = every packet on the old front waits, as v10.384-v10.415. */
-volatile uint32_t vx3dn_frontz=1;uint32_t vx3dn_frontz_n; /* waits not taken */
-static int front_wait_needed(const vx3dn_packet *p) {
- if(vx_flip_old_front==0xFFFFFFFFUL||p->target.offset!=vx_flip_old_front)return 0;
- if(vx3dn_frontz&&(p->op==VX3DN_CLEAR?!(p->clear_flags&VX3DN_CLEAR_TARGET):(p->op==VX3DN_DRAW&&!(p->write_mask&15UL)))){vx3dn_frontz_n++;return 0;}
+uint32_t vx3dn_frontz_n; /* waits not taken */
+uint32_t vx3dn_fw_busy[2]; /* .900L: BUSY answered for a front wait found only under the lock: [0] single submits, [1] batches */
+/* .900L (R18_900K M02ge B2, M03 B3, N01 B1, N02 B3): front_wait_off: the old front's offset the packet must wait for (FW_NONE: none). The
+ * caller's packet read once (the decision and the wait on the same target: a second thread could change it between them); a packet that
+ * will be refused (its size, or a generation from before the mode set: STALE) waits for nothing. st: counted (0: the check again under
+ * the engine lock, submit_impl and batch_impl, after which a flip made meanwhile on that target, or a packet changed since, answers BUSY:
+ * nothing was sent, the program sends it again and the wait is taken then, outside the lock) */
+#define FW_NONE 0xFFFFFFFFUL
+static uint32_t front_wait_off(const vx3dn_packet *p,int st) {
+ const volatile vx3dn_packet *v=(const volatile vx3dn_packet *)p;
+ const uint32_t cb=v->cb,gen=v->generation,op=v->op,toff=v->target.offset,cf=v->clear_flags,wm=v->write_mask,of=vx_flip_old_front;
+ if(cb!=sizeof(vx3dn_packet)||gen!=vx_status.set_successes)return FW_NONE;
+ if(of==0xFFFFFFFFUL||toff!=of)return FW_NONE;
+ if((op==VX3DN_CLEAR?!(cf&VX3DN_CLEAR_TARGET):(op==VX3DN_DRAW&&!(wm&15UL)))){if(st)vx3dn_frontz_n++;return FW_NONE;}
  {extern int vx_flip_ring_pend;extern uint32_t vx3dn_fr_stat[8]; /* v10.417: after a ring flip a fetched draw runs after the flip in the ring */
-  if(vx_flip_ring_pend&&(p->op==VX3DN_DRAW||p->op==VX3DN_CLEAR)&&xr_state==2&&vx3dn_fetch&&vx3dn_cmd_off&&!fault){vx3dn_fr_stat[6]++;return 0;}}
+  if(vx_flip_ring_pend&&(op==VX3DN_DRAW||op==VX3DN_CLEAR)&&xr_state==2&&vx3dn_fetch&&vx3dn_cmd_off&&!fault){if(st)vx3dn_fr_stat[6]++;return FW_NONE;}}
  /* v10.418: a clear too: in the ring it runs after the flip; a clear that is not is done after a retire of the ring (the flip with it) */
- if(vx3dn_chip900&&(p->op==VX3DN_DRAW||p->op==VX3DN_CLEAR)&&VX_flip_word_ok()){ /* .620 */
-  if(vx_flip_old_front==0xFFFFFFFFUL)return 0; /* taken meanwhile (VX_flip_word_ok looks) */
-  if(vbw_epoch==vx_flip_epoch||vbw_queue()){vbw_epoch=vx_flip_epoch;vx3dn_vbw[0]++;return 0;}}
- return 1;
+ if(vx3dn_chip900&&(op==VX3DN_DRAW||op==VX3DN_CLEAR)&&VX_flip_word_ok()){ /* .620 */
+  if(vx_flip_old_front==0xFFFFFFFFUL)return FW_NONE; /* taken meanwhile (VX_flip_word_ok looks) */
+  {int q;cs_enter();q=vbw_epoch==vx_flip_epoch||vbw_queue();if(q){vbw_epoch=vx_flip_epoch;if(st)vx3dn_vbw[0]++;}cs_leave();if(q)return FW_NONE;}} /* .849 (16 small): tested and set under the engine lock (two threads queued two blank waits) */
+ return toff;
 }
 /* .527: the last packet refused as BAD_PACKET, for the HAL's event log on both paths (it had the VxD's reason only for single submits,
  * and not even there which check refused) and for VXD3DMON: TEXDBG BC EC reads [0]-[5], ED [6]-[11], EE clears. [0] refusals counted;
@@ -1163,35 +1480,62 @@ static void bad_note(uint32_t path,uint32_t k,uint32_t n,const vx3dn_packet *q,u
  vx3dn_bad[6]=cp_same;vx3dn_bad[7]=q->target.offset;vx3dn_bad[8]=q->target.width<<16|(q->target.height&0xFFFFUL);
  vx3dn_bad[9]=q->tex.enable?q->tex.surface.offset:0;
  w=q==vx3dn_vsrc_pkt&&vx3dn_vsrc?vx3dn_vsrc:q->pre.w; /* the words the validation tested (v10.449: the caller's, copied by the emitter) */
- if(q->pre.on){vx3dn_bad[10]=w[0];vx3dn_bad[11]=w[1];}else{vx3dn_bad[10]=q->vertices[0].x;vx3dn_bad[11]=q->vertices[0].y;}
+ if(!q->vertex_count){vx3dn_bad[10]=vx3dn_bad[11]=0;} /* .849 (14h): no vertex: 0 (the previous packet's words were shown) */
+ else if(q->pre.on==VX3DN_PRE_SLOT&&w==q->pre.w){vx3dn_bad[10]=w[0];vx3dn_bad[11]=0;} /* .881 (CRITIQUE_R12_880 R10-155): a slot packet copies pre.w[0] only (the slot) */
+ else if(q->pre.on==3UL||q->pre.on>VX3DN_PRE_SLOT){vx3dn_bad[10]=vx3dn_bad[11]=0;} /* (.881: neither word copied for these forms) */
+ else if(q->pre.on){vx3dn_bad[10]=w[0];vx3dn_bad[11]=w[1];}else{vx3dn_bad[10]=q->vertices[0].x;vx3dn_bad[11]=q->vertices[0].y;}
 }
-static uint32_t submit_x(const vx3dn_packet *p) {
- uint32_t t0,rc;
- if(p&&front_wait_needed(p))VX_flip_front_wait(p->target.offset); /* v10.384: the old front still shown; v10.416: only for colour */
- if((rc=(p&&(p->op==VX3DN_CLEAR||(p->op==VX3DN_DRAW&&(p->clear_flags&VX3DN_DRAW_CLEAR))))?q_before_clear():q_before_draw())!=0)return rc; /* v10.456 (XP RE, finding B): a clear is never counted into an occlusion query */
- t0=PT();rc=submit_impl(p);
+static uint32_t submit_x(const vx3dn_packet *p,uint32_t *cons) {
+ uint32_t t0,rc;const uint32_t wo=p?front_wait_off(p,1):FW_NONE,op0=p?((const volatile vx3dn_packet*)p)->op:0; /* .900L (R18_900K M02ge B1): the op for the counts read once, before the call (not the caller's packet after it) */
+ if(wo!=FW_NONE)VX_flip_front_wait(wo); /* v10.384: the old front still shown; v10.416: only for colour */
+ /* .849 (REVIEW_848C 16e, 24a): the query step is taken inside submit_impl's lock, with the draw it is for */ /* v10.456 (XP RE, finding B): a clear is never counted into an occlusion query */
+ t0=PT();rc=submit_impl(p,cons,wo); /* .900L: wo, the target waited for */
  LAT(&vx3dn_lat[3],PT()-t0); /* v10.321 */
- if(p&&p->op==VX3DN_DRAW){vx3dn_prof[0]++;vx3dn_prof[1]+=(PT()-t0+128)>>8;}else if(p&&p->op==VX3DN_CLEAR){vx3dn_prof[5]++;vx3dn_prof[6]+=(PT()-t0+128)>>8;}
+ {const uint32_t dt=vx_prof?(PT()-t0+128)>>8:0;const unsigned long f=VX_irq_save(); /* .900L (M02ge B1): the counts added whole (two threads count here) */
+  if(p&&op0==VX3DN_DRAW){vx3dn_prof[0]++;vx3dn_prof[1]+=dt;}else if(p&&op0==VX3DN_CLEAR){vx3dn_prof[5]++;vx3dn_prof[6]+=dt;}VX_irq_restore(f);} /* .849 (22o) */
  return rc;
 }
 /* v10.232: vx3dn_sub_stat: TSC cycles / 256 of draw submits in their parts: entry checks, copy, validation and mapping; the sequencer
  * open and clock check; the draw (fetch or registers); the close (TEXDBG 0xAC reads, 0xAD reads and clears) */
-uint32_t vx3dn_sub_stat[4];static uint32_t sub_t[4];
+/* .849 (REVIEW_848C 22k): a reset made by the 2D side (vx855_2d.c reset(), SR4E bit 2) is not told to the 3D side: the state is forgotten
+ * when the reset count has moved since the last submit (one compare a call) */
+static uint32_t ep_seen;
+static void epoch_check(void) {const uint32_t e=vx2d_reset_epoch;if(e!=ep_seen){ep_seen=e;vx3dn_forget();}}
+uint32_t vx3dn_sub_stat[4]; /* .849 (REVIEW_848C 22j): sub_t is each call's own (one static array was overwritten by a second thread's entry before its cs_enter) */
 static uint32_t ring_clear(const vx3dn_packet *p);
-static uint32_t submit_impl(const vx3dn_packet *p) {
- vx3dn_info i;vx3dn_io io;uint32_t rc,base;unsigned long f;unsigned char old,unlock,a,b,locked;
- int excluded=0,opened=0;
+extern uint32_t vx3dn_seq_stat[3]; /* .823: counted by the single submit too (defined with the batch, below) */
+extern uint32_t vx3dn_stage; /* (vx_native3d_hw.c) */
+/* .900L (R18_900K N01 B7): the four phases' times added with interrupts off (added after the lock goes, two threads' adds could lose one) */
+static void sub_stat_add(const uint32_t *st,uint32_t t) {const unsigned long f=VX_irq_save();
+ vx3dn_sub_stat[0]+=(st[1]-st[0]+128)>>8;vx3dn_sub_stat[1]+=(st[2]-st[1]+128)>>8;vx3dn_sub_stat[2]+=(st[3]-st[2]+128)>>8;vx3dn_sub_stat[3]+=(t-st[3]+128)>>8;VX_irq_restore(f);}
+static uint32_t submit_impl(const vx3dn_packet *p,uint32_t *cons,uint32_t wo) { /* .871 (CRITIQUE_R9_868_B R9-30): cons, whether the packet was used (a recovery
+ * after the engine started its primitives, stage 3 and up, as batch_impl's rule); a recovery before that is to be sent again */
+ vx3dn_info i;vx3dn_io io;uint32_t rc,base,sub_t[4];unsigned long f;unsigned char old,unlock,a,b,locked;
+ int excluded=0,opened=0,again=0; /* .873 (R10-24): again, it is sent once more after the reset (.875: from either path, regp gone) */
+ if(cons)*cons=1;
  sub_t[0]=PT();sub_t[1]=sub_t[2]=sub_t[3]=0;
  xr_prealloc(); /* .713: before the engine lock */
- cs_enter();
+ cs_enter();epoch_check();if(VX_setmode_busy()){cs_leave();return VX3DN_BUSY;} /* .888 (CRITIQUE_R14D_886 R10-267b): a mode set is running: busy (the program retries) */
+ if(GB_BENCHED_ME()){vx3dn_giveup_guard[4]++;cs_leave();return VX3DN_LOST;} /* .871 (CRITIQUE_R9_868_B R9-29): again under the lock (a program
+  * given its last strike while this call waited for it went in unbenched); one load when nothing is benched */
+ /* .849 (REVIEW_848C 14e): copied once, under the lock, and every op decision taken from the copy: a second thread could turn the
+  * caller's CLEAR into a DRAW between the decision and the copy, the copy was then validated as a draw (the depth surface unchecked)
+  * and the clear paths filled through it: an arbitrary write by the 2D engine or the CPU */
+ if(p){copy_packet(&request_copy,p);p=&request_copy;
+  {const uint32_t need=front_wait_off(p,0);if(need!=FW_NONE&&need!=wo){vx3dn_fw_busy[0]++;last_result=VX3DN_BUSY|1UL<<8|4UL<<16;cs_leave();return VX3DN_BUSY;}}} /* .900L (M03 B3, N01 B1): the copy's own wait, under the lock (flips are made under it): one not taken outside answers BUSY */
+ /* .849 (REVIEW_848C 16e, 24a): the occlusion count put aside or taken back under the same hold of the engine lock as the draw it is for
+  * (cs is recursive): between two holds another program's draw could put the count aside, and the owner's draw went uncounted. A clear
+  * is never counted (v10.456) */
+ if(p&&q_owner){const uint32_t qr=(p->op==VX3DN_CLEAR||(p->op==VX3DN_DRAW&&(p->clear_flags&VX3DN_DRAW_CLEAR)))?q_before_clear():q_before_draw();if(qr){if(cons&&qr==VX3DN_RECOVERED)*cons=0;cs_leave();return qr;}} /* .871 (review of .871 #1): a recovery in the query step: nothing of this packet was sent (R9-30) */
  if(p&&p->op==VX3DN_CLEAR){uint32_t r=ring_clear(p);if(r!=0xFFFFFFFFUL){cs_leave();return r;}} /* v10.418 */
  if(!(p&&p->op==VX3DN_DRAW&&vx3dn_fetch&&vx3dn_cmd_off)){uint32_t t=PT();if(fx_inflight){(void)fx_retire(1);vx3dn_rt_stat[2]++;vx3dn_rt_stat[3]+=(PT()-t+128)>>8;}else(void)fx_retire(1);} /* v10.231: a fetched draw retires the one before at its start */
  /* VX3D_busy includes this module (VX3DN_busy, which would retire the draw in flight). Check before setting our own latch. */
  {int b3=VX3D_lab_busy()||(int)fault,b2=b3?0:VX2D_busy();
   if(b3||b2) {rc=(fault||VX2D_lost())?VX3DN_LOST:VX3DN_BUSY;if(rc==VX3DN_BUSY)last_result=VX3DN_BUSY|1UL<<8|(b3?1UL:2UL)<<16;cs_leave();return rc;}}
+ epoch_check(); /* .855 (REVIEW_853B 47e): VX2D_busy can itself reset the engine (a pending async blit timed out): the state cache forgotten after it too */
  if(p&&p->op==VX3DN_CLEAR&&vx3dn_clear2d) {
-  uint32_t k,kk,r2,did=0,zdone=0;int async;VX3DN_info(&i);copy_packet(&request_copy,p);p=&request_copy; /* v10.309 (review): the state ranges, not 9.5 KB */
-  rc=vx3dn_validate(p,&i);if(rc){last_result=rc;cs_leave();return rc;}
+  uint32_t k,kk,r2,did=0,zdone=0;int async;info_x(&i,1); /* (p is the copy: .849 14e) */
+  rc=vx3dn_validate(p,&i);if(rc){if(rc==VX3DN_BAD_PACKET)bad_note(1,0,1,p,0);last_result=rc;cs_leave();return rc;} /* .849 (14h): the clear's refusal noted too */
   if(p->clip.right>p->clip.left&&p->clip.bottom>p->clip.top) for(kk=0;kk<2;kk++) {
    uint32_t bits,cv,cm;
    k=kk?0:1; /* v10.282: the depth first, the target last */
@@ -1203,7 +1547,8 @@ static uint32_t submit_impl(const vx3dn_packet *p) {
    r2=cm?fill2d(p,k?&p->depth:&p->target,cv,cm,async):VX2D_DONE;
    if(r2==VX2D_DONE){if(k&&(request_copy.clear_flags&VX3DN_CLEAR_STENCIL))zdone=1;
     request_copy.clear_flags&=~bits;vx3dn_clear2d_done++;did=1;}
-   else if(r2!=VX2D_SKIP){fault=1;last_result=VX3DN_LOST;cs_leave();return VX3DN_LOST;} /* the command fired: never replay it */
+   else if(r2==VX2D_FAILED){vx3dn_forget();last_result=VX3DN_RECOVERED;cs_leave();return VX3DN_RECOVERED;} /* .849 (17c): the reset's registers forgotten */ /* .818 (findings F2): the 2D side has reset itself: the clear is dropped (the command fired: never replay it), nothing latched */
+   else if(r2!=VX2D_SKIP){rec_refused=1;rec_fail();last_result=VX3DN_LOST;cs_leave();return VX3DN_LOST;} /* .818 (F2): lost: a give-up with an owner (rec_fail), which a later program lifts; fault was set with no give-up, so nothing ever cleared it (no 3D, every mode set refused, until a restart) */
   }
   /* v10.248: a stencil clear of the whole surface fills the plane with the 2D engine too (XP clears it with an 8bpp fill, T52), as a
    * 32bpp surface of pitch / 4 pixels by the rows rounded to 8: the tiling does not matter when every byte gets the value. A partial
@@ -1217,7 +1562,8 @@ static uint32_t submit_impl(const vx3dn_packet *p) {
    q.left=0;q.top=0;q.right=(int32_t)ps.width;q.bottom=(int32_t)ps.height;
    r3=(bpp==16||bpp==32)?fill_one(&q,&ps,v,0xF0,0):VX2D_SKIP;
    if(r3==VX2D_DONE){zdone=0;did=1;vx3dn_plane_fill2d++;}
-   else if(r3!=VX2D_SKIP){fault=1;last_result=VX3DN_LOST;cs_leave();return VX3DN_LOST;} /* v10.249: the command fired: never replay it (as the fills above) */
+   else if(r3==VX2D_FAILED){vx3dn_forget();last_result=VX3DN_RECOVERED;cs_leave();return VX3DN_RECOVERED;} /* .849 (17c) */ /* .818 (F2), as the fills above */
+   else if(r3!=VX2D_SKIP){rec_refused=1;rec_fail();last_result=VX3DN_LOST;cs_leave();return VX3DN_LOST;} /* v10.249: the command fired: never replay it (as the fills above) */
   }
   if(did){if(VX2D_pending())vx3dn_clear_async_n++;else VX2D_sync();vx3dn_forget();} /* v10.282: a fill left running is completed by whoever comes next */
   if(zdone){vx3dn_io pio;vx3dn_packet *q=&request_copy;uint32_t f=q->clear_flags;memset(&pio,0,sizeof(pio));pio.read_fb=read_fb;pio.write_fb=write_fb;
@@ -1226,60 +1572,72 @@ static uint32_t submit_impl(const vx3dn_packet *p) {
   if(!(request_copy.clear_flags&VX3DN_CLEAR_STENCIL))request_copy.clear_flags&=7UL; /* the stencil value goes with its flag */
   vx3dn_clear2d_cpu++;
  }
- running=1;VX3DN_info(&i);
+ running=1;info_x(&i,1);
  if(!p) {rc=VX3DN_BAD_PACKET;bad_vline=__LINE__;goto done;}
- if(p!=&request_copy)copy_packet(&request_copy,p);p=&request_copy;
- rc=vx3dn_validate(p,&i);if(rc){bad_vline=0;goto done;} /* .527: bad_vline cleared: the line is vx_native3d_hw.c's */
+ rc=vx3dn_validate(p,&i); /* (p is the copy since .849: 14e) */if(rc){bad_vline=0;goto done;} /* .527: bad_vline cleared: the line is vx_native3d_hw.c's */
  base=vx_status.bar1&0xFFFFFFF0UL;
  if((vx_status.bar1&15)||base<0x100000UL||base>0xFFC00000UL) {rc=VX3DN_LOST;goto done;}
  if(!mapped) {const uint32_t m_=_MapPhysToLinear(base,0x400000UL,0);if(m_&&m_!=0xFFFFFFFFUL)mapped=m_;} /* E776 (outside audit, VXD-8): never a failed mapping in the shared word, not for a moment */
  if(!mapped||mapped==0xFFFFFFFFUL) {mapped=0;rc=VX3DN_LOST;goto done;}
  sub_t[1]=PT();
- f=VX_irq_save();old=inp(0x3C4);unlock=sr(0x10);sw(0x10,(unsigned char)(unlock|1));
+ /* .823 (outside review of 818B, S2): as the batch's open (.528): a register already holding what is written is left alone, and the
+  * clock check is read in the same section (two sections and up to six sequencer writes a submit before) */
+ f=VX_irq_save();old=inp(0x3C4);unlock=sr(0x10);vx3dn_seq_stat[0]++;
+ if(!(unlock&1))sw(0x10,(unsigned char)(unlock|1));else vx3dn_seq_stat[1]++;
  a=sr(0x1A);b=sr(0x1E);
- if((a&0x42)||(sr(0x4E)&0x30)) {busy_why=2UL<<8|(uint32_t)a<<16|(uint32_t)sr(0x4E)<<24;sw(0x10,unlock);outp(0x3C4,old);VX_irq_restore(f);rc=VX3DN_BUSY;goto done;}
- sw(0x1A,(unsigned char)(a|8));sw(0x1E,(unsigned char)(b|1));
- opened=1;outp(0x3C4,old);VX_irq_restore(f);
+ if((a&0x42)||(sr(0x4E)&0x30)) {busy_why=2UL<<8|(uint32_t)a<<16|(uint32_t)sr(0x4E)<<24;if(!(unlock&1))sw(0x10,unlock);outp(0x3C4,old);VX_irq_restore(f);rc=VX3DN_BUSY;goto done;}
+ if(!(a&8))sw(0x1A,(unsigned char)(a|8));else vx3dn_seq_stat[1]++;
+ if(!(b&1))sw(0x1E,(unsigned char)(b|1));else vx3dn_seq_stat[1]++;
+ opened=1;
  /* The clock must already be locked by the working display/2D path. */
- f=VX_irq_save();old=inp(0x3C4);locked=sr(0x3C);outp(0x3C4,old);VX_irq_restore(f);
+ locked=sr(0x3C);outp(0x3C4,old);VX_irq_restore(f);
  if(!(locked&0x10)) {busy_why=3UL<<8|(uint32_t)locked<<16;rc=VX3DN_BUSY;goto finish;}
  if(VESA_draw_needs_exclusion(p->target.offset,p->target.pitch*p->target.height)) {FBHDA_access_begin(0);excluded=1;} /* v10.371: only when the cursor may be on it (was: offset 0) */
  io.context=0;io.read=read_mmio;io.write=write_mmio;io.read_fb=read_fb;io.write_fb=write_fb;io.milliseconds=ticks;
  sub_t[2]=PT();
- publish();rc=FETCH_DECLINED;
+ publish();rc=FETCH_DECLINED;vx3dn_stage=1; /* .870 (M2): tried (0: lost before) */
  if(p->op==VX3DN_DRAW&&vx3dn_fetch&&vx3dn_cmd_off)rc=fetch_draw(p,&last_status,vx3dn_async&&!excluded&&(a&8)&&(b&1)); /* v10.228: through the command fetcher */
- if(rc==FETCH_DECLINED){if(!fx_retire_stop(0))rc=VX3DN_LOST;else{if(p->op==VX3DN_DRAW){vx3dn_reg_draws++;vx3dn_forget();}rc=vx3dn_execute(p,&io,&last_status);}}
+ if(rc==FETCH_DECLINED){if(!fx_retire_stop(0)){rc=VX3DN_LOST;vx3dn_stage=0;}else{ /* .870 (CRITIQUE_R9_868 M2): lost before the engine saw it (stage 0: not counted sent) */if(p->op==VX3DN_DRAW){vx3dn_reg_draws++;vx3dn_forget();}rc=vx3dn_execute(p,&io,&last_status);}}
  if(rc==VX3DN_LOST) {
   /* Never replay a partially submitted primitive or race a hung engine
    * with DIBENG, cursor pixels, mode changes or a CPU fallback. */
   if(fault) ; /* v10.281: fx_start's reset already failed and lost the device */
-  else if(recover_once()&&engine_reset()){vx3dn_rec[0]++;vx3dn_forget();rc=VX3DN_RECOVERED;submitted++;}
+  else if(recover_once()&&engine_reset()){vx3dn_rec[0]++;vx3dn_forget();rc=VX3DN_RECOVERED;again=p->op==VX3DN_DRAW&&vx3dn_stage<3;if(vx3dn_stage>=3)submitted++; /* .892 (CRITIQUE_R16B_890 R10-343): stage 0 too (lost on an earlier group's hang before this packet was touched: it was dropped; SUBMITN already counts it unconsumed) */ /* .875 (CRITIQUE_R10_872 R10-65): resent from the fetch path too (nothing of it kicked: stage 1), counted sent only from stage 3 */if(cons&&vx3dn_stage<3)*cons=0;} /* .870 (M2): not counted when lost before the engine saw it */
   else{vx3dn_rec[1]++;rec_fail();}
  } else if(rc==VX3DN_RECOVERED) submitted++; /* v10.465: the ring's retire reset the engine already */
- else if(!rc) {publish();submitted++;if(p->op==VX3DN_DRAW)triangles+=packet_triangles(p);else clears++;}
+ /* .873 (CRITIQUE_R10_869_U2 R10-24): a packet lost at stage 1 (the idle check) or 2 (state, before any primitive word) on the register
+  * path is sent once more after a good reset, as the batch path does (the core dropped it: a missing primitive). Stage 3 on is never replayed */
+ if(again){vx3dn_reg_draws++;rc=fx_retire_stop(0)?vx3dn_execute(p,&io,&last_status):VX3DN_LOST;
+  if(rc==VX3DN_LOST){if(fault);else if(recover_once()&&engine_reset()){vx3dn_rec[0]++;vx3dn_forget();rc=VX3DN_RECOVERED;if(vx3dn_stage>=3)submitted++;}else{vx3dn_rec[1]++;rec_fail();}if(cons)*cons=vx3dn_stage>=3;} /* lost again: used only if a primitive word went out */
+  else if(cons&&!rc)*cons=1;}
+ if(!rc) {publish();submitted++;if(p->op==VX3DN_DRAW)triangles+=packet_triangles(p);else clears++;}
  sub_t[3]=PT();
 finish:
  /* Relock sequencer access even on failure. Do not gate the engine's
   * clocks, restore 3D registers or redraw the cursor while it is lost. */
- if(opened) {
+ if(excluded){if(!fault&&fx_inflight&&!fx_retire(1)&&!fault&&rc!=VX3DN_LOST)rc=VX3DN_RECOVERED;if(fault)rc=VX3DN_LOST;} /* .883 (R10-183): the excluded retire before the sequencer / SR10 restore (a retire with the clocks gated under it); FBHDA_access_end after it */
+ if(opened&&(!(a&8)||!(b&1)||!(unlock&1))) { /* .823 (S2): as the batch's close: nothing to put back when every register held what the open wrote */
   f=VX_irq_save();old=inp(0x3C4);
-  if(!fault){sw(0x1E,b);sw(0x1A,a);}
-  sw(0x10,unlock);outp(0x3C4,old);VX_irq_restore(f);
- }
- if(excluded){if(!fault&&fx_inflight)(void)fx_retire(1);if(fault)rc=VX3DN_LOST;FBHDA_access_end(0);} /* .678: the bracket is always closed (a fault left fb_lock_cnt raised for good: no pointer, no async blits; cursor_show draws nothing while lost) */ /* v10.466: nothing of ours still drawing under the cursor */
+  if(!fault){if(!(b&1))sw(0x1E,b);if(!(a&8))sw(0x1A,a);}
+  if(!(unlock&1))sw(0x10,unlock);outp(0x3C4,old);VX_irq_restore(f);
+ } else if(opened)vx3dn_seq_stat[2]++;
+ if(excluded)FBHDA_access_end(0); /* .849 (REVIEW_848C 22e): a retire that found a hang and reset the engine answers RECOVERED (its group was thrown away), not OK */ /* .678: the bracket is always closed (a fault left fb_lock_cnt raised for good: no pointer, no async blits; cursor_show draws nothing while lost) */ /* v10.466: nothing of ours still drawing under the cursor */
 done:
- if(rc==VX3DN_BAD_PACKET){bad_note(1,0,1,p,0);bad_vline=0;} /* .527 */
+ if(!rc&&p&&p->op==VX3DN_CLEAR)vx3dn_forget(); /* .849 (REVIEW_848C 23b): a clear the CPU wrote (the 2D engine could not): the next draw sends its texture strobe again (the sampler cache held the old texels), as the 2D fill path does */
+ if(rc==VX3DN_BAD_PACKET)bad_note(1,0,1,p,0); /* .527 */
+ bad_vline=0; /* .852 (39b): always */
  {extern uint32_t vx3dn_stage;last_result=rc==VX3DN_LOST?rc|(vx3dn_stage&255)<<8:rc==VX3DN_BUSY?rc|busy_why:rc;busy_why=0;} /* v10.192: + which wait timed out; v10.218: + why busy */
+ {const int isd=p&&p->op==VX3DN_DRAW; /* .852 (39k): read before the lock goes (p is the shared request_copy) */
  running=0;cs_leave();
- if(sub_t[3]&&p&&p->op==VX3DN_DRAW){uint32_t t=PT();vx3dn_sub_stat[0]+=(sub_t[1]-sub_t[0]+128)>>8;vx3dn_sub_stat[1]+=(sub_t[2]-sub_t[1]+128)>>8;
-  vx3dn_sub_stat[2]+=(sub_t[3]-sub_t[2]+128)>>8;vx3dn_sub_stat[3]+=(t-sub_t[3]+128)>>8;}
+ if(sub_t[3]&&isd)sub_stat_add(sub_t,PT()); /* .900L (R18_900K N01 B7) */
+ }
  return rc;
 }
 /* ---- v10.223: VXRING, the command-fetcher probe (vx_ring.h, cookbook 16.17). Test code: nothing in the draw path uses it. ---- */
 
 static const unsigned char ring_sr_idx[16]={0x68,0x6A,0x6B,0x6C,0x6D,0x6E,0x6F,0x39,0x3F,0x1A,0x1E,0x4E,0x10,0x3C,0x1B,0x2D};
-static uint32_t ring_wordp,ring_count,ring_2d[13];static volatile uint32_t *ring_cpu;
-static void ring_put(uint32_t w) {ring_cpu[ring_wordp++]=w;ring_count++;}
+static uint32_t ring_wordp,ring_2d[13]; /* .849 (REVIEW_848C 22m): ring_count (written per word, read only by VXRING's reply, which takes ring_wordp now) deleted */static volatile uint32_t *ring_cpu;
+static void ring_put(uint32_t w) {ring_cpu[ring_wordp++]=w;}
 static void ring_pre(vx_ring_reply *r,uint32_t k,uint32_t w) {write_mmio(0,0x420,w);if(k<10)r->prec[k]=w;}
 static int ring_map(void) {
  uint32_t base=vx_status.bar1&0xFFFFFFF0UL;
@@ -1290,7 +1648,7 @@ static int ring_map(void) {
 }
 static uint32_t ring_table_entry(vx_ring_reply *r,uint32_t page) {
  uint32_t at=r->table_offset+page*4;
- if(!r->table_readable||at+4>vx_status.fb_bytes)return 0xEEEEEEEEUL;
+ if(!r->table_readable||page>=0x4000UL||at+4>vx_status.fb_bytes)return 0xEEEEEEEEUL; /* .849 (REVIEW_848C 18b B07): the index bounded by the table (64 KB, 16,384 entries) */
  return *(volatile uint32_t*)(vx_status.fb_linear+at);
 }
 /* the 2D solid fill as a fetched 2D packet: FE000000 n 00000000 CC000000, then n (register, value) pairs (cookbook 16.2) */
@@ -1321,7 +1679,7 @@ static void ring_pad(uint32_t mask,uint32_t w1,uint32_t w2) {
 static uint32_t cap_hdr,cap_cnt,cap_err,cap_blocks,cap_max,cap_skip,cap_form,cap_flags;
 extern uint32_t vx3dn_stage;
 /* v10.282: the emitter's direct sink (vx_native3d_hw.c reg/dat): while a block is open for it (vx3dn_wform), the emitter stores the words
- * at vx3dn_wp; cap_sync takes them into ring_wordp, ring_count and cap_cnt before anything here looks at those. */
+ * at vx3dn_wp; cap_sync takes them into ring_wordp and cap_cnt before anything here looks at those. */
 extern uint32_t *vx3dn_wp,*vx3dn_wend,vx3dn_wform,vx3dn_cgroups;
 static void cap_sync(void) {
  if(vx3dn_wform){
@@ -1329,7 +1687,7 @@ static void cap_sync(void) {
   /* v10.283 (review H2): every path that moves ring_wordp puts vx3dn_wp back (or closes the sink first), so the pointer is never below
    * the count; checked anyway: a pointer out of [base, end] refuses the packet (cap_err 1) instead of moving the count by it */
   if(vx3dn_wp<base||vx3dn_wp>vx3dn_wend){cap_err|=1;vx3dn_wform=0;vx3dn_wend=0;return;}
-  n=(uint32_t)(vx3dn_wp-base);ring_wordp+=n;ring_count+=n;cap_cnt+=n;
+  n=(uint32_t)(vx3dn_wp-base);ring_wordp+=n;cap_cnt+=n;
  }
 }
 static void cap_sink_off(void) {cap_sync();vx3dn_wform=0;vx3dn_wend=0;} /* v10.287: wend 0 = no room (the inline REG/DAT test) */
@@ -1345,21 +1703,21 @@ static uint32_t sd_gen=0xFFFFFFFFUL,sd_primed;
  * in one pass with the positions in locals. The same steps in the same order, the same words. ACCEL_D3D_FASTBLK 0 = the steps as before. */
 volatile uint32_t vx3dn_fastblk=1;
 static void cap_block(uint32_t v) {
- volatile uint32_t *rc=ring_cpu;uint32_t wp=ring_wordp,n=0,skip;
+ volatile uint32_t *rc=ring_cpu;uint32_t wp=ring_wordp,skip; /* .886 (CRITIQUE_R14C_884 S113 #3): n, counted and never read, deleted */
  if(vx3dn_wform){uint32_t *base=(uint32_t*)rc+wp; /* cap_sync */
-  if(vx3dn_wp<base||vx3dn_wp>vx3dn_wend)cap_err|=1;else{uint32_t m=(uint32_t)(vx3dn_wp-base);wp+=m;n=m;cap_cnt+=m;}}
+  if(vx3dn_wp<base||vx3dn_wp>vx3dn_wend)cap_err|=1;else{uint32_t m=(uint32_t)(vx3dn_wp-base);wp+=m;cap_cnt+=m;}}
  vx3dn_wform=0;vx3dn_wend=0; /* cap_close */
  if(cap_form==3)rc[cap_hdr]=cap_cnt;
- if(cap_form)while(wp&3){rc[wp++]=0xCC000000UL;n++;}
+ if(cap_form)while(wp&3)rc[wp++]=0xCC000000UL;
  cap_form=0;
  skip=v==0x00100000UL||(v==0x00110000UL&&!(cap_flags&0x40));cap_skip=skip;
- if(skip||wp+8>cap_max){ring_wordp=wp;ring_count+=n;
+ if(skip||wp+8>cap_max){ring_wordp=wp;
   if(skip&&(cap_flags&0x100)){cap_skip=2;write_mmio(0,0x43C,v);}
   else if(!skip)cap_err|=1;
   return;}
  if(!(cap_flags&0x30)||((cap_flags&0x20)?v==0:(v==0||((v>>16)&0xFF)==3))){rc[wp]=0xFE03043CUL;cap_hdr=wp+1;rc[wp+1]=0;rc[wp+2]=v;rc[wp+3]=0xCC000000UL;cap_form=3;}
  else{rc[wp]=0xFE020440UL;rc[wp+1]=0x43C;rc[wp+2]=v;rc[wp+3]=0xCC000000UL;cap_form=2;}
- wp+=4;ring_wordp=wp;ring_count+=n+4;cap_cnt=0;cap_blocks++;
+ wp+=4;ring_wordp=wp;cap_cnt=0;cap_blocks++;
  if(vx3dn_sink){vx3dn_wp=(uint32_t*)rc+wp;vx3dn_wend=(uint32_t*)rc+(cap_max>7?cap_max-7:0);vx3dn_wform=cap_form;} /* cap_sink_on */
 }
 static void cap_write(void *ctx,uint32_t reg,uint32_t v) {
@@ -1413,7 +1771,7 @@ static void cap_write_n(const uint32_t *w,uint32_t n) {
  if(ring_wordp+n+8>cap_max){cap_err|=1;return;}
  if(cap_form==2)for(j=0;j<n;j++)if((w[j]>>24)==0xFEUL||(w[j]>>24)==0xCCUL)cap_err|=8;
  d=ring_cpu+ring_wordp;vx_movsd((void*)d,w,n);
- ring_wordp+=n;ring_count+=n;cap_cnt+=n;
+ ring_wordp+=n;cap_cnt+=n;
  if(vx3dn_wform)vx3dn_wp=(uint32_t*)ring_cpu+ring_wordp;
 }
 /* v10.238: room for n vertex words in the open data block, the vertices then built straight into the command block; NULL (the caller
@@ -1423,7 +1781,7 @@ static uint32_t *cap_reserve(uint32_t n) {
  uint32_t *d;
  cap_sync();
  if(cap_skip||cap_form!=3||ring_wordp+n+8>cap_max)return 0;
- d=(uint32_t*)(ring_cpu+ring_wordp);ring_wordp+=n;ring_count+=n;cap_cnt+=n;
+ d=(uint32_t*)(ring_cpu+ring_wordp);ring_wordp+=n;cap_cnt+=n;
  if(vx3dn_wform)vx3dn_wp=(uint32_t*)ring_cpu+ring_wordp;
  return d;
 }
@@ -1443,23 +1801,24 @@ volatile uint32_t vx3dn_fetch_kb=32;
 #define FETCH_MAX_BYTES ((vx3dn_fetch_kb<16UL?16UL:vx3dn_fetch_kb>80UL?80UL:vx3dn_fetch_kb&~3UL)*1024UL)
 static uint32_t fx_next;
 static int fetch_idle_impl(uint32_t *last) {
- uint32_t n,t0=Get_System_Time(),stable=0;extern uint32_t vx3dn_idle_stable;uint32_t need=vx3dn_idle_stable<1?1:vx3dn_idle_stable;
- for(n=0;n<1000000UL;n++) {
+ uint32_t n,t0=Get_System_Time(),stable=0,ext=0;extern uint32_t vx3dn_idle_stable;uint32_t need=vx3dn_idle_stable<1?1:vx3dn_idle_stable;
+ for(n=0;;n++) { /* .831: timed only (the 1,000,000 reads also ended a long draw's wait, about 1-2 s) */
   *last=read_mmio(0,0x400);
   if(*last==0xFFFFFFFFUL)return 0;
   if(!(*last&0x101FF3UL)||(xr_state==2&&(*last&0x101FF3UL)==0x10UL&&(read_mmio(0,0x444)&0x80000000UL))){if(++stable>=need)return 1;}else stable=0; /* v10.402: XP's ring paused with bit 4 set */
-  if(!(n&15)&&(uint32_t)(Get_System_Time()-t0)>=100)break;
+  if(!(n&15)){const uint32_t ms=(uint32_t)(Get_System_Time()-t0);
+   if(ms>=100){if(ms<VX3DN_BUSY_MS&&VX3DN_DRAWING(*last)){if(!ext){ext=1;vx3dn_busy_ext[1]++;}}else break;}} /* .831: a drawing unit busy: up to VX3DN_BUSY_MS (was 100 ms in all) */
  }
  return 0;
 }
 /* v10.388 (board, v10.387: a DrawPrimitives2 call spent 594 ms in one VxD call): VX3DN_submit_batch calls of 10 ms and more, the 8
  * longest (TSC / 256): the whole, the engine waits in it (fetch_idle), packets, triangles, fetch starts, engine resets, late fences and
  * kicks written again in it (TEXDBG 0xBD, index 0-8; 0xBD with index 0x80 clears) */
-uint32_t vx3dn_sv_worst[8][10],vx3dn_sv_count; /* v10.389: [8] the calling thread's run time in it (ms), [9] the wall time (ms) */static uint32_t sv_wait;
+uint32_t vx3dn_sv_worst[8][10],vx3dn_sv_count; /* v10.389: [8] the calling thread's run time in it (ms), [9] the wall time (ms) */
 uint32_t sv_wait_pub; /* v10.393: every engine wait (the single-submit record) */
 int VX_smp_wait_begin(void);void VX_smp_wait_end(int);
 uint32_t vx_smp_active(void);
-static int fetch_idle(uint32_t *last) {uint32_t t=PT(),t2=VX_tsc(),dw,o=vx_smp_ph;int r,w=VX_smp_wait_begin();vx_smp_ph=VX_SMP_PH_WAIT;r=fetch_idle_impl(last);vx_smp_ph=o;VX_smp_wait_end(w); /* v10.434; v10.439: this thread's own entry */LAT(&vx3dn_lat[1],PT()-t);dw=(VX_tsc()-t2)>>8;sv_wait+=dw;sv_wait_pub+=dw;return r;} /* v10.321 */
+static int fetch_idle(uint32_t *last) {uint32_t t=PT(),t2=VX_tsc(),dw,o=vx_smp_ph;int r,w=VX_smp_wait_begin();vx_smp_ph=VX_SMP_PH_WAIT;r=fetch_idle_impl(last);vx_smp_ph=o;VX_smp_wait_end(w); /* v10.434; v10.439: this thread's own entry */LAT(&vx3dn_lat[1],PT()-t);dw=(VX_tsc()-t2)>>8;sv_wait_pub+=dw;return r;} /* v10.321 */
 /* v10.275: a fetch is a group of packets: their words one after another in the block, XP's batch end once, one start (VX3DN_submit_batch,
  * VX_IOCTL_3DN_SUBMITN). fx_open_group starts a group at fx_next, fx_build adds a packet, fx_start sends the group. A single draw is a
  * group of one, as before. */
@@ -1502,8 +1861,14 @@ static void xr_wrap(void) { /* s3ginv 0xBBC10 */
  xr_pend=pause+0x10UL;xr_next=xr_pend-XR_GPU;vx3dn_xr_stat[6]++;vx3dn_ring_stat[2]++;xr_after_wrap=1;
 }
 uint32_t vx3dn_v900_lapwait; /* .616: wraps on the VX900 that first waited for the fetcher to reach the writer's lap */
+/* .837 (ring room, the owner: measure before growing the ring): the writer's waits for ring room, timed always (rare, and a TSC read):
+ * [0] waits before a wrap for the fetcher's lap, [1] their time in TSC/256, [2] waits for room after a wrap (the fetcher a lap behind or
+ * its position unreadable), [3] their time, [4] the longest wait (TSC/256). TEXDBG BE 12 reads them, BF clears them with the frame counts
+ * (VXD3DMON: count, ms and the share of the time between flips) */
+uint32_t vx3dn_rw[6];
+static void rw_add(int k,unsigned long t0) {uint32_t d=(uint32_t)((VX_tsc()-t0+128)>>8);vx3dn_rw[k]++;vx3dn_rw[k+1]+=d;if(d>vx3dn_rw[4])vx3dn_rw[4]=d;}
 static int xr_open_x(void);
-static int xr_open(void) {uint32_t t=PT();int r=xr_open_x();XP_ADD(0,t);return r;}
+static int xr_open(void) {uint32_t t=PT();int r;fx_powner=hdev_cur();r=xr_open_x();XP_ADD(0,t);return r;} /* .852 (39h, its review): every group opened in the ring names its sender (a clear, copy, flip or the VB wait open one without fx_open_group) */
 static int xr_open_x(void) { /* 1: the group opened in the ring, 0: XP's ring cannot run (off for good) */
  /* v10.410 (XP's space check, s3ginv 0xBBF3D-0xBC16B: the writes kept clear of 43C; v10.405-v10.409 waited for every group before a
   * wrap, 5.3 microseconds a packet): the wrap is written at once (its padding lies past every word kicked). After it, while groups
@@ -1524,28 +1889,34 @@ static int xr_open_x(void) { /* 1: the group opened in the ring, 0: XP's ring ca
    * over groups it had not read: their draws and their fence were gone, and it could be in the middle of one. The room check below
    * keeps a new group clear of the fetcher; nothing kept the wrap's padding clear of it on the VX800 and VX855. */
   if(xr_lap&&fx_inflight){int rok;uint32_t rp=xr_rp_ok(&rok),off=rp-XR_GPU;
-   if(rok&&rp>=XR_GPU&&rp<=XR_GPU+XR_BYTES&&off<=xr_next)xr_lap=0;
-   else{vx3dn_v900_lapwait++;if(!fx_retire(1))return (fx_ring_dead||fault)?0:xr_open_x();if(xr_state!=2)return xr_open_x();}}
+   if(rok&&rp>=XR_GPU&&rp<=XR_GPU+XR_BYTES&&(off>0x100UL||xr_next>0x100UL)&&off<=xr_next)xr_lap=0; /* .837 (the advisor's MASTER_836D B2/G7): off > 100h: right after a wrap
+    * xr_next is 0 (VX800, VX855) or 100h (VX900), and a fetcher still at the start of the lap before passed off <= xr_next and cleared the lap
+    * early (the hangs .632-.635 saw after a wrap with the fetcher a lap behind); now it waits as a fetcher a lap behind does. .837B (a review
+    * of .837): only while xr_next is still within the first 100h: past it, the room check has kept the writer behind any fetcher of the lap before,
+    * so a position at or below xr_next is this lap's (no drain for a fetcher in the new lap's first block) */
+   else{unsigned long t0=VX_tsc();int ok;vx3dn_v900_lapwait++;ok=fx_retire(1);rw_add(0,t0);if(!ok)return (fx_ring_dead||fault)?0:xr_open_x();if(xr_state!=2)return xr_open_x();}}
   xr_wrap();xr_lap=fx_inflight;vx3dn_xr_stat2[0]++;}
  if(xr_state==2&&xr_lap&&fx_inflight){int rok;uint32_t rp=xr_rp_ok(&rok),off=rp-XR_GPU;vx3dn_xr_stat2[1]++;
-  if(rok&&rp>=XR_GPU&&rp<=XR_GPU+XR_BYTES&&off<=xr_next)xr_lap=0; /* the fetcher is in this lap, behind the writes */
-  else if(!rok||rp<XR_GPU||rp>XR_GPU+XR_BYTES||xr_next+FETCH_MAX_BYTES+512UL+0x400UL>off){vx3dn_xr_stat2[2]++;if(!fx_retire(1))return (fx_ring_dead||fault)?0:xr_open_x();}} /* v10.465 (review): a ring that hung in this wait is not started again (the group goes one-shot) */
+  if(rok&&rp>=XR_GPU&&rp<=XR_GPU+XR_BYTES&&(off>0x100UL||xr_next>0x100UL)&&off<=xr_next)xr_lap=0; /* the fetcher is in this lap, behind the writes; .837 (B2/G7): off > 100h, as above */
+  else if(!rok||rp<XR_GPU||rp>XR_GPU+XR_BYTES||xr_next+FETCH_MAX_BYTES+512UL+0x400UL>off){unsigned long t0=VX_tsc();int ok;vx3dn_xr_stat2[2]++;ok=fx_retire(1);rw_add(2,t0);if(!ok)return (fx_ring_dead||fault)?0:xr_open_x();}} /* v10.465 (review): a ring that hung in this wait is not started again (the group goes one-shot) */
  /* v10.405 (XP binary audit: XP never restarts on 444 bit 31; board, v10.404: it read clear after every wrap): counted only */
  /* v10.408: no longer read every group (opening groups took 5.3 microseconds a packet) */
- if(xr_state==1){if(fx_inflight)(void)fx_retire_stop(1);if(!xr_start())return 0;}
+ if(xr_state==1){if(fx_inflight&&!fx_retire_stop(1))return 0;if(fault||!xr_start())return 0;} /* .900L (R18_900K N01 B4): no ring start after a retire that failed (or an engine given up): the caller falls back as for a failed start */
  if(xr_state!=2)return 0;
  fx_gstart=XR_GPU+xr_next;
- ring_cpu=xr_use_nt()?(volatile uint32_t*)xr_stage:(volatile uint32_t*)(xr_lin+xr_next);ring_wordp=0;ring_count=0;fx_gpackets=0;fx_nsum=0; /* v10.411: staged for MOVNTI */
+ {extern uint32_t vx3dn_ring_cached;vx3dn_ring_cached=xr_use_nt()?1UL:0UL;} /* .854 (43g) */
+ ring_cpu=xr_use_nt()?(volatile uint32_t*)xr_stage:(volatile uint32_t*)(xr_lin+xr_next);ring_wordp=0;fx_gpackets=0;fx_nsum=0; /* v10.411: staged for MOVNTI */
  cap_max=FETCH_MAX_BYTES/4-128;fx_gring=2;
  return 1;
 }
 static void fx_open_group(void) {
- int ring=vx3dn_xr&&!fx_ring_dead; /* v10.383: not after a hang in the ring */
+ int ring;fx_powner=hdev_cur(); /* .849 (22f); .852 (39h): the sender of this group, its owner once kicked (the group in flight before it is retired first: a hang it shows is its own sender's) */
+ ring=vx3dn_xr&&!fx_ring_dead; /* v10.383: not after a hang in the ring */
  if(ring&&xr_state>=0&&xr_setup()&&xr_open())return; /* v10.402: XP's ring */
- if(xr_state==2)(void)fx_retire_stop(1); /* XP's ring left for a one-shot group */
+ if(xr_state==2&&!fx_retire_stop(1)&&fault)return; /* XP's ring left for a one-shot group; .900L (R18_900K N01 B5): a retire that gave the engine up opens no group (the caller tests fault after the open) */
  if(fx_next+FETCH_MAX_BYTES>FX_BLOCK_BYTES)fx_next=0; /* v10.383: the block's last 256 bytes hold the fence */
  fx_gstart=vx3dn_cmd_off+fx_next;
- ring_cpu=(volatile uint32_t*)(vx_status.fb_linear+fx_gstart);ring_wordp=0;ring_count=0;fx_gpackets=0;fx_nsum=0; /* v10.291 */
+ {extern uint32_t vx3dn_ring_cached;vx3dn_ring_cached=0;} ring_cpu=(volatile uint32_t*)(vx_status.fb_linear+fx_gstart);ring_wordp=0;fx_gpackets=0;fx_nsum=0; /* v10.291 */
  cap_max=FETCH_MAX_BYTES/4-16;fx_gring=0;
  if(!++va_gid||va_gid>0x7FFFFFFFUL)va_gid=1; /* v10.470: the one-shot group's number (vertex area slots) */
 }
@@ -1587,7 +1958,7 @@ static void wp_part(uint32_t k,uint32_t a,uint32_t b,int readable) {
 static void wp_packet(uint32_t at,const uint32_t *g0) {
  uint32_t total=ring_wordp-at,vstart=at,vw=vx3dn_geo[0]-g0[0];int readable=ring_cpu==(volatile uint32_t*)xr_stage;
  vx3dn_wstat[0]++;vx3dn_wstat[2]+=total;
- if(wp_mk[0]!=0xFFFFFFFFUL&&wp_mk[3]!=0xFFFFFFFFUL&&wp_mk[0]>=at&&wp_mk[3]<=ring_wordp) {
+ if(wp_mk[0]!=0xFFFFFFFFUL&&wp_mk[1]!=0xFFFFFFFFUL&&wp_mk[2]!=0xFFFFFFFFUL&&wp_mk[3]!=0xFFFFFFFFUL&&wp_mk[0]>=at&&wp_mk[0]<=wp_mk[1]&&wp_mk[1]<=wp_mk[2]&&wp_mk[2]<=wp_mk[3]&&wp_mk[3]<=ring_wordp) { /* .900L (R18_900K N01 B6): every marker set and in order (a path that left marker 1 or 2 unset hashed outside the packet) */
   vx3dn_wstat[1]++;vx3dn_wstat[8]+=wp_mk[0]-at;
   wp_part(0,wp_mk[0],wp_mk[1],readable);wp_part(1,wp_mk[1],wp_mk[2],readable);wp_part(2,wp_mk[2],wp_mk[3],readable);
   if(wp_mk[2]>wp_mk[1])vx3dn_wstat[19]++;if(wp_mk[3]>wp_mk[2])vx3dn_wstat[20]++;if(readable)vx3dn_wstat[18]++;
@@ -1601,35 +1972,41 @@ static uint32_t fx_build_b(const vx3dn_packet *p,uint32_t *last);
 static uint32_t fx_build(const vx3dn_packet *p,uint32_t *last) {uint32_t o=vx_smp_ph,r;vx_smp_ph=VX_SMP_PH_BUILD;r=fx_build_b(p,last);vx_smp_ph=o;return r;} /* .520 */
 static uint32_t fx_build_b(const vx3dn_packet *p,uint32_t *last) {
  vx3dn_io io;uint32_t rc,at=ring_wordp,t0=PT(),tb;int same;
- extern uint32_t vx3dn_ix_stat[6];const uint32_t ix1=vx3dn_ix_stat[1],ix2=vx3dn_ix_stat[2],ix3=vx3dn_ix_stat[3]; /* .564: a build that is not kept leaves the indexed counts as they were (an expansion that did not fit was counted as a packet drawn expanded) */
+ extern uint32_t vx3dn_ix_stat[6],vx3dn_geo[4],vx3dn_ix16_stat[3],vx3dn_ix_res;const uint32_t ix1=vx3dn_ix_stat[1],ix2=vx3dn_ix_stat[2],ix3=vx3dn_ix_stat[3],g0=vx3dn_geo[0],g1=vx3dn_geo[1],g2=vx3dn_geo[2],g3=vx3dn_geo[3],
+  h0=vx3dn_ix16_stat[0],h1=vx3dn_ix16_stat[1],h2=vx3dn_ix16_stat[2],ir=vx3dn_ix_res; /* .900L (R18_900K L04 B7): the index bursts' counts and the resident vertices too */ /* .849 (22j): the geometry counts too */ /* .564: a build that is not kept leaves the indexed counts as they were (an expansion that did not fit was counted as a packet drawn expanded) */
  cap_hdr=0;cap_err=0;cap_blocks=0;cap_skip=0;cap_form=0;
  vx3dn_wform=0;vx3dn_wend=0;vx3dn_cgroups=0; /* v10.282 */
  /* v10.287: the constant groups need only that a whole state set-up went to the engine in this state generation (the engine holds what
   * it was sent; vx3dn_state_gen counts everything that could change that), not the diff table */
  if(sd_gen!=vx3dn_state_gen){sd_gen=vx3dn_state_gen;sd_primed=0;} /* the engine's state is not known: start over */
  if(sd_primed&&vx3dn_cgroup)vx3dn_cgroups=3;
- {extern volatile uint32_t vx3dn_shadow;extern uint32_t vx3dn_sh_ok;vx3dn_sh_ok=sd_primed&&vx3dn_shadow?1UL:0UL;} /* .525: the set-up's register shadow, only while primed in this generation */
+ {extern volatile uint32_t vx3dn_shadow;extern uint32_t vx3dn_sh_ok;vx3dn_sh_ok=sd_primed&&vx3dn_shadow?1UL:0UL;} /* (vx3dn_shadow: the linked tests' hook, .849) */ /* .525: the set-up's register shadow, only while primed in this generation */
  cap_flags=(fx_inflight||ring_wordp||(fx_gring==2&&vx3dn_ringcap))?0x10:0x110; /* v10.466 (review): ACCEL_D3D_RINGCAP (default 1; 0 = as before): in XP's ring the
   * first packet's command-regulator blocks go into the group's words as every later packet's do, not to 43C/440 directly while the ring
   * holds its paused fetcher (the group then ran only by the v10.382 quirk, and a lost kick only came back by the hang path). v10.231: no register writes under a draw in flight; v10.275: nor after another packet of the group (they would come before its words run) */
  io.context=0;io.read=cap_read;io.write=cap_write;io.read_fb=read_fb;io.write_fb=write_fb;io.milliseconds=ticks;
- tb=PT();same=fx_same_state(p);vx3dn_vertices_only=(uint32_t)same;if(!same&&vx3dn_state_cache&&!(++vx3dn_miss_n&7))fx_classify(p); /* v10.429 */vx3dn_tex_only=!same&&fx_tex_only(p)?1UL:0; /* v10.450 */vx3dn_tp_only=!same&&!vx3dn_tex_only?(uint32_t)fx_tp_only(p):0UL; /* .762; .763: 2 the raster tier */vx3dn_write_n=cap_write_n;vx3dn_reserve=cap_reserve;vx3dn_copyw=movsd_fn;vx3dn_v900_wait=vx3dn_chip900?cap_v900_wait:0;
- {uint32_t t1=PT();vx3dn_bprof[0]+=(t1-tb+128)>>8;tb=t1;}
- vx3dn_tsc=vx_prof?tsc_fn:0;{uint32_t e0=vx3dn_eprof[0]+vx3dn_eprof[1]+vx3dn_eprof[2];const uint32_t i7=vx3dn_ixp[7];
+ fx_equal=0; /* .868 (SPD868): set only by a compare of this packet */
+ tb=PT();same=fx_hint_same?(vx3dn_state_cache&&fx_prev_ok&&fx_prev_gen==vx3dn_state_gen):fx_same_state(p);fx_hint_same=0;fx_mirror=0;if(same)fx_equal=7; /* .872: SPD870 hard-coded */ /* .870 (SPD870, CRITIQUE_R9_868 S9a): proved equal (the hint or the compare): a miss forced after this (the CPU's touch, a draw that was not vertices-only) copies no range (the 1,220-byte copy) */ /* .850 (14l) */if(fx_cpu_touch&&same&&p->tex.enable)same=0; /* .856 (48a); .861 (REVIEW_860A 62q): cleared below once this packet put words in the ring (an empty draw left the next same-state packet without its strobe) */vx3dn_vertices_only=(uint32_t)same;if(!same&&vx_prof&&vx3dn_state_cache&&!(++vx3dn_miss_n&7))fx_classify(p); /* v10.429; .816 (review): only while profiling (2-3 us a call, every 8th miss) */vx3dn_tex_only=!same&&fx_tex_only(p)?1UL:0; /* v10.450; .877: SPD875V's merged classifier gone */vx3dn_tp_only=!same&&!vx3dn_tex_only?(uint32_t)fx_tp_only(p):0UL; /* .762; .763: 2 the raster tier */vx3dn_write_n=cap_write_n;vx3dn_reserve=cap_reserve;vx3dn_copyw=movsd_fn;vx3dn_v900_wait=vx3dn_chip900?cap_v900_wait:0;
+ if(vx_prof){uint32_t t1=PT();vx3dn_bprof[0]+=(t1-tb+128)>>8;tb=t1;} /* .849 (REVIEW_848C 14i, 22o): the profile's sums only with it on */
+ vx3dn_tsc=vx_prof?tsc_fn:0;{const int pf=vx_prof!=0;uint32_t e0=0,i7=0;if(pf){e0=vx3dn_eprof[0]+vx3dn_eprof[1]+vx3dn_eprof[2];i7=vx3dn_ixp[7];} /* .871 (SPD871, S18): read only for the profile */
  if(vx3dn_wprof){uint32_t k;for(k=0;k<4;k++){wp_mk[k]=0xFFFFFFFFUL;wp_g0[k]=vx3dn_geo[k];}vx3dn_mark=wp_mark;} /* v10.440 */
  rc=vx3dn_execute(p,&io,last);cap_close();vx3dn_mark=0;{extern uint32_t vx3dn_sh_ok;vx3dn_sh_ok=0;}if(same&&!vx3dn_vertices_only)same=0;vx3dn_vertices_only=0;if(vx3dn_tex_only&&!rc)vx3dn_texonly_stat[0]++;vx3dn_tex_only=0; /* v10.450 */if(vx3dn_tp_only&&!rc)vx3dn_tp_stat[0]++;vx3dn_tp_only=0; /* .762 */ /* v10.296: the emitter sent the whole state (Coarse Z) */vx3dn_write_n=0;vx3dn_reserve=0;vx3dn_copyw=0;vx3dn_v900_wait=0;vx3dn_cgroups=0;vx3dn_tsc=0;
- {uint32_t t1=PT(),d=(t1-tb+128)>>8,e=vx3dn_eprof[0]+vx3dn_eprof[1]+vx3dn_eprof[2]-e0;vx3dn_bprof[1]+=d;vx3dn_eprof[3]+=d>e?d-e:0;tb=t1;if(p->pre.on==2&&vx3dn_ixp[7]!=i7)vx3dn_ixp[3]+=d;}} /* v10.473; v10.476: only the packets whose parts were timed ([7]: drawn from a slot with the profile on), so the set-up is their emitter less their parts (an expanded packet counted in [3] but not in [4..6] made it wrong) */
- if(rc||cap_err){ring_wordp=at;vx3dn_forget();vx3dn_ix_stat[1]=ix1;vx3dn_ix_stat[2]=ix2;vx3dn_ix_stat[3]=ix3;return rc?rc:FETCH_DECLINED;}
+ if(pf){uint32_t t1=PT(),d=(t1-tb+128)>>8,e=vx3dn_eprof[0]+vx3dn_eprof[1]+vx3dn_eprof[2]-e0;vx3dn_bprof[1]+=d;vx3dn_eprof[3]+=d>e?d-e:0;tb=t1;if(VX3DN_IS_IX(p->pre.on)&&vx3dn_ixp[7]!=i7)vx3dn_ixp[3]+=d;}} /* .881 (CRITIQUE_R12_880 R10-156): the slot form (PRE_SLOT) counted too, as hw counts ixp[7] */ /* v10.473; v10.476: only the packets whose parts were timed ([7]: drawn from a slot with the profile on), so the set-up is their emitter less their parts (an expanded packet counted in [3] but not in [4..6] made it wrong) */
+ if(!rc&&!cap_err&&ring_wordp!=at)fx_cpu_touch=0; /* .861 (62q) */
+ {extern uint32_t vx3dn_ix_voff;if(!rc&&!cap_err)vx3dn_ix_voff=0xFFFFFFFFUL;} /* .880 (R10-88): the slot's mark handed over once the capture is kept; a declined one keeps it for the register path's retry */
+ if(rc||cap_err){ring_wordp=at;vx3dn_forget();vx3dn_ix_stat[1]=ix1;vx3dn_ix_stat[2]=ix2;vx3dn_ix_stat[3]=ix3;vx3dn_geo[0]=g0;vx3dn_geo[1]=g1;vx3dn_geo[2]=g2;vx3dn_geo[3]=g3;
+  vx3dn_ix16_stat[0]=h0;vx3dn_ix16_stat[1]=h1;vx3dn_ix16_stat[2]=h2;vx3dn_ix_res=ir;return rc?rc:FETCH_DECLINED;} /* .900L (L04 B7) */
  /* v10.391 (review): an empty draw (clip of no area: vx3dn_execute returns before the state set-up) sends nothing: the state it
   * carried is not the engine's, so it neither primes the constant groups nor becomes the state the next draw is compared with */
  if(!same&&ring_wordp!=at&&sd_gen==vx3dn_state_gen)sd_primed=1;
  if(same)vx3dn_cache_stat[0]++;
- else if(ring_wordp!=at){uint32_t k;for(k=0;k<7;k++)copy_words((char*)&fx_prev+fx_ranges[k][0],(const char*)p+fx_ranges[k][0],fx_ranges[k][1]-fx_ranges[k][0]);fx_prev_gen=vx3dn_state_gen;fx_prev_ok=1;} /* v10.237: only the compared ranges; v10.232: the state the engine will hold */
+ else if(ring_wordp!=at){uint32_t k=fx_prev_ok&&fx_prev_gen==vx3dn_state_gen?fx_equal:0;vx3dn_spd868_n[0]++;vx3dn_spd868_n[1]+=k; /* .868 (SPD868): the ranges found equal not copied again */for(;k<7;k++)copy_words((char*)&fx_prev+fx_ranges[k][0],(const char*)p+fx_ranges[k][0],fx_ranges[k][1]-fx_ranges[k][0]);fx_prev_gen=vx3dn_state_gen;fx_prev_ok=1;} /* v10.237: only the compared ranges; v10.232: the state the engine will hold */
  if(p->runs.n&&ring_wordp!=at&&fx_prev_ok){const vx3dn_texrun *r=&p->runs.r[p->runs.n-1]; /* .528: after texture runs the engine holds the last run's texture */
   fx_prev.tex.surface=r->surface;fx_prev.tex.filter=r->filter;fx_prev.tex.address_u=r->address_u;fx_prev.tex.address_v=r->address_v;fx_prev.mip=r->mip;}
- {uint32_t t1=PT();vx3dn_bprof[2]+=(t1-tb+128)>>8;vx3dn_bprof[3]++;}
+ fx_mirror=fx_prev_ok&&fx_prev_gen==vx3dn_state_gen&&(same||ring_wordp!=at)&&!(p->runs.n&&ring_wordp!=at); /* .850 (14l): fx_prev is this packet's state */
+ if(vx_prof){uint32_t t1=PT();vx3dn_bprof[2]+=(t1-tb+128)>>8;vx3dn_bprof[3]++;}
  if(!fx_gpackets){fx_gtgt=p->target.offset;fx_gdep=(p->z_enable||p->z_write)?p->depth.offset:0xFFFFFFFFUL;} /* v10.386 */
- fx_gpackets++;vx3dn_cache_stat[1]+=(PT()-t0+128)>>8;fx_note(p,ring_wordp-at); /* v10.291 */
+ fx_gpackets++;if(vx_prof)vx3dn_cache_stat[1]+=(PT()-t0+128)>>8;fx_note(p,ring_wordp-at); /* v10.291 */
  if(vx3dn_wprof)wp_packet(at,wp_g0); /* v10.440 */
  return 0;
 }
@@ -1650,6 +2027,7 @@ static void fx_fill_put(uint32_t seq,uint32_t at) {
  static const uint32_t reg[13]={0x04,0x08,0x14,0x1C,0x30,0x48,0x58,0x5C,0x20,0x4C,0x0C,0x10,0x00};uint32_t val[13];
  val[0]=depth;val[1]=(256UL>>3)<<16;val[2]=at>>3;val[3]=0;val[4]=0;val[5]=0;val[6]=seq&0xFFFFUL;val[7]=0;val[8]=0;
  val[9]=seq&0xFFFFUL;val[10]=0;val[11]=0;val[12]=0xF0002001UL;
+ /* .885 (T884): S89's local-pointer form dumped (-0.02%, 3 rows slower on the VX855) */
  while(ring_wordp&3)ring_put(0xCC000000UL);
  ring_put(0xFE000000UL);ring_put(13);ring_put(0);ring_put(0xCC000000UL);
  for(k=0;k<13;k++){ring_put(reg[k]);ring_put(val[k]);}
@@ -1661,7 +2039,8 @@ static uint32_t xr_tick;
 static uint32_t xr_kick(int async,uint32_t *last) { /* s3ginv 0xBC60A-0xBC74F */
  uint32_t k,seq,start=fx_gstart,pause,rc,t=PT();unsigned long f;
  seq=fx_seq+1;if(fx_rfenced)fx_fence_put(seq);
- fx_batch_end();for(k=0;k<4;k++)ring_put(0xCCC00004UL);while((ring_wordp*4)&0xFF)ring_put(0xCCC00004UL);
+ fx_batch_end();
+ for(k=0;k<4;k++)ring_put(0xCCC00004UL);while((ring_wordp*4)&0xFF)ring_put(0xCCC00004UL); /* .885 (T884): S89's rep stosd dumped */
  pause=start+ring_wordp*4-0x10;
  XP_ADD(1,t);t=PT();
  if(ring_cpu==(volatile uint32_t*)xr_stage){if(ring_wordp)xr_copy((uint32_t*)(xr_lin+start-XR_GPU),xr_stage,ring_wordp);fx_sfence();vx3dn_xr_stat[11]=5;vx3dn_xr_unit[VX_XR_UNIT_NTWORDS]+=ring_wordp;} /* v10.411 */
@@ -1673,6 +2052,7 @@ static uint32_t xr_kick(int async,uint32_t *last) { /* s3ginv 0xBC60A-0xBC74F */
  VX3DN_ev(1,seq&0xFFFFUL);
  if(xr_after_wrap){uint32_t *r=&vx3dn_xr_stat[62];xr_after_wrap=0;xr_wrapgrp=1; /* v10.405: the fetcher before the first kick after a wrap (the last one's) */
   r[0]=read_mmio(0,0x43C);r[1]=read_mmio(0,0x43C);r[2]=read_mmio(0,0x444);r[3]=read_mmio(0,0x45C);r[4]=read_mmio(0,0x464);r[5]=read_mmio(0,0x400);}
+ vx3dn_stage=3; /* .875 (R10-65): the ring's kick */
  f=VX_irq_save();
  write_mmio(0,0x41C,0x00100000UL);write_mmio(0,0x420,0x64000000UL|(pause&0xFFFFFFUL));write_mmio(0,0x420,0x65000000UL|(pause>>24));
  VX_irq_restore(f);
@@ -1683,7 +2063,9 @@ static uint32_t xr_kick(int async,uint32_t *last) { /* s3ginv 0xBC60A-0xBC74F */
   e[0]=(seq&0xFFFFUL)|((fx_rkicks?0UL:1UL)<<16)|((async?0UL:1UL)<<19)|((uint32_t)fx_rfenced<<20)|((fx_gpackets>255?255UL:fx_gpackets)<<24);
   e[1]=start;e[2]=pause;e[3]=ring_wordp;e[4]=(v&0xFFFFUL)|((xr_tick&0xFFFFUL)<<16);e[5]=0; /* v10.408: one clock call and no register read a kick (the recorder took 5.6 microseconds a packet) */
   e[6]=fx_nsum?fx_sum[0][0]:0;e[7]=fx_nsum?fx_sum[0][1]:0;e[8]=fx_gtgt;e[9]=fx_gdep;fx_tn++;fx_rkicks++;}
- {uint32_t k2,j;fx_inflight=1;fx_t0=xr_tick;fx_nfly=fx_nsum;for(k2=0;k2<fx_nsum;k2++)for(j=0;j<6;j++)fx_fly[k2][j]=fx_sum[k2][j];}
+ {fx_owner=fx_inflight&&fx_owner!=fx_powner?0:fx_powner;fx_inflight=1;fx_t0=xr_tick; /* .871 (CRITIQUE_R9_868_B U8, checked: XP's ring kicks a group
+  * while earlier ones are still in flight): groups of two programs in flight name no owner, so a hang strikes nobody (gave_owner's
+  * ownerless path), not the last sender */fx_nfly=fx_nsum;if(fx_nsum)copy_words(fx_fly,fx_sum,fx_nsum*24);} /* .872: SPD871 hard-coded */ /* .871 (SPD871, S20): one REP MOVSD (the same layout) */
  rc=VX3DN_OK;XP_ADD(5,t);
  xr_next=(xr_next+ring_wordp*4+255)&~255UL;
  if(async)vx3dn_fetch_stat[5]++;
@@ -1717,6 +2099,7 @@ static uint32_t fx_start_b(int async,uint32_t *last) {
  }
  vx3dn_cache_stat[2]+=(PT()-t1+128)>>8;
  fx_wipe_gap(start); /* v10.382 */
+ vx3dn_stage=3; /* .875 (CRITIQUE_R10_872 R10-65): the group goes to the engine now: its packets count as sent from here */
  {unsigned long f=VX_irq_save();
  write_mmio(0,0x41C,0x00100000UL);
  write_mmio(0,0x420,0x60000000UL|(start&0xFFFFFFUL));write_mmio(0,0x420,0x61000000UL|(start>>24));
@@ -1725,7 +2108,7 @@ static uint32_t fx_start_b(int async,uint32_t *last) {
  write_mmio(0,0x420,0x680A0001UL);
  VX_irq_restore(f);}
  fx_pend=pause+4;
- if(async){uint32_t k,j;fx_inflight=1;va_started=va_gid&0x7FFFFFFFUL;fx_t0=xr_now();rc=VX3DN_OK;vx3dn_fetch_stat[5]++;fx_nfly=fx_nsum;for(k=0;k<fx_nsum;k++)for(j=0;j<6;j++)fx_fly[k][j]=fx_sum[k][j];}
+ if(async){fx_owner=fx_inflight&&fx_owner!=fx_powner?0:fx_powner;fx_inflight=1;va_started=va_gid&0x7FFFFFFFUL;fx_t0=xr_now();rc=VX3DN_OK;vx3dn_fetch_stat[5]++;fx_nfly=fx_nsum;if(fx_nsum)copy_words(fx_fly,fx_sum,fx_nsum*24);} /* .871 (SPD871, S20) */
  else {uint32_t t2=PT();
   rc=fetch_idle(last)?VX3DN_OK:VX3DN_LOST;if(rc==VX3DN_OK)rec_good++; /* .694: a synchronous one-shot group finished (recover_once) */vx3dn_bat_prof[2]+=(PT()-t2+128)>>8;
   write_mmio(0,0x41C,0x00100000UL);write_mmio(0,0x420,0x680A0000UL);
@@ -1763,15 +2146,17 @@ static uint32_t fx_ix_again(const vx3dn_packet *p,uint32_t *last) {
  return rc;
 }
 static uint32_t fetch_draw(const vx3dn_packet *p,uint32_t *last,int async) {
- uint32_t rc,t0=PT();
+ uint32_t rc,t0=PT(),vo_keep,vn_keep;
  if(!fx_inflight&&!fetch_idle(last))return VX3DN_LOST; /* what the register path's first wait does (with a draw in flight: before the start) */
  fx_open_group();if(fault)return VX3DN_LOST; /* .694 (review of .693): a ring start that hit the reset limit set fault; no one-shot group after it */
+ {extern uint32_t vx3dn_ix_voff,vx3dn_ix_vn;vo_keep=vx3dn_ix_voff;vn_keep=vx3dn_ix_vn;} /* .880 (review of .880, R10-88): the slot's mark as validate_x left it, for a rebuild */
  rc=fx_build(p,last);
- if(rc==FETCH_DECLINED&&p->pre.on==2&&(fx_inflight||vx3dn_chip900))rc=fx_ix_again(p,last); /* .564; .611: the VX900 */
+ if(rc==FETCH_DECLINED&&VX3DN_IS_IX(p->pre.on)&&(fx_inflight||vx3dn_chip900))rc=fx_ix_again(p,last); /* .564; .611: the VX900 */
  if(rc==FETCH_DECLINED){vx3dn_fetch_stat[2]++;return rc;}
  if(rc)return rc; /* the emitter's own refusals (its waits read idle here) */
  rc=fx_start(async,last);
  if(rc==FX_REBUILD) { /* v10.281: the draw before hung; the engine was reset: this draw again, whole, on the reset engine */
+  {extern uint32_t vx3dn_ix_voff,vx3dn_ix_vn;vx3dn_ix_voff=vo_keep;vx3dn_ix_vn=vn_keep;} /* .880 (review of .880, R10-88): the build kept the capture and handed the mark over, but nothing was kicked: the rebuild (no new validation) must find the same slot (its vertices are still there: a reset leaves video memory), not pre.w, which holds vertex 0 only */
   fx_open_group();if(fault)return VX3DN_LOST;rc=fx_build(p,last);
   if(rc==FETCH_DECLINED){vx3dn_fetch_stat[2]++;return rc;}
   if(rc)return rc;
@@ -1793,14 +2178,22 @@ typedef char fx_vhdr_size_check[sizeof(fx_vhdr)==offsetof(vx3dn_packet,vertex_co
  * vx3dn_seq_stat: [0] batch calls opened, [1] writes left out at the open, [2] closes with nothing to put back */
 uint32_t vx3dn_seq_stat[3];
 static const vx3dn_packet *bad_src; /* .527 */
-static uint32_t batch_impl(const vx3dn_packet *ps,uint32_t n,uint32_t *done) {
- vx3dn_info i;vx3dn_io io;uint32_t rc=VX3DN_OK,r2,base,k,gfirst=0,gdone=0,gsub=0,gtri=0,cp_k=0xFFFFFFFFUL; /* .524: cp_k = the packet request_copy holds, validated */unsigned long f;unsigned char old,unlock,a,b,locked;int opened=0,async,grp=0,excluded=0;
+static uint32_t batch_impl(const vx3dn_packet *ps,uint32_t n,uint32_t *done,const uint32_t *wo,uint32_t nwo) {
+ vx3dn_info i;vx3dn_io io;uint32_t sub_t[4],rc=VX3DN_OK,r2,base,k,gfirst=0,gdone=0,gsub=0,gtri=0,cp_k=0xFFFFFFFFUL,mirror_k=0xFFFFFFFFUL;int geo_k=0; /* .850 (14l) */ /* .524: cp_k = the packet request_copy holds, validated */unsigned long f;unsigned char old,unlock,a,b,locked;int opened=0,async=0,grp=0,excluded=0;
+ int ex_hdr_ok=0; /* .883 (S88) */
  *done=0;sub_t[0]=PT();sub_t[1]=sub_t[2]=sub_t[3]=0;SMP_PH(VX_SMP_PH_B_ENTER); /* .526 */
  xr_prealloc(); /* .713: before the engine lock */
- cs_enter();
+ cs_enter();epoch_check();if(VX_setmode_busy()){cs_leave();return VX3DN_BUSY;} /* .888 (CRITIQUE_R14D_886 R10-267b): a mode set is running: busy (the program retries) */
+ if(GB_BENCHED_ME()){vx3dn_giveup_guard[4]++;cs_leave();return VX3DN_LOST;} /* .871 (R9-29): as submit_impl */
+ if(q_owner){const uint32_t qr=q_before_draw();if(qr){cs_leave();return qr;}} /* .849 (16e, 24a): under this lock (no clear in a batch here) */
  {int b3=VX3D_lab_busy()||(int)fault,b2=b3?0:VX2D_busy();
   if(b3||b2) {rc=(fault||VX2D_lost())?VX3DN_LOST:VX3DN_BUSY;if(rc==VX3DN_BUSY)last_result=VX3DN_BUSY|1UL<<8|(b3?1UL:2UL)<<16;cs_leave();return rc;}}
- running=1;VX3DN_info(&i);
+ epoch_check(); /* .855 (REVIEW_853B 47e): VX2D_busy can itself reset the engine (a pending async blit timed out): the state cache forgotten after it too */
+ if(vx_flip_old_front!=0xFFFFFFFFUL){uint32_t k2,j; /* .900L (R18_900K N02 B3): under the lock (flips are made under it) each packet's wait checked again: one
+  * not taken before the lock (a flip made meanwhile) answers BUSY, nothing sent; the program sends the batch again and waits then */
+  for(k2=0;k2<n;k2++){const uint32_t need=front_wait_off(&ps[k2],0);if(need==FW_NONE)continue;for(j=0;j<nwo&&wo[j]!=need;j++);
+   if(j==nwo){vx3dn_fw_busy[1]++;last_result=VX3DN_BUSY|2UL<<8|4UL<<16;cs_leave();return VX3DN_BUSY;}}}
+ running=1;info_x(&i,1);
  base=vx_status.bar1&0xFFFFFFF0UL;
  if((vx_status.bar1&15)||base<0x100000UL||base>0xFFC00000UL) {rc=VX3DN_LOST;goto done;}
  if(!mapped) {const uint32_t m_=_MapPhysToLinear(base,0x400000UL,0);if(m_&&m_!=0xFFFFFFFFUL)mapped=m_;} /* E776 (outside audit, VXD-8): never a failed mapping in the shared word, not for a moment */
@@ -1825,46 +2218,51 @@ static uint32_t batch_impl(const vx3dn_packet *ps,uint32_t n,uint32_t *done) {
   * packet: gfirst, and what was counted for the group (gdone, gsub, gtri) taken back */
  k=0;
 again:
+ mirror_k=0xFFFFFFFFUL; /* .850 (14l): a rebuild starts over */
  for(;k<n;k++) {
   const vx3dn_packet *p=(const vx3dn_packet*)((const char*)ps+k*sizeof(vx3dn_packet));
   if(p->cb!=sizeof(*p)||p->op!=VX3DN_DRAW){rc=VX3DN_BAD_PACKET;bad_vline=__LINE__;bad_src=p;break;} /* .527: bad_src, the caller's packet (not copied) */
-  {uint32_t t0=PT(),t1;int geo;SMP_PH(VX_SMP_PH_COPY);cp_defer=1;copy_packet_d(&request_copy,p,k&&cp_k==k-1);cp_defer=0;t1=PT();vx3dn_bat_prof[0]+=(t1-t0+128)>>8;
+  {uint32_t t0=PT(),t1;int geo;SMP_PH(VX_SMP_PH_COPY);cp_defer=1;copy_packet_d(&request_copy,p,k&&cp_k==k-1);cp_defer=0;t1=PT();if(vx_prof)vx3dn_bat_prof[0]+=(t1-t0+128)>>8; /* .883 (CRITIQUE_R12_880C S87, live A/B S87): the per-packet sums only while profiling (PT() is 0 then: they added 0) */
    SMP_PH(VX_SMP_PH_VALID);cp_k=0xFFFFFFFFUL;if(request_copy.cb!=sizeof(request_copy)||request_copy.op!=VX3DN_DRAW||(request_copy.clear_flags&VX3DN_DRAW_CLEAR)){rc=VX3DN_BAD_PACKET; /* .706 (a review of .703): a draw with a clear is not a batch's (batch_entry sends those alone, reading the caller's packet; the copy is checked again) */ bad_vline=__LINE__;SMP_PH(VX_SMP_PH_B_LOOP);break;} /* .524: cb and op checked again on the copy (the check above reads the caller's memory: a packet changed meanwhile could bring a V1 or clear packet into the batch path) */ /* .524: the state deltas (copy_packet_d); every range kept and the header unchanged: the state's checks not again */
-   geo=cp_same==VX3DN_SAME_MASK&&!vx_cmpsd(&request_copy,fx_vhdr,sizeof(fx_vhdr)>>2);if(geo)vx3dn_delta_stat[3]++;
-   rc=geo?vx3dn_validate_geo(&request_copy,&i):vx3dn_validate(&request_copy,&i);if(!rc){cp_k=k;if(!geo)copy_words(fx_vhdr,&request_copy,sizeof(fx_vhdr));}SMP_PH(VX_SMP_PH_B_LOOP);{uint32_t t2=PT();vx3dn_bat_prof[1]+=(t2-t1+128)>>8;
-   if(request_copy.pre.on==2){vx3dn_ixp[0]++;vx3dn_ixp[1]+=(t1-t0+128)>>8;vx3dn_ixp[2]+=(t2-t1+128)>>8;}}}if(rc)break; /* v10.473 */
+   geo=cp_same==VX3DN_SAME_MASK&&!vx_cmpsd(&request_copy,fx_vhdr,sizeof(fx_vhdr)>>2);if(geo)vx3dn_delta_stat[3]++;geo_k=geo;
+   rc=geo?vx3dn_validate_geo(&request_copy,&i):vx3dn_validate(&request_copy,&i);if(!rc){cp_k=k;if(!geo)copy_words(fx_vhdr,&request_copy,sizeof(fx_vhdr));}SMP_PH(VX_SMP_PH_B_LOOP);if(vx_prof){uint32_t t2=PT();vx3dn_bat_prof[1]+=(t2-t1+128)>>8;
+   if(VX3DN_IS_IX(request_copy.pre.on)){vx3dn_ixp[1]+=(t1-t0+128)>>8;vx3dn_ixp[2]+=(t2-t1+128)>>8;}}if(VX3DN_IS_IX(request_copy.pre.on))vx3dn_ixp[0]++;}if(rc)break; /* (ixp[0], the indexed packets' count, kept either way) */ /* v10.473 */
   if(vx3dn_prefetch&&k+1<n){if(fx_sse<0)fx_sse=fx_cpuid_ok()?(int)((fx_cpuid1_edx()>>25)&1):0;if(fx_sse)fx_prefetch_packet((const vx3dn_packet*)((const char*)p+sizeof(vx3dn_packet)));} /* v10.412 */
   /* v10.368 (audit N8): a draw on the primary's memory (every other frame of a flip chain) is taken too: the cursor is excluded from
    * the first such packet to the end of the batch, and the batch's last group is then started synchronously (as a single draw there:
    * the cursor is drawn again only once the engine is done). It was refused (BAD_PACKET; the HAL sent the primary's packets alone). */
-  if(!excluded&&VESA_draw_needs_exclusion(request_copy.target.offset,request_copy.target.pitch*request_copy.target.height)){FBHDA_access_begin(0);excluded=1;} /* v10.371: only when the cursor may be on it (was: offset 0) */
+  if(!geo_k)ex_hdr_ok=0; /* .883 (CRITIQUE_R12_880C S88; .884 hard-coded, T883 a win on both boards): a packet whose header (target included) is the last checked one's (geo_k) and found no cursor is not asked again */
+  if(!excluded&&!(geo_k&&ex_hdr_ok)){if(VESA_draw_needs_exclusion(request_copy.target.offset,request_copy.target.pitch*request_copy.target.height)){FBHDA_access_begin(0);excluded=1;}else ex_hdr_ok=1;} /* v10.371: only when the cursor may be on it (was: offset 0) */
   if(!grp){fx_open_group();if(fault){rc=VX3DN_LOST;break;} /* .694: no one-shot group after a ring start gave the engine up */grp=1;gfirst=k;gdone=*done;gsub=submitted;gtri=triangles;}
   else if(fx_gpackets&&ring_wordp+FX_PACKET_WORDS+request_copy.runs.n*FX_RUN_WORDS>cap_max){vx3dn_batch_stat[2]++;rc=fx_start(1,&last_status);grp=0;
-   if(rc==FX_REBUILD){k=gfirst;*done=gdone;submitted=gsub;triangles=gtri;rc=VX3DN_OK;goto again;}
+   if(rc==FX_REBUILD){k=gfirst;*done=gdone;submitted=gsub;triangles=gtri;rc=VX3DN_OK;bad_src=0;bad_vline=0;goto again;} /* .849 (14h): an earlier packet's refusal marks cleared */
    if(rc)break;fx_open_group();if(fault){rc=VX3DN_LOST;break;}grp=1;gfirst=k;gdone=*done;gsub=submitted;gtri=triangles;}
+  fx_hint_same=geo_k&&k&&mirror_k==k-1&&fx_mirror; /* .850 (14l) */
   rc=fx_build(&request_copy,&last_status);
   if(rc==FETCH_DECLINED&&fx_gpackets){vx3dn_batch_stat[2]++;rc=fx_start(1,&last_status);grp=0;
-   if(rc==FX_REBUILD){k=gfirst;*done=gdone;submitted=gsub;triangles=gtri;rc=VX3DN_OK;goto again;}
+   if(rc==FX_REBUILD){k=gfirst;*done=gdone;submitted=gsub;triangles=gtri;rc=VX3DN_OK;bad_src=0;bad_vline=0;goto again;} /* .849 (14h): an earlier packet's refusal marks cleared */
    if(rc)break;fx_open_group();if(fault){rc=VX3DN_LOST;break;}grp=1;gfirst=k;gdone=*done;gsub=submitted;gtri=triangles;rc=fx_build(&request_copy,&last_status);}
-  if(rc==FETCH_DECLINED&&request_copy.pre.on==2&&(fx_inflight||vx3dn_chip900)){rc=fx_ix_again(&request_copy,&last_status);grp=rc==VX3DN_OK;if(grp){gfirst=k;gdone=*done;gsub=submitted;gtri=triangles;}} /* .564: by index once the slots are free (fx_ix_again) */
+  if(rc==FETCH_DECLINED&&VX3DN_IS_IX(request_copy.pre.on)&&(fx_inflight||vx3dn_chip900)){rc=fx_ix_again(&request_copy,&last_status);grp=rc==VX3DN_OK;if(grp){gfirst=k;gdone=*done;gsub=submitted;gtri=triangles;}} /* .564: by index once the slots are free (fx_ix_again) */
   if(rc==FETCH_DECLINED) { /* too many words for a fetch even alone (the group is empty): through the registers, as a single draw */
    vx3dn_fetch_stat[2]++;grp=0;
    /* .704 (review by another model of .703): a prepacked packet whose words were left in the caller's memory (ONECOPY: the emitter
     * copies and checks them into the fetch block) is checked by the emitter as it writes them; on the registers that is a vertex at a
     * time after the burst's head, so a failing vertex left a burst short of its words and the engine waiting for them. Here they are
     * copied into the packet first and checked whole, before any register is written. */
-   if(vx3dn_vsrc_pkt==&request_copy){uint32_t nv=request_copy.vertex_count<=VX3DN_MAX_VERTICES?request_copy.vertex_count:VX3DN_MAX_VERTICES;
+   if(vx3dn_vsrc_pkt==&request_copy){const uint32_t lim=VX3DN_IS_IX(request_copy.pre.on)?VX3DN_IX_VERTICES:VX3DN_MAX_VERTICES,nv=request_copy.vertex_count<=lim?request_copy.vertex_count:lim; /* .881 (CRITIQUE_R12_880 R10-146): an indexed packet's deferred words are up to 512 vertices (copy_packet_d defers them to VX3DN_IX_VERTICES): clamped to 192, vertices 192 and up were an earlier packet's */
     copy_words(request_copy.pre.w,vx3dn_vsrc,nv*40);vx3dn_vsrc_pkt=0;vx3dn_vsrc=0;
     if(vx3dn_validate(&request_copy,&i)){rc=VX3DN_BAD_PACKET;bad_vline=__LINE__;break;}}
-   if(!fx_retire_stop(0))rc=VX3DN_LOST;else{vx3dn_reg_draws++;vx3dn_forget();rc=vx3dn_execute(&request_copy,&io,&last_status);}
+   if(!fx_retire_stop(0))rc=VX3DN_LOST;else{vx3dn_reg_draws++;vx3dn_forget();rc=vx3dn_execute(&request_copy,&io,&last_status);
+    {extern uint32_t vx3dn_stage;if(rc==VX3DN_LOST&&vx3dn_stage>=3){submitted++;(*done)++;}}} /* .869 (CRITIQUE_R8_866_U2 6): stage 2 is the register path's state, before any primitive: sent again */ /* .861 (REVIEW_860C 64f): only a packet past stage 1's idle check (the first thing vx3dn_execute does, before any word) wrote to the engine; one that failed there is sent again after the reset */ /* .856 (REVIEW_854C 53f): the packet that hung the engine is counted done, as the single draw's is: the reset's RECOVERED no longer has the caller send it again (it hung again) */
   }
+  mirror_k=!rc&&fx_mirror?k:0xFFFFFFFFUL; /* .850 (14l) */
   if(rc)break;
   submitted++;triangles+=packet_triangles(&request_copy);(*done)++;vx3dn_batch_stat[1]++;
  }
  SMP_PH(VX_SMP_PH_B_CLOSE); /* .526 (the last group's start sets its own phase) */
  if(grp&&fx_gpackets){vx3dn_batch_stat[2]++;r2=fx_start(async&&!excluded,&last_status);
-  if(r2==FX_REBUILD){grp=0;k=gfirst;*done=gdone;submitted=gsub;triangles=gtri;rc=VX3DN_OK;goto again;}
-  if(r2==VX3DN_LOST||!rc)rc=r2;}
+  if(r2==FX_REBUILD){grp=0;k=gfirst;*done=gdone;submitted=gsub;triangles=gtri;rc=VX3DN_OK;bad_src=0;bad_vline=0;goto again;} /* .849 (14h): an earlier packet's refusal marks cleared */
+  if(r2==VX3DN_LOST||r2==VX3DN_RECOVERED||!rc)rc=r2;} /* .900L (R18_900K N02 B5): an engine recovery in the last group's start wins over a packet's refusal (the program learns its state is gone; the refused packet is past *done and comes back refused again) */
  vx3dn_cache_stat[3]+=(PT()-sub_t[2]+128)>>8; /* v10.276: the fetcher log's "in all" for batches too */
 lost:
  if(rc==VX3DN_LOST) {
@@ -1875,21 +2273,25 @@ lost:
  } else publish();
  sub_t[3]=PT();
 finish:
+ /* .849 (REVIEW_848C 22d): with the clocks off at entry (async 0) an intermediate group may still run (a batch that broke right after a
+  * split); it is retired before the restore below gates the clocks under it */
+ if(opened&&!async&&fx_inflight&&!fault&&!fx_retire(1)&&rc!=VX3DN_LOST)rc=fault?VX3DN_LOST:VX3DN_RECOVERED; /* (review: a retire that failed into fault answers LOST, as the excluded block does) */
+ if(excluded){if(!fault&&fx_inflight&&!fx_retire(1)&&!fault&&rc!=VX3DN_LOST)rc=VX3DN_RECOVERED;if(fault)rc=VX3DN_LOST;} /* .883 (R10-183): the excluded retire before the sequencer / SR10 restore (a retire with the clocks gated under it); FBHDA_access_end after it */
  if(opened&&(!(a&8)||!(b&1)||!(unlock&1))) { /* .528: nothing to put back when every register already held what the open wrote */
   f=VX_irq_save();old=inp(0x3C4);
   if(!fault){if(!(b&1))sw(0x1E,b);if(!(a&8))sw(0x1A,a);}
   if(!(unlock&1))sw(0x10,unlock);outp(0x3C4,old);VX_irq_restore(f);
  } else if(opened)vx3dn_seq_stat[2]++;
- if(excluded){if(!fault&&fx_inflight)(void)fx_retire(1);if(fault)rc=VX3DN_LOST;FBHDA_access_end(0);} /* .678: the bracket is always closed (a fault left fb_lock_cnt raised for good: no pointer, no async blits; cursor_show draws nothing while lost) */ /* v10.368: as a single draw on the primary. v10.466 (review): a group started
+ if(excluded)FBHDA_access_end(0); /* .849 (REVIEW_848C 22e): a retire that found a hang and reset the engine answers RECOVERED (its group was thrown away), not OK */ /* .678: the bracket is always closed (a fault left fb_lock_cnt raised for good: no pointer, no async blits; cursor_show draws nothing while lost) */ /* v10.368: as a single draw on the primary. v10.466 (review): a group started
   * asynchronously within the batch (a group split) is finished before the cursor is drawn again: a batch that ended early (a bad
   * packet after a split) left one running */
 done:
  if(rc==VX3DN_BAD_PACKET){const vx3dn_packet *q=bad_src?bad_src:&request_copy; /* .527: the packet refused, with its index */
-  bad_note(2,k,n,q,!bad_src&&cp_same==VX3DN_SAME_MASK&&!vx_cmpsd(&request_copy,fx_vhdr,sizeof(fx_vhdr)>>2));bad_vline=0;bad_src=0;}
+  bad_note(2,k,n,q,!bad_src&&cp_same==VX3DN_SAME_MASK&&!vx_cmpsd(&request_copy,fx_vhdr,sizeof(fx_vhdr)>>2));}
+ bad_vline=0;bad_src=0; /* .852 (REVIEW_850C 39b): on every way out (a refusal followed by a LOST or RECOVERED kept the caller's pointer for a later call's bad_note to read in ring 0) */
  {extern uint32_t vx3dn_stage;last_result=rc==VX3DN_LOST?rc|(vx3dn_stage&255)<<8:rc==VX3DN_BUSY?rc|busy_why:rc;busy_why=0;}
  running=0;cs_leave();
- if(sub_t[3]){uint32_t t=PT();vx3dn_sub_stat[0]+=(sub_t[1]-sub_t[0]+128)>>8;vx3dn_sub_stat[1]+=(sub_t[2]-sub_t[1]+128)>>8;
-  vx3dn_sub_stat[2]+=(sub_t[3]-sub_t[2]+128)>>8;vx3dn_sub_stat[3]+=(t-sub_t[3]+128)>>8;}
+ if(sub_t[3])sub_stat_add(sub_t,PT()); /* .900L (N01 B7) */
  return rc;
 }
 /* v10.283: why does building a packet cost about 57 ns a command word on the board when the VxD's instructions for it halved (v10.282:
@@ -1906,6 +2308,7 @@ void VX3DN_cmd_probe(uint32_t *o) {
  o[3]=vx3dn_cmd_off?VX_cache_type_at(phys):0xFFUL;o[4]=VX_cache_type_at(vx_status.fb_phys);
  if(!vx3dn_cmd_off||!vx_status.fb_linear){o[5]=o[6]=o[7]=0;return;}
  cs_enter();
+ if(VX_setmode_busy()){o[5]=o[6]=o[7]=0;cs_leave();return;} /* .900L (R18_900K N02ge B1): not during a mode set (.888's rule) */
  if(!fx_retire_stop(1)){o[5]=o[6]=o[7]=0;cs_leave();return;} /* v10.330 (review #159): no write into the command block unless the draw before was retired idle */
  _CopyPageTable((vx_status.fb_linear+vx3dn_cmd_off)>>12,1,(DWORD*)&e,0);o[5]=e&0xFFFUL;
  d=(volatile uint32_t*)(vx_status.fb_linear+vx3dn_cmd_off);
@@ -1923,32 +2326,36 @@ void VX3DN_io_mark(uint32_t *o,int at_exit) {
  if(!at_exit){o[0]=VX_tsc();o[2]=Get_Thread_Exec_Time(th);}else{o[1]=VX_tsc();o[3]=Get_Thread_Exec_Time(th);}
 }
 uint32_t VX3DN_submit_batch(const vx3dn_packet *ps,uint32_t n,uint32_t *done) { /* v10.388: the slow calls kept */
- uint32_t t=VX_tsc(),w0,b0=vx3dn_batch_stat[2],r0=vx3dn_rec[0],l0=vx3dn_rf_stat[1],k0=vx3dn_rf_stat[4],rc,d,k,lo=0;
- void *th=Get_Cur_Thread_Handle();uint32_t x0=vx3dn_fastclock?0xFFFFFFFFUL:Get_Thread_Exec_Time(th),m0=xr_now(); /* v10.449 */
- VX3DN_ev(8,n);sv_wait=0;w0=sv_wait;rc=batch_entry(ps,n,done);d=(VX_tsc()-t)>>8;
- if(d>=39062UL){ /* 10 ms at the board's 1000 MHz */vx3dn_sv_count++;for(k=1;k<8;k++)if(vx3dn_sv_worst[k][0]<vx3dn_sv_worst[lo][0])lo=k;
+ uint32_t t,w0,b0=vx3dn_batch_stat[2],r0=vx3dn_rec[0],l0=vx3dn_rf_stat[1],k0=vx3dn_rf_stat[4],rc,d,k,lo=0,ppg,pnp;
+ uint32_t m0=xr_now(); /* .849 (24c). v10.449; .820 (S1): as VX3DN_submit */
+ if(!n||n>VX3DN_BATCH_MAX||!user_range(ps,n*(uint32_t)sizeof(*ps))){if(done)*done=0;return VX3DN_BAD_PACKET;} /* .900L (R18_900K M03 B2): as VX3DN_submit */
+ pnp=touch_user(ps,n*(uint32_t)sizeof(*ps),&ppg);t=VX_tsc(); /* .816 */
+ if(GB_BENCHED_ME()){untouch_user(ppg,pnp);vx3dn_giveup_guard[4]++;if(done)*done=0;return VX3DN_LOST;} /* .831B: as VX3DN_submit */
+ /* .853 (REVIEW_852B 43a): a program that draws by SUBMITN alone owns a give-up found outside a request: .900L (M02ge B3) noted by info_x under the lock (batch_impl), not here unlocked */
+ VX3DN_ev(8,n);w0=sv_wait_pub;rc=batch_entry(ps,n,done); /* .849 (REVIEW_848C 22j): sv_wait_pub, no reset (w0 was always 0, and another batch's reset wiped the first's) */d=(VX_tsc()-t)>>8;
+ if((uint32_t)(xr_now()-m0)>=10UL){ /* .900L (N02 B9): 10 ms by the millisecond clock (was 39,062 x 256 cycles: 10 ms at 1000 MHz only) */vx3dn_sv_count++;for(k=1;k<8;k++)if(vx3dn_sv_worst[k][0]<vx3dn_sv_worst[lo][0])lo=k;
   if(d>vx3dn_sv_worst[lo][0]){uint32_t tri=0,j;for(j=0;j<*done&&j<n;j++)tri+=packet_triangles((const vx3dn_packet*)((const char*)ps+j*sizeof(vx3dn_packet)));
-   vx3dn_sv_worst[lo][0]=d;vx3dn_sv_worst[lo][1]=sv_wait-w0;vx3dn_sv_worst[lo][2]=*done;vx3dn_sv_worst[lo][3]=tri;vx3dn_sv_worst[lo][4]=vx3dn_batch_stat[2]-b0;
+   vx3dn_sv_worst[lo][0]=d;vx3dn_sv_worst[lo][1]=sv_wait_pub-w0;vx3dn_sv_worst[lo][2]=*done;vx3dn_sv_worst[lo][3]=tri;vx3dn_sv_worst[lo][4]=vx3dn_batch_stat[2]-b0;
    vx3dn_sv_worst[lo][5]=vx3dn_rec[0]-r0;vx3dn_sv_worst[lo][6]=vx3dn_rf_stat[1]-l0;vx3dn_sv_worst[lo][7]=vx3dn_rf_stat[4]-k0;
-   vx3dn_sv_worst[lo][8]=x0==0xFFFFFFFFUL?0xFFFFFFFFUL:Get_Thread_Exec_Time(th)-x0;vx3dn_sv_worst[lo][9]=xr_now()-m0;}}
+   vx3dn_sv_worst[lo][8]=0xFFFFFFFFUL;vx3dn_sv_worst[lo][9]=xr_now()-m0;}}
+ untouch_user(ppg,pnp); /* .900L (S235) */
  return rc;
 }
 static uint32_t batch_entry(const vx3dn_packet *ps,uint32_t n,uint32_t *done) {
- uint32_t t0=PT(),rc,k,has_clear=0;
+ uint32_t t0=PT(),rc,k,has_clear=0,wo[4],nwo=0;const int fw=vx_flip_old_front!=0xFFFFFFFFUL; /* (.866: SPD861 hard-coded on, REVIEW_865B 71a) */
  *done=0;
  if(!ps||!n){bad_vline=__LINE__;bad_note(2,0,n,0,0);bad_vline=0;return VX3DN_BAD_PACKET;}
  va_hooks(); /* v10.470 */
  for(k=0;k<n;k++){
   if(ps[k].op==VX3DN_CLEAR||(ps[k].clear_flags&VX3DN_DRAW_CLEAR))has_clear=1; /* v10.456: a clear in a batch too */
-  if(front_wait_needed(&ps[k]))VX_flip_front_wait(ps[k].target.offset);} /* v10.384; v10.416: only for colour */
+  if(fw){const uint32_t w=front_wait_off(&ps[k],1);if(w!=FW_NONE){uint32_t j;VX_flip_front_wait(w);for(j=0;j<nwo&&wo[j]!=w;j++);if(j==nwo&&nwo<4)wo[nwo++]=w;}}} /* .900L: the targets waited for, for batch_impl's check under the lock */ /* v10.384; v10.416: only for colour; .862 (SPD861, 67t): fw, no flip pending when the batch came in (a flip made after this test is one made after the loop) */
  if(!vx3dn_fetch||!vx3dn_cmd_off||has_clear) { /* internal clears also suspend the occlusion count */
-  for(k=0;k<n;k++){rc=VX3DN_submit((const vx3dn_packet*)((const char*)ps+k*sizeof(vx3dn_packet)));if(rc&&rc!=VX3DN_RECOVERED)return rc;(*done)++;if(rc)return rc;}
+  for(k=0;k<n;k++){uint32_t cons=1;rc=submit_c((const vx3dn_packet*)((const char*)ps+k*sizeof(vx3dn_packet)),&cons);if(rc&&rc!=VX3DN_RECOVERED)return rc;if(!rc||cons)(*done)++;if(rc)return rc;} /* .871 (R9-30): a recovered packet the engine never started is not done: the caller sends it again (vxgl_batch.c) */
   return VX3DN_OK;
  }
- if((rc=q_before_draw())!=0)return rc; /* v10.322 */
- rc=batch_impl(ps,n,done);
+ rc=batch_impl(ps,n,done,wo,nwo); /* .849 (16e, 24a): the query step inside batch_impl's lock */
  LAT(&vx3dn_lat[3],PT()-t0); /* v10.321 */
- vx3dn_prof[0]+=*done;vx3dn_prof[1]+=(PT()-t0+128)>>8;
+ vx3dn_prof[0]+=*done;if(vx_prof)vx3dn_prof[1]+=(PT()-t0+128)>>8; /* .849 (22o) */
  return rc;
 }
 /* v10.315: GL_ARB_occlusion_query on the engine (HCM p83-84). 01/1C (low 24 bits) and 01/1D (high 8) are the count of pixels that passed
@@ -1958,14 +2365,17 @@ static uint32_t batch_entry(const vx3dn_packet *ps,uint32_t n,uint32_t *done) {
  * back. Outside any packet: the in-flight group retired, the sequencer opened as for a draw, the engine idle before and after. */
 uint32_t vx3dn_query_stat[4]; /* resets, reads, reads with no answer, the last count */
 static uint32_t q_hw(uint32_t op,uint32_t *count) {
- uint32_t rc=VX3DN_OK,base,st=0,s;unsigned long f;unsigned char old,unlock,a,b,locked;int opened=0;
+ uint32_t rc=VX3DN_OK,base,st=0,s;unsigned long f;unsigned char old,unlock,a,b,locked;int opened=0,stuck=0,rlost=0;
  *count=0;
  if(op>1)return VX3DN_BAD_PACKET;
  cs_enter();
+ if(VX_setmode_busy()){cs_leave();return VX3DN_BUSY;} /* .900L (R18_900K N01ge B1): a mode set is running: busy, as submit_impl and batch_impl (.888 R10-267b); the query
+                                                       * retired the fetcher and programmed the engine under the BIOS */
  if(!vx3dn_cmd_off){cs_leave();return VX3DN_UNSUPPORTED;}
- (void)fx_retire_stop(1); /* v10.391: the query's register writes with the fetcher stopped */
+ if(!fx_retire_stop(1)){rlost=1;if(q_owner)q_bad=1;} /* v10.391: the query's register writes with the fetcher stopped; .849 (24b): a failed retire spoils an open count */
  {int b3=VX3D_lab_busy()||(int)fault,b2=b3?0:VX2D_busy();
-  if(b3||b2){rc=(fault||VX2D_lost())?VX3DN_LOST:VX3DN_BUSY;cs_leave();return rc;}}
+  if(b3||b2){rc=(fault||VX2D_lost())?VX3DN_LOST:rlost?VX3DN_RECOVERED:VX3DN_BUSY;cs_leave();return rc;}}
+ epoch_check(); /* .855 (47e) */
  running=1;
  base=vx_status.bar1&0xFFFFFFF0UL;
  if((vx_status.bar1&15)||base<0x100000UL||base>0xFFC00000UL){rc=VX3DN_LOST;goto done;}
@@ -1978,7 +2388,7 @@ static uint32_t q_hw(uint32_t op,uint32_t *count) {
  opened=1;outp(0x3C4,old);VX_irq_restore(f);
  f=VX_irq_save();old=inp(0x3C4);locked=sr(0x3C);outp(0x3C4,old);VX_irq_restore(f);
  if(!(locked&0x10)){rc=VX3DN_BUSY;goto finish;}
- if(!fetch_idle(&st)){rc=VX3DN_LOST;goto finish;}
+ if(!fetch_idle(&st)){rc=VX3DN_LOST;stuck=1;goto finish;}
  s=vx3dn_cmd_off+VX3DN_CMD_BYTES-16UL;
  {extern void vx3dn_sh_forget(void);vx3dn_sh_forget();} /* .525: type-01 registers written here: the set-up's shadow starts over */
  write_mmio(0,0x43C,0x00010000UL);
@@ -1987,7 +2397,7 @@ static uint32_t q_hw(uint32_t op,uint32_t *count) {
   uint32_t v=0xFFFFFFFFUL,t0;
   write_fb(0,s,0xFFFFFFFFUL);(void)read_fb(0,s); /* a marker no count reaches; the read drains the write-combining buffer */
   write_mmio(0,0x440,0x21000000UL|((s>>2)&0xFFFFFFUL));write_mmio(0,0x440,0x22000000UL|((s>>26)&0xFFUL));
-  if(!fetch_idle(&st)){write_mmio(0,0x440,0x21000000UL);write_mmio(0,0x440,0x22000000UL);rc=VX3DN_LOST;goto finish;} /* .754 (outside review): the count's address disarmed on this way out too */
+  if(!fetch_idle(&st)){write_mmio(0,0x440,0x21000000UL);write_mmio(0,0x440,0x22000000UL);rc=VX3DN_LOST;stuck=1;goto finish;} /* .754 (outside review): the count's address disarmed on this way out too */
   t0=Get_System_Time();
   do v=read_fb(0,s);while(v==0xFFFFFFFFUL&&(uint32_t)(Get_System_Time()-t0)<5UL);
   write_mmio(0,0x440,0x21000000UL);write_mmio(0,0x440,0x22000000UL);
@@ -1995,8 +2405,15 @@ static uint32_t q_hw(uint32_t op,uint32_t *count) {
   if(v==0xFFFFFFFFUL){vx3dn_query_stat[2]++;rc=VX3DN_UNSUPPORTED;}else{*count=v;vx3dn_query_stat[3]=v;}
  }
 finish:
+ /* .849 (REVIEW_848C 22c): the 3D clocks left alone under an engine that did not go idle (submit_impl's rule) */
+ /* .849 (16f): a wait that failed goes into the common recovery, as a draw's LOST does (it returned LOST with no fault and no reset: the
+  * next call found the same stuck engine). .852 (REVIEW_850C 39c): while SR10 is still unlocked (engine_reset needs it: SR10 was locked
+  * first, the reset's writes were ignored and 3D given up), then SR1E, SR1A and SR10 put back, as submit_impl orders it */
+ if(stuck&&!fault){if(q_owner)q_bad=1;if(recover_once()&&engine_reset()){vx3dn_rec[0]++;vx3dn_forget();rc=VX3DN_RECOVERED;}else{vx3dn_rec[1]++;rec_fail();rc=VX3DN_LOST;}}
  if(opened){f=VX_irq_save();old=inp(0x3C4);if(!fault){sw(0x1E,b);sw(0x1A,a);}sw(0x10,unlock);outp(0x3C4,old);VX_irq_restore(f);}
 done:
+ if(rlost&&(rc==VX3DN_OK||rc==VX3DN_BUSY||rc==VX3DN_UNSUPPORTED))rc=VX3DN_RECOVERED; /* .900L (R18_900K N02 B1): the retire failed and reset the engine: the
+  * work sent before is gone, said to the caller (q_put_aside / q_take_back pass RECOVERED on, as the draw's answer) */
  running=0;cs_leave();
  return rc;
 }
@@ -2006,12 +2423,14 @@ done:
  * 3 current again (the count set to 0, adding from there), 4 its context is deleted (given up). A draw from another thread while a query
  * counts (another context, another process, Direct3D) puts the count aside first; the owner's next draw sets it to 0 again, so the others'
  * samples are not in it. q_away: the owner's context is not current (op 2): its own thread's draws are not its own then either. */
-static uint32_t q_owner,q_acc,q_aside,q_away,q_bad;static void *q_thread;
+/* (q_owner, q_acc, q_aside, q_away, q_bad, q_thread: declared with engine_reset, .849 24b) */
 uint32_t vx3dn_query_switch[2]; /* the times the count was put aside for another thread's draw; begins refused (another owner's query) */
 /* q_bad: a put-aside or take-back failed: the count is not the owner's alone, its end answers UNSUPPORTED (not a wrong number). BUSY (the
  * 2D side running) is answered to the draw's caller, which sends it again (nothing was sent), as the draw's own BUSY */
-static uint32_t q_put_aside(void) {uint32_t v=0,rc;if(q_aside)return VX3DN_OK;rc=q_hw(1,&v);if(rc==VX3DN_BUSY)return rc;if(rc){q_bad=1;return VX3DN_OK;}q_acc+=v;q_aside=1;return VX3DN_OK;}
-static uint32_t q_take_back(void) {uint32_t v,rc;if(!q_aside)return VX3DN_OK;rc=q_hw(0,&v);if(rc==VX3DN_BUSY)return rc;if(rc){q_bad=1;return VX3DN_OK;}q_aside=0;return VX3DN_OK;}
+/* .849: a query already bad is left alone (REVIEW_848C 18a: it was put aside again before every other context's draw, each time retiring,
+ * stopping and restarting the ring); a LOST (the engine reset or given up, 16f / 22c) is the draw's answer too, not OK into that engine */
+static uint32_t q_put_aside(void) {uint32_t v=0,rc;if(q_aside||q_bad)return VX3DN_OK;rc=q_hw(1,&v);if(rc==VX3DN_BUSY)return rc;if(rc){q_bad=1;return rc==VX3DN_LOST||rc==VX3DN_RECOVERED?rc:VX3DN_OK;}q_acc+=v;q_aside=1;return VX3DN_OK;}
+static uint32_t q_take_back(void) {uint32_t v,rc;if(!q_aside||q_bad)return VX3DN_OK;rc=q_hw(0,&v);if(rc==VX3DN_BUSY)return rc;if(rc){q_bad=1;return rc==VX3DN_LOST||rc==VX3DN_RECOVERED?rc:VX3DN_OK;}q_aside=0;return VX3DN_OK;}
 static uint32_t q_before_clear(void) {uint32_t rc=VX3DN_OK;
  cs_enter();if(q_owner)rc=q_put_aside();cs_leave();return rc;}
 /* before a draw (VX3DN_submit, VX3DN_submit_batch): another thread's puts the count aside; the owner's takes it back */
@@ -2030,23 +2449,30 @@ static uint32_t q_before_draw(void) {
 static uint32_t q_hdev;
 void VX3DN_query_close(uint32_t h) {cs_enter();if(q_owner&&q_hdev==h){uint32_t v=0;if(!q_aside&&!q_bad)(void)q_hw(1,&v); /* the engine's count stopped */
  q_aside=0;q_away=0;q_owner=0;q_hdev=0;}cs_leave();}
+/* .849 (REVIEW_848C 16d): the owner is the caller's value and its handle (two programs' GL contexts at one address in their own heaps
+ * shared one query) */
+#define Q_IS(o) (q_owner==(o)&&q_hdev==hdev_cur())
 uint32_t VX3DN_query(uint32_t op,uint32_t owner,uint32_t *count) {
  uint32_t rc=VX3DN_OK,v=0;
  *count=0;
  if(op>4||!owner)return VX3DN_BAD_PACKET;
+ VX3DN_note3d(); /* .853 (43a) */
  /* .606: no engine count on the VX900 yet. Its manual has the count (01/1C-1D) but not the write-back address (01/21-22 are absent there),
   * and the board gave no answer to the VX855's read (VXGL v5.7 on .605: the query ended with no count, 4294967295 samples). A query is
   * refused when it begins, so the ICD counts it in software as it does when another context's query holds the count. */
  {extern uint32_t vx3dn_chip900;if(vx3dn_chip900)return VX3DN_UNSUPPORTED;}
  cs_enter();
+ if(op<4&&GB_BENCHED_ME()){vx3dn_giveup_guard[4]++;cs_leave();return VX3DN_LOST;} /* .892 (CRITIQUE_R16B_890 R10-352): a benched program drives no query (q_hw stops the ring, writes 43C / 440 and can reset the engine); op 4, the close, still frees one */
  if(op==0){
-  if(q_owner&&q_owner!=owner){vx3dn_query_switch[1]++;rc=VX3DN_BUSY;}
+  if(q_owner&&!Q_IS(owner)){vx3dn_query_switch[1]++;rc=VX3DN_BUSY;}
+  else if(!hdev_cur()){vx3dn_query_switch[1]++;rc=VX3DN_BUSY;} /* .869 (CRITIQUE_R8_866_U2 13): a request with no handle-table entry: no owner could end it and no close free it (counted in software, as a held count) */
   else if(!(rc=q_hw(0,&v))){q_owner=owner;q_hdev=hdev_cur();q_thread=Get_Cur_Thread_Handle();q_acc=0;q_aside=0;q_away=0;q_bad=0;}
  }
- else if(q_owner!=owner)rc=op==1?VX3DN_UNSUPPORTED:VX3DN_OK;
+ else if(!Q_IS(owner))rc=op==1?VX3DN_UNSUPPORTED:VX3DN_OK;
  else if(op==1){
   if(!q_aside&&!q_bad)rc=q_hw(1,&v);
-  if(q_bad)rc=VX3DN_UNSUPPORTED;else if(!rc)*count=q_acc+v;
+  if(rc==VX3DN_BUSY){cs_leave();return rc;} /* .849 (REVIEW_848C 22b): the 2D engine busy: the query stays open, the ICD asks again */
+  if(q_bad&&rc!=VX3DN_LOST&&rc!=VX3DN_RECOVERED)rc=VX3DN_UNSUPPORTED;else if(!rc)*count=q_acc+v; /* .890 (CRITIQUE_R15D_888 R10-310): an engine loss from q_hw(1) kept (UNSUPPORTED hid it: the ICD kept the context, as for no answer) */
   q_owner=0;
  }
  else if(op==2){q_away=1;rc=q_put_aside();}
@@ -2055,13 +2481,14 @@ uint32_t VX3DN_query(uint32_t op,uint32_t owner,uint32_t *count) {
  cs_leave();
  return rc;
 }
-static uint32_t f2u(float f) {union {float f;uint32_t u;} x;x.f=f;return x.u;}
 static void ring_triangle(vx3dn_packet *p,const vx_ring_reply *r,const vx_ring_req *q,const vx3dn_info *i) {
- static const float vx[3]={4.0f,60.0f,10.0f},vy[3]={2.0f,8.0f,30.0f};uint32_t k;
+ /* .837 (the advisor's MASTER_836D G3): the floats as their bit patterns (4, 60, 10; 2, 8, 30; z 0.5; rhw 1): f2u(float) loaded and stored
+  * through the x87 at ring 0 (-fpi87), whose state the VxD neither saves nor owns */
+ static const uint32_t vx[3]={0x40800000UL,0x42700000UL,0x41200000UL},vy[3]={0x40000000UL,0x41000000UL,0x41F00000UL};uint32_t k;
  memset(p,0,sizeof(*p));p->cb=sizeof(*p);p->abi=VX3DN_ABI;p->arm=VX3DN_ARM;p->op=VX3DN_DRAW;p->generation=i->generation;
  p->target.offset=r->tgt_offset;p->target.pitch=q->tgt_pitch;p->target.width=q->width;p->target.height=q->height;p->target.format=r->bpp==16?VX3DN_RGB565:VX3DN_XRGB8888;
  p->clip.right=(int32_t)q->width;p->clip.bottom=(int32_t)q->height;p->z_func=8;p->write_mask=15;p->vertex_count=3;
- for(k=0;k<3;k++){p->vertices[k].x=f2u(vx[k]);p->vertices[k].y=f2u(vy[k]);p->vertices[k].z=f2u(0.5f);p->vertices[k].rhw=f2u(1.0f);p->vertices[k].color=0xFF000000UL|q->color;}
+ for(k=0;k<3;k++){p->vertices[k].x=vx[k];p->vertices[k].y=vy[k];p->vertices[k].z=0x3F000000UL;p->vertices[k].rhw=0x3F800000UL;p->vertices[k].color=0xFF000000UL|q->color;}
 }
 /* v1.5 (v10.373): op 5, the ring append. Can a second group be appended while the fetcher still runs the first (XP's kick: the new
  * words after the old, 0x41C, the pause registers 64/65 moved on, 68 = 0A0001 as VXRING test 8 needed), and what do the registers say
@@ -2079,8 +2506,8 @@ static void rst_snap(uint32_t *s) {
  for(k=0;k<198;k++)s[k]=0;
  f=VX_irq_save();old=inp(0x3C4);unlock=sr(0x10);sw(0x10,(unsigned char)(unlock|1));
  for(k=0;k<256;k++)s[k>>2]|=(uint32_t)sr((unsigned char)k)<<((k&3)*8);
+ oc=inp(0x3D4);for(k=0;k<256;k++){outp(0x3D4,(unsigned char)k);s[64+(k>>2)]|=(uint32_t)inp(0x3D5)<<((k&3)*8);}outp(0x3D4,oc); /* .900L (R18_900K N01ge B3): the CRTC read while SR10 is still unlocked (the extended CR30-CRFF read as 0 locked) */
  sw(0x10,unlock);outp(0x3C4,old);
- oc=inp(0x3D4);for(k=0;k<256;k++){outp(0x3D4,(unsigned char)k);s[64+(k>>2)]|=(uint32_t)inp(0x3D5)<<((k&3)*8);}outp(0x3D4,oc);
  VX_irq_restore(f);
  for(k=0;k<64;k++)s[128+k]=read_mmio(0,0x200+k*4);
  s[192]=read_mmio(0,0x120C);s[193]=read_mmio(0,0x400);
@@ -2088,7 +2515,7 @@ static void rst_snap(uint32_t *s) {
 uint32_t VX3DN_probe_reset(void) { /* 1: reset and back to idle; 2: busy or not mapped; 3: the reset failed (the device is lost) */
  uint32_t rc;
  cs_enter();
- if(VX3D_busy()||VX2D_busy()||fault||!ring_map()){cs_leave();return 2;}
+ if(VX_setmode_busy()||VX3D_busy()||VX2D_busy()||fault||!ring_map()){cs_leave();return 2;} /* .900L (N02ge B1): busy during a mode set too */
  (void)fx_retire_stop(1);
  rst_snap(vx3dn_rst_snap[0]);
  {uint32_t keep=rec_tries,kr=vx3dn_rec_run,kg=rec_good_at,kh=rec_hung_resets;rec_tries=0;rec_hung_resets=0;xr_reset_engine();rec_tries=keep;vx3dn_rec_run=kr;rec_good_at=kg;rec_hung_resets=kh;} /* .694 (review): the run and its mark too */ /* .689: VXREG RESET is not one of the session's recoveries */
@@ -2101,7 +2528,7 @@ uint32_t VX3DN_ring(const vx_ring_req *q,vx_ring_reply *r) {
  memset(r,0,sizeof(*r));r->cb=sizeof(*r);r->abi=VX_RING_ABI;
  if(!q||q->cb!=sizeof(*q)||q->abi!=VX_RING_ABI||q->op>4||!hda){r->result=1;return 1;}
  cs_enter();
- if((vx3dn_rt_why=6,VX3D_busy())||VX2D_busy()||fault||!ring_map()){cs_leave();r->result=2;return 2;} /* v10.476: the retire's cause */
+ if(VX_setmode_busy()||(vx3dn_rt_why=6,VX3D_busy())||VX2D_busy()||fault||!ring_map()){cs_leave();r->result=2;return 2;} /* .900L (N02ge B1): busy during a mode set too */ /* v10.476: the retire's cause */
  if(q->op)(void)fx_retire_stop(1); /* v10.391: a parked ring stopped before a test drives the fetcher */
  r->bpp=hda->bpp;r->pitch=hda->pitch;r->fb_bytes=vx_status.fb_bytes;
  f=VX_irq_save();old=inp(0x3C4);unlock=sr(0x10);sw(0x10,(unsigned char)(unlock|1));
@@ -2113,7 +2540,9 @@ uint32_t VX3DN_ring(const vx_ring_req *q,vx_ring_reply *r) {
  r->table_readable=r->table_offset+0x10000UL<=vx_status.fb_bytes;
  for(k=0;k<8;k++)r->table_first[k]=ring_table_entry(r,k);
  for(k=0;k<128;k++)r->mmio[k]=read_mmio(0,0x400+k*4);
- lin_end=vx_status.fb_linear+vx_status.fb_bytes;
+ /* .816 (review): both areas inside DirectDraw's heap, not all of video memory (the cursor, the 3D command block, the ring's page table
+  * and the vertex area lie above it: a request there wrote over the page table the fetcher reads) */
+ {uint32_t hb=hda->vram_size_virt<vx_status.fb_bytes?hda->vram_size_virt:vx_status.fb_bytes;hb=hda->overlays_size<=hb?hb-hda->overlays_size:0;lin_end=vx_status.fb_linear+hb;}
  if(q->buf_linear>=vx_status.fb_linear&&q->buf_linear<lin_end){r->buf_offset=q->buf_linear-vx_status.fb_linear;r->table_buf[0]=ring_table_entry(r,r->buf_offset>>12);
   r->table_buf[1]=ring_table_entry(r,(r->buf_offset+(q->buf_bytes?q->buf_bytes-1:0))>>12);}
  if(q->tgt_linear>=vx_status.fb_linear&&q->tgt_linear<lin_end){r->tgt_offset=q->tgt_linear-vx_status.fb_linear;r->table_tgt=ring_table_entry(r,r->tgt_offset>>12);}
@@ -2123,22 +2552,25 @@ uint32_t VX3DN_ring(const vx_ring_req *q,vx_ring_reply *r) {
   /* v10.288 (review): the ends by subtraction, the pitch bounded (pitch x height and linear + bytes wrapped at 32 bits and passed: the
    * CPU then filled outside video memory) */
   if(!r->buf_offset||!r->tgt_offset||q->buf_bytes<8192||q->buf_bytes>lin_end-q->buf_linear||!q->width||!q->height||q->width>256||q->height>256||
-     !q->tgt_pitch||q->tgt_pitch>0x10000UL||q->tgt_pitch<q->width*bpx||r->tgt_offset>vx_status.fb_bytes||q->tgt_pitch*q->height*(q->op>=5?((q->flags&0x1000000)||q->op>=9?3:2):1)>vx_status.fb_bytes-r->tgt_offset||
+     !q->tgt_pitch||q->tgt_pitch>0x10000UL||q->tgt_pitch<q->width*bpx||r->tgt_offset>lin_end-vx_status.fb_linear||q->tgt_pitch*q->height>(lin_end-vx_status.fb_linear)-r->tgt_offset||
      (r->tgt_offset&15)||(q->tgt_pitch&7)||(r->bpp!=16&&r->bpp!=32)){r->result=1;goto out;}
-  r->words=0;ring_cpu=(volatile uint32_t*)(vx_status.fb_linear+start);r->buf_offset=start;
+  /* .849 (REVIEW_848C 18b B05, B06): the buffer and the target apart, and both past the primary (VXRING is a lab call any program can reach) */
+  {const uint32_t prim=VX_MONO_CURSOR_OFF(hda)+VX_MONO_CURSOR_BYTES /* .870 (CRITIQUE_R9_868 R9-24): the protected bound, the mono cursor's block included (the primary alone let the lab IOCTL write it) */,bo=q->buf_linear-vx_status.fb_linear,tend=r->tgt_offset+q->tgt_pitch*q->height;
+   if(bo<prim||r->tgt_offset<prim||(bo<tend&&r->tgt_offset<bo+q->buf_bytes)){r->result=1;goto out;}}
+  r->words=0;{extern uint32_t vx3dn_ring_cached;vx3dn_ring_cached=0;}ring_cpu=(volatile uint32_t*)(vx_status.fb_linear+start);r->buf_offset=start;
   r->gpu_start=start;r->gpu_end=r->buf_offset+((q->buf_bytes-(start-(q->buf_linear-vx_status.fb_linear)))&~255UL);
   /* target: every pixel set to the inverted colour first */
-  for(i=0;i<q->height*(q->op>=5?((q->flags&0x1000000)||q->op>=9?3:2):1);i++)for(k=0;k<q->width;k++){uint32_t at=vx_status.fb_linear+r->tgt_offset+i*q->tgt_pitch+k*bpx; /* v1.5: op 5's two bands */
+  for(i=0;i<q->height;i++)for(k=0;k<q->width;k++){uint32_t at=vx_status.fb_linear+r->tgt_offset+i*q->tgt_pitch+k*bpx; /* v1.5: op 5's two bands */
    if(bpx==4)*(volatile uint32_t*)at=~q->color;else *(volatile uint16_t*)at=(uint16_t)~q->color;}}
  {static const uint32_t r2d[13]={0x04,0x08,0x14,0x1C,0x30,0x48,0x58,0x5C,0x20,0x4C,0x0C,0x10,0x40};for(k=0;k<13;k++)ring_2d[k]=read_mmio(0,r2d[k]);}
- ring_wordp=0;ring_count=0;publish();
+ ring_wordp=0;publish();
  write_mmio(0,0x41C,0x00100000UL);
  if(q->op==4) { /* the reference: the same triangle through the register path */
   static vx3dn_packet tp;vx3dn_info ii;vx3dn_io io;uint32_t last=0,rc;
   VX3DN_info(&ii);ring_triangle(&tp,r,q,&ii);rc=vx3dn_validate(&tp,&ii);
   if(rc){r->capture_error=0x100|rc;r->result=1;goto check;}
   io.context=0;io.read=read_mmio;io.write=write_mmio;io.read_fb=read_fb;io.write_fb=write_fb;io.milliseconds=ticks;publish();
-  vx3dn_reg_draws++;rc=vx3dn_execute(&tp,&io,&last);r->idle=rc==0;if(rc){r->capture_error=0x200|rc;r->result=3;r->reset_tried=1;r->reset_ok=engine_reset();if(!r->reset_ok){fault=1;VX2D_device_lost();}}
+  vx3dn_reg_draws++;rc=vx3dn_execute(&tp,&io,&last);r->idle=rc==0;if(rc){r->capture_error=0x200|rc;r->result=3;r->reset_tried=1;r->reset_ok=engine_reset();if(!r->reset_ok){rec_refused=0;rec_fail();}} /* .837 (C-9): a give-up, lifted later, as .831 did at the end of this test (was 3D off until a restart) */
   goto check;
  }
  if(q->op==3) { /* the triangle's register writes captured into the buffer, fetched one-shot */
@@ -2179,7 +2611,7 @@ uint32_t VX3DN_ring(const vx_ring_req *q,vx_ring_reply *r) {
    if(q->flags&8)write_mmio(0,0x420,0x680A0001UL);}
  }
  tk=VX_tsc(); /* .619 */
- r->words=ring_count;for(k=0;k<VX_RING_STREAM&&k<ring_wordp;k++)r->stream[k]=ring_cpu[k]; /* v1.3: the buffer as written */
+ r->words=ring_wordp;for(k=0;k<VX_RING_STREAM&&k<ring_wordp;k++)r->stream[k]=ring_cpu[k]; /* v1.3: the buffer as written */
  /* wait: up to 200 ms for 0x400 & 101FF3 = 0 eight reads in a row; samples at about 0, 1, 2, 5, 10, 20, 50, 100 ms */
  {static const uint32_t at_ms[VX_RING_SAMPLES]={0,1,2,5,10,20,50,100};
   t0=Get_System_Time();n=0;
@@ -2194,7 +2626,7 @@ uint32_t VX3DN_ring(const vx_ring_req *q,vx_ring_reply *r) {
   r->elapsed_ms=(uint32_t)(Get_System_Time()-t0);}
  /* stop the fetcher; reset the engine if it did not finish */
  write_mmio(0,0x41C,0x00100000UL);write_mmio(0,0x420,0x680A0000UL);
- if(!r->idle){r->reset_tried=1;r->reset_ok=engine_reset();r->result=3;if(!r->reset_ok){fault=1;VX2D_device_lost();}}
+ if(!r->idle){r->reset_tried=1;r->reset_ok=engine_reset();r->result=3;if(!r->reset_ok){rec_refused=0;rec_fail();}} /* .831: a give-up, lifted later (was VX2D_device_lost: 3D off until a restart) */
  r->after[0]=read_mmio(0,0x400);r->after[1]=read_mmio(0,0x43C);r->after[2]=read_mmio(0,0x440);r->after[3]=read_mmio(0,0x444);r->after[4]=read_mmio(0,0x45C);r->after[5]=read_mmio(0,0x494);
 check:
  vx3dn_forget();
@@ -2217,7 +2649,7 @@ out:
  * ACCEL_FLIP_RING (default 1); 0 = the CPU writes the CRTC as before. vx3dn_fr_stat: [0] ring flips, [1] declined, [2] CPU waits for
  * a ring flip, [3] their time (TSC / 256), [4] waits that ran out (100 ms), [5] the last reason declined, [6] draws on the old front
  * sent without a wait, [7] the longest wait (TSC / 256). */
-volatile uint32_t vx3dn_flip_ring=1;uint32_t vx3dn_fr_stat[8],vx3dn_fr_two,vx3dn_fr_tear;int vx3dn_fr_pend; /* .695: vx3dn_fr_two, ring flips that moved IGA2 too */
+uint32_t vx3dn_fr_stat[8],vx3dn_fr_two,vx3dn_fr_tear;int vx3dn_fr_pend; /* .695: vx3dn_fr_two, ring flips that moved IGA2 too */
 uint32_t fr_seq; /* .532: public (the emulator's B1 test) */static int fr_dead,fr_lost;
 /* .532 (review of .530, B1): a ring flip whose fence never came before the ring stopped (a hang's retire, a reset, a fresh start) did not
  * set the scanout address: VX3DN_ring_flip_done answered "done" for a stopped ring, so the flip code let writers into the old front while
@@ -2225,19 +2657,21 @@ uint32_t fr_seq; /* .532: public (the emulator's B1 test) */static int fr_dead,f
  * fence itself; a flip it finds unrun is lost: VX3DN_ring_flip_lost tells the flip code once, which writes the address by the CPU and keeps
  * the old front protected until that is taken at a blank (vx855_flip.c fl_ring_lost). */
 static void fr_gone(void) {if(vx3dn_fr_pend&&((fx_fence_read()-fr_seq)&0x8000UL))fr_lost=1;vx3dn_fr_pend=0;}
-int VX3DN_ring_flip_lost(void) {int r=fr_lost;fr_lost=0;return r;}
+int VX3DN_ring_flip_lost(void) {int r; /* .881 (CRITIQUE_R12_880 R10-145): read and cleared under the engine lock (fr_gone sets it under cs_enter: a notice set between an unlocked read and clear was lost, and the CPU never wrote the new address) */
+ if(!fr_lost)return 0;
+ cs_enter();r=fr_lost;fr_lost=0;cs_leave();return r;}
 static uint32_t xr_kick(int async,uint32_t *last);
 /* .616 (board, .615 on the VX900, GTA3 with the ring alive all session: the picture flashes; .614, where the ring was given up after 16 s
  * and the CPU flipped from then on, did not): the flip in the ring is XR's 1106:5122 form (2D register 6C = 1, the wait for the
  * vertical blank, then the command regulator's 10/11/12). Neither is proven on the VX900, whose manual marks 60h-9Fh reserved, and
  * the clear and the draws that follow in the ring go to the old front at once. Not used there until a test shows the right words. */
-int VX3DN_ring_flip_ok(void) {return !vx3dn_chip900&&vx3dn_flip_ring&&!fr_dead&&!fault&&xr_state==2&&fx_rfenced&&!fx_ring_dead&&vx3dn_xr&&vx3dn_fetch&&vx3dn_cmd_off;}
+int VX3DN_ring_flip_ok(void) {return !vx3dn_chip900&&!fr_dead&&!fault&&xr_state==2&&fx_rfenced&&!fx_ring_dead&&vx3dn_xr&&vx3dn_fetch&&vx3dn_cmd_off;}
 static int vbw_queue(void) {
  unsigned long f;unsigned char old,unlock,a,b;uint32_t last,why=0;
  cs_enter();
- if(fault||xr_state!=2||!fx_rfenced||fx_ring_dead||!vx3dn_xr||!vx3dn_fetch||!vx3dn_cmd_off)why=1;
+ if(vx3dn_chip900||fault||xr_state!=2||!fx_rfenced||fx_ring_dead||!vx3dn_xr||!vx3dn_fetch||!vx3dn_cmd_off)why=1; /* .900L (R18_900K N03 B1, N03 B6: every VX3DN_ring_flip_ok test, the ring and fetch ones too, again under the lock): not on the VX900, as VX3DN_ring_flip_ok (01/6C unproven there; VX900 regression item) */
  else if(VX3D_lab_busy()||VX2D_busy())why=2;
- else{f=VX_irq_save();old=inp(0x3C4);unlock=sr(0x10);sw(0x10,(unsigned char)(unlock|1));a=sr(0x1A);b=sr(0x1E);sw(0x10,unlock);outp(0x3C4,old);VX_irq_restore(f);
+ else{f=VX_irq_save();old=inp(0x3C4);unlock=sr(0x10);{const int w=!(unlock&1);if(w)sw(0x10,(unsigned char)(unlock|1));a=sr(0x1A);b=sr(0x1E);if(w)sw(0x10,unlock);}outp(0x3C4,old);VX_irq_restore(f); /* .900J (S213); .900L hard-coded (T900J: noise on four boards, on as they ran): SR10 written only when it is locked (submit and batch do so) */
   if(!(a&8)||!(b&1))why=3;
   else if(!xr_open())why=4;}
  if(!why){
@@ -2253,7 +2687,7 @@ int VX3DN_ring_flip(uint32_t off,int two,int tear) { /* 1: queued in the ring (t
  cs_enter();
  if(!VX3DN_ring_flip_ok())why=1;
  else if((off&7)||VX3D_lab_busy()||VX2D_busy())why=2;
- else{f=VX_irq_save();old=inp(0x3C4);unlock=sr(0x10);sw(0x10,(unsigned char)(unlock|1));a=sr(0x1A);b=sr(0x1E);sw(0x10,unlock);outp(0x3C4,old);VX_irq_restore(f);
+ else{f=VX_irq_save();old=inp(0x3C4);unlock=sr(0x10);{const int w=!(unlock&1);if(w)sw(0x10,(unsigned char)(unlock|1));a=sr(0x1A);b=sr(0x1E);if(w)sw(0x10,unlock);}outp(0x3C4,old);VX_irq_restore(f); /* .900J (S213); .900L hard-coded (T900J: noise on four boards, on as they ran): SR10 written only when it is locked (submit and batch do so) */
   if(!(a&8)||!(b&1))why=3; /* the engine's clocks are not left on: no asynchronous group */
   else if(!xr_open())why=4;}
  if(!why){
@@ -2278,8 +2712,12 @@ int VX3DN_ring_flip(uint32_t off,int two,int tear) { /* 1: queued in the ring (t
 }
 int VX3DN_ring_flip_done(void) { /* the last ring flip has run (its fence came), or the ring is gone */
  if(!vx3dn_fr_pend)return 1;
- if(xr_state!=2||!fx_rfenced){fr_gone();return 1;} /* .532 (B1): the ring stopped: run or lost, by the fence (VX3DN_ring_flip_lost) */
- if(((fx_fence_read()-fr_seq)&0x8000UL)==0){vx3dn_fr_pend=0;return 1;}
+ if(xr_state!=2||!fx_rfenced){cs_enter(); /* .849 (REVIEW_848C 17d): tested again under the engine lock (a ring stopped, restarted and given a new flip between the test and fr_gone lost the new flip) */
+  if(vx3dn_fr_pend&&(xr_state!=2||!fx_rfenced))fr_gone();cs_leave();if(vx3dn_fr_pend&&xr_state==2&&fx_rfenced)return 0;return 1;}
+ {const uint32_t seq=fr_seq; /* .881 (CRITIQUE_R12_880 R10-145): this flip's number taken before the fence test, and its mark cleared under the
+  * engine lock only if it is still this flip (VX3DN_ring_flip_wait runs outside vx_lock, before fl_wait_taken takes it: a flip another
+  * thread queued between the test and the clear was wiped, and the next draw went into the buffer being shown) */
+  if(((fx_fence_read()-seq)&0x8000UL)==0){int r;cs_enter();if(vx3dn_fr_pend&&fr_seq==seq)vx3dn_fr_pend=0;r=!vx3dn_fr_pend;cs_leave();return r;}} /* .890 (CRITIQUE_R15D_888 R10-308): done only when no newer flip is still marked (another thread's flip after seq was taken is waited for on the next pass) */
  return 0;
 }
 /* .667 (board, .666: one 3DMark 2001 frame queued more than 100 ms of drawing before its flip ran; this wait took the flip for lost, and
@@ -2290,16 +2728,21 @@ int VX3DN_ring_flip_done(void) { /* the last ring flip has run (its fence came),
 uint32_t vx3dn_fr_prog;
 int VX3DN_ring_flip_given_up(void) {return fr_dead;}
 void VX3DN_ring_flip_wait(void) {
- uint32_t t=VX_tsc(),t0=Get_System_Time(),tp=t0,n,d,lrp,lfe;
+ uint32_t t=VX_tsc(),t0=Get_System_Time(),tp=t0,n,d,lrp,lfe,seq;
  int w,ext=0;
  if(VX3DN_ring_flip_done())return;
  vx3dn_fr_stat[2]++;w=VX_smp_wait_begin(); /* v10.437: a wait for the sampler; v10.439: this thread's entry */
- lrp=xr_rp();lfe=fx_rfenced?fx_fence_read():0;
+ lrp=xr_rp();lfe=fx_rfenced?fx_fence_read():0;seq=fr_seq; /* .881 (R10-145): the flip this wait is for */
  for(n=0;!VX3DN_ring_flip_done();n++){
   if(!(n&63)){uint32_t now=Get_System_Time();
-   if((uint32_t)(now-tp)>=100UL){uint32_t rp=xr_rp(),fe=fx_rfenced?fx_fence_read():0;
-    if((uint32_t)(now-t0)<2000UL&&(rp!=lrp||fe!=lfe)){if(!ext){ext=1;vx3dn_fr_prog++;}lrp=rp;lfe=fe;tp=now;}
-    else{int rc,ran;vx3dn_fr_stat[4]++;cs_enter();rc=fx_retire(1);ran=hda&&!((fx_fence_read()-fr_seq)&0x8000UL);
+   if((uint32_t)(now-tp)>=100UL){uint32_t rp=xr_rp_st(lrp),fe=fx_rfenced?fx_fence_read():0;
+    const uint32_t fs=read_mmio(0,0x400);
+    if((uint32_t)(now-t0)<VX3DN_BUSY_MS&&(rp!=lrp||fe!=lfe||VX3DN_DRAWING(fs))){if(!ext){ext=1;vx3dn_fr_prog++;}if(rp==lrp&&fe==lfe)vx3dn_busy_ext[2]++;lrp=rp;lfe=fe;tp=now;} /* .831: as xr_wait_b */
+    else{int rc,ran;cs_enter();if(!vx3dn_fr_pend){cs_leave();break;}
+     if(fr_seq!=seq){seq=fr_seq;t0=tp=now;ext=0;lrp=xr_rp();lfe=fx_rfenced?fx_fence_read():0;cs_leave();continue;}
+     if(fx_rfenced&&((fx_fence_read()-seq)&0x8000UL)==0){vx3dn_fr_pend=0;cs_leave();break;} /* .900L (R18_900K N03 B3): its fence came while the lock was awaited: done, no retire */ /* .881 (R10-145): another thread's newer flip is not this wait's to retire or mark dead; .892 (CRITIQUE_R16B_890 R10-344): the wait follows it instead of returning with it pending (the next draw landed in the buffer being shown), and gives it up only after its own 100 ms with no progress */
+     vx3dn_fr_stat[4]++;
+     rc=fx_retire(1);ran=hda&&!((fx_fence_read()-fr_seq)&0x8000UL);
      /* .695 (review of .694): decided after the retire. A flip whose group finished while the hang record sampled (xr_retire's late
       * finish) ran: ring flips stay on and nothing is lost. A real hang (rc 0) ends ring flips for the session; a flip not run is lost */
      if(rc&&ran)vx3dn_fr_late++;else{fr_dead=1;if(!ran)fr_lost=1;}
@@ -2313,7 +2756,7 @@ void VX3DN_ring_flip_wait(void) {
  * fill written into the ring (the fill of VXRING's test and of the ring's fence: 2D registers 04 08 14 1C 30 48 58 5C 20 4C 0C 10 00), so it
  * runs in order after the draws and the flip before it, and nothing waits. The depth first, the colour last, as the 2D path. Anything else
  * (stencil, a partial word, a rectangle not at 0,0) goes the usual way. vx3dn_rc_stat: [0] clears in the ring, [1] declined. */
-volatile uint32_t vx3dn_ringclear=1;uint32_t vx3dn_rc_stat[2];
+uint32_t vx3dn_rc_stat[2];
 static int rc_prep(const vx3dn_surface *s,uint32_t c,uint32_t right,uint32_t bottom,uint32_t bpp,uint32_t *o) {
  uint32_t two=s->format==VX3DN_RGB565||s->format==VX3DN_D16,w=right;
  if(two&&bpp==32){if(w&1)return 0;c=(c&0xFFFFUL)|(c<<16);w>>=1;}
@@ -2341,21 +2784,23 @@ static void rc_put(const uint32_t *o,uint32_t bpp) {
  * vx3dn_rb_stat: [0] copies in the ring, [1] not taken, [2] render-target copies by the 2D engine after the wait for the 3D work, [3] those
  * the 2D path declined (the HAL copies them on the CPU), [4] TSC / 256 of that wait (vx855_2d.c), [5] rectangles empty after the clip,
  * [6] TSC / 256 of the ring copies themselves. TEXDBG BC B5 / B6 / B7: off, on, read. */
-volatile uint32_t vx3dn_ringblt=1;uint32_t vx3dn_rb_stat[8];
+uint32_t vx3dn_rb_stat[8];
 int VX3DN_ring_copy(const vx2d_request *r) { /* 1: done in the ring; 0: not taken (the usual path follows); -1: the device lost */
  uint32_t bpp=hda?hda->bpp:0,last,dx=r->dx,dy=r->dy,sx=r->sx,sy=r->sy,w=r->width,h=r->height,t=PT(),k;unsigned long fl;unsigned char old,unlock,a,b;
  static const uint32_t reg[13]={0x04,0x08,0x14,0x1C,0x30,0x48,0x58,0x5C,0x20,0x18,0x0C,0x10,0x00};uint32_t val[13];
- if(!vx3dn_ringblt||fault||running||xr_state!=2||!fx_rfenced||fx_ring_dead||!vx3dn_xr||!vx3dn_fetch||!vx3dn_cmd_off||(bpp!=16&&bpp!=32)||r->bpp!=bpp)goto no;
+ if(fault||running||xr_state!=2||!fx_rfenced||fx_ring_dead||!vx3dn_xr||!vx3dn_fetch||!vx3dn_cmd_off||(bpp!=16&&bpp!=32)||r->bpp!=bpp)goto no;
  if(r->op!=VX2D_COPY||r->rop!=0xCC||(r->flags&~(VX2D_DDRAW|VX2D_CLIP|VX2D_RT))||r->src.offset==r->dst.offset)goto no;
  if((r->src.offset&7)||(r->dst.offset&7)||(r->src.pitch&7)||(r->dst.pitch&7))goto no;
+ {const uint32_t se=r->src.offset+r->src.pitch*r->src.height,de=r->dst.offset+r->dst.pitch*r->dst.height;if(r->src.offset<de&&r->dst.offset<se)goto no;} /* .849 (16 small): any overlap left to the usual path (the ring's copy is a forward copy) */
  if(r->flags&VX2D_CLIP){uint32_t l=r->left>dx?r->left:dx,tp=r->top>dy?r->top:dy,rt=r->right<dx+w?r->right:dx+w,bt=r->bottom<dy+h?r->bottom:dy+h;
   if(l>=rt||tp>=bt){vx3dn_rb_stat[5]++;return 1;} /* nothing to copy */
   sx+=l-dx;sy+=tp-dy;dx=l;dy=tp;w=rt-l;h=bt-tp;}
  if(!w||!h||w>4096||h>4096||dx>4095||dy>4095||sx>4095||sy>4095)goto no;
- if(VESA_draw_needs_exclusion(r->src.offset,r->src.pitch*r->src.height)||VESA_draw_needs_exclusion(r->dst.offset,r->dst.pitch*r->dst.height))goto no;
  cs_enter();
+ if(VESA_draw_needs_exclusion(r->src.offset,r->src.pitch*r->src.height)||VESA_draw_needs_exclusion(r->dst.offset,r->dst.pitch*r->dst.height)){cs_leave();goto no;} /* .885 (CRITIQUE_R14C_884 R10-236): tested under the engine lock, as batch_impl does (a flip between could make either the cursor's primary) */
+ if(fault||running||xr_state!=2||!fx_rfenced||fx_ring_dead||(hda?hda->bpp:0)!=bpp){cs_leave();goto no;} /* .880 (R10-118): the ring's state again inside cs_enter (it can die, or a mode change alter bpp, between the first test and here; xr_open() would then restart it) */
  if(VX3D_lab_busy()){cs_leave();goto no;}
- fl=VX_irq_save();old=inp(0x3C4);unlock=sr(0x10);sw(0x10,(unsigned char)(unlock|1));a=sr(0x1A);b=sr(0x1E);sw(0x10,unlock);outp(0x3C4,old);VX_irq_restore(fl);
+ fl=VX_irq_save();old=inp(0x3C4);unlock=sr(0x10);{const int w=!(unlock&1);if(w)sw(0x10,(unsigned char)(unlock|1));a=sr(0x1A);b=sr(0x1E);if(w)sw(0x10,unlock);}outp(0x3C4,old);VX_irq_restore(fl); /* .900J (S213); .900L hard-coded (T900J: noise on four boards, on as they ran): SR10 written only when it is locked (submit and batch do so) */
  if(!(a&8)||!(b&1)||!xr_open()){cs_leave();goto no;}
  val[0]=bpp==16?0x100UL:0x300UL;val[1]=((r->dst.pitch>>3)<<16)|(r->src.pitch>>3);val[2]=r->dst.offset>>3;val[3]=r->src.offset>>3;
  val[4]=0;val[5]=0;val[6]=0;val[7]=0;val[8]=0;val[9]=(sy<<16)|sx;val[10]=((h-1)<<16)|(w-1);val[11]=(dy<<16)|dx;val[12]=0xCC000001UL;
@@ -2369,8 +2814,8 @@ int VX3DN_ring_copy(const vx2d_request *r) { /* 1: done in the ring; 0: not take
 }
 static uint32_t ring_clear(const vx3dn_packet *p) { /* VX3DN_OK: done in the ring; 0xFFFFFFFF: not taken (the usual path follows) */
  vx3dn_info i;vx3dn_packet *q=&request_copy;uint32_t f,bpp=hda?hda->bpp:0,oz[5],oc[5],hz=0,hc=0,cv,cm,last;unsigned long fl;unsigned char old,unlock,a,b;
- if(!vx3dn_ringclear||!vx3dn_clear2d||fault||xr_state!=2||!fx_rfenced||fx_ring_dead||!vx3dn_xr||!vx3dn_fetch||!vx3dn_cmd_off||(bpp!=16&&bpp!=32))return 0xFFFFFFFFUL;
- copy_packet(q,p); /* .737 (review audit #8): copied first, the flags read from the copy (they were read from the caller's memory, then copied) */
+ if(!vx3dn_clear2d||fault||xr_state!=2||!fx_rfenced||fx_ring_dead||!vx3dn_xr||!vx3dn_fetch||!vx3dn_cmd_off||(bpp!=16&&bpp!=32))return 0xFFFFFFFFUL;
+ /* .852 (REVIEW_850C 39m): p is request_copy already (submit_impl copies first): copy_packet onto itself deleted */
  f=VX3DN_CLEAR_WHAT(q->clear_flags);
  if(!f||(f&~(VX3DN_CLEAR_TARGET|VX3DN_CLEAR_Z)))return 0xFFFFFFFFUL;
  VX3DN_info(&i);
@@ -2378,7 +2823,7 @@ static uint32_t ring_clear(const vx3dn_packet *p) { /* VX3DN_OK: done in the rin
  if(f&VX3DN_CLEAR_Z){vx3dn_depth_word(q,&cv,&cm);if(!(cm==0xFFFFFFFFUL||(q->depth.format==VX3DN_D16&&cm==0xFFFFUL))||!rc_prep(&q->depth,cv,(uint32_t)q->clip.right,(uint32_t)q->clip.bottom,bpp,oz))goto no;hz=1;}
  if(f&VX3DN_CLEAR_TARGET){cv=q->target.format==VX3DN_RGB565?rgb565(q->clear_color):q->clear_color;if(!rc_prep(&q->target,cv,(uint32_t)q->clip.right,(uint32_t)q->clip.bottom,bpp,oc))goto no;hc=1;}
  if(VX3D_lab_busy()||VX2D_busy())goto no;
- fl=VX_irq_save();old=inp(0x3C4);unlock=sr(0x10);sw(0x10,(unsigned char)(unlock|1));a=sr(0x1A);b=sr(0x1E);sw(0x10,unlock);outp(0x3C4,old);VX_irq_restore(fl);
+ fl=VX_irq_save();old=inp(0x3C4);unlock=sr(0x10);{const int w=!(unlock&1);if(w)sw(0x10,(unsigned char)(unlock|1));a=sr(0x1A);b=sr(0x1E);if(w)sw(0x10,unlock);}outp(0x3C4,old);VX_irq_restore(fl); /* .900J (S213); .900L hard-coded (T900J: noise on four boards, on as they ran): SR10 written only when it is locked (submit and batch do so) */
  if(hc&&VESA_draw_needs_exclusion(q->target.offset,q->target.pitch*q->target.height))goto no; /* .717 (review): a colour clear where the
   * software cursor may be drawn goes the usual way (submit_impl brackets it with FBHDA_access_begin / end); the ring's fill did not */
  if(!(a&8)||!(b&1)||!xr_open())goto no;
@@ -2396,21 +2841,30 @@ static uint32_t ring_clear(const vx3dn_packet *p) { /* VX3DN_OK: done in the rin
  * wait in smp_fc / smp_fe / smp_fpg until its flip (VX_smp_frame) adds them to its class. The starting handle's close stops it. */
 #include "vx_smp.h"
 static vx_smp smp;static volatile uint32_t smp_on,smp_owner;
+/* .900L (R18_900K N03 B9, B15): smp_tsh, ticks to ms (the RTC's rate: 1024 << smp_tsh a second); smp_seq, odd while a tick or a frame
+ * changes the report (the report's read copies it again until a copy is whole) */
+static uint32_t smp_tsh;static volatile uint32_t smp_seq;
 volatile uint32_t vx_smp_render; /* the last thread that sent draw packets */
 /* v10.439: the threads inside Device_IO_Control: depth (calls inside), wait (engine waits inside); an entry is freed when its thread leaves
  * its last call. smp_vxd_cyc: this frame's render-thread time inside (TSC / 256, outermost calls), added to its class at the flip. */
-static struct {uint32_t thr,depth,wait;} smp_tt[16];static uint32_t smp_vxd_cyc,smp_tt_full;
+static struct {uint32_t thr,depth,wait;} smp_tt[16];static uint32_t smp_vxd_cyc,smp_tt_full,smp_tgen; /* .881 (review A 2): smp_tgen, the table's generation (bumped when the sampler's start clears it): a slot number carries it in bits 8-30, so a call that entered before the clear leaves nothing in an entry now another thread's */
 static int smp_tslot(uint32_t thr,int add) {int k,f=-1;for(k=0;k<16;k++){if(smp_tt[k].thr==thr)return k;if(f<0&&!smp_tt[k].thr)f=k;}
  if(!add||f<0){if(add)smp_tt_full++;return -1;}smp_tt[f].thr=thr;smp_tt[f].depth=0;smp_tt[f].wait=0;return f;}
-void VX_smp_enter(uint32_t *slot,uint32_t *t0) {uint32_t thr=(uint32_t)Get_Cur_Thread_Handle();unsigned long f=VX_irq_save();int k=smp_tslot(thr,1);if(k>=0)smp_tt[k].depth++;VX_irq_restore(f);*slot=k<0?0xFFFFFFFFUL:(uint32_t)k;*t0=VX_tsc();}
+void VX_smp_enter(uint32_t *slot,uint32_t *t0) {uint32_t thr=(uint32_t)Get_Cur_Thread_Handle(),g;unsigned long f=VX_irq_save();int k=smp_tslot(thr,1);if(k>=0)smp_tt[k].depth++;g=smp_tgen;VX_irq_restore(f);*slot=k<0?0xFFFFFFFFUL:((uint32_t)k|(g<<8));*t0=VX_tsc();}
 static uint32_t smp_last_code,smp_blk,smp_blk_v86,smp_blk_code;
-void VX_smp_leave(uint32_t slot,uint32_t t0,uint32_t code) {uint32_t d=VX_tsc()-t0;unsigned long f=VX_irq_save();
- if(slot<16&&smp_tt[slot].thr){if(smp_tt[slot].depth)smp_tt[slot].depth--;
+/* a blocked stretch ended (by the render thread's next sample, or .849 22j: by smp_stop, which dropped the open one: the one that matters in a hang) */
+static void smp_blk_commit(void) {const uint32_t ms=(smp_blk+((1UL<<smp_tsh)>>1))>>smp_tsh,b=ms<=1?0:ms<=5?1:ms<=10?2:ms<=15?3:ms<=20?4:ms<=50?5:ms<=200?6:7;uint32_t k; /* .900L (N03 B9): the stretch in ms (it was in ticks: 8 a ms at 8192 Hz) */
+ smp.blk_hist[b]++;smp.blk_ms+=ms;smp.blk_v86ms+=(smp_blk_v86+((1UL<<smp_tsh)>>1))>>smp_tsh; /* .900L (N03 B9): ticks to ms at the RTC's rate */
+ for(k=0;k<8;k++)if(smp.blk_code[k]==smp_blk_code||!smp.blk_code_n[k]){smp.blk_code[k]=smp_blk_code;smp.blk_code_n[k]++;smp.blk_code_ms[k]+=ms;break;}
+ smp_blk=0;smp_blk_v86=0;}
+void VX_smp_leave(uint32_t slot0,uint32_t t0,uint32_t code) {uint32_t d=VX_tsc()-t0,slot=slot0&0xFFUL;unsigned long f=VX_irq_save();
+ if(slot0!=0xFFFFFFFFUL&&(slot0>>8)==smp_tgen&&slot<16&&smp_tt[slot].thr){if(smp_tt[slot].depth)smp_tt[slot].depth--;
   if(!smp_tt[slot].depth){if(smp_tt[slot].thr==vx_smp_render){smp_vxd_cyc+=(d+128)>>8;smp_last_code=code;}smp_tt[slot].thr=0;smp_tt[slot].wait=0;}}
  VX_irq_restore(f);}
-int VX_smp_wait_begin(void) {int k;unsigned long f;if(!smp_on)return -1;f=VX_irq_save();k=smp_tslot((uint32_t)Get_Cur_Thread_Handle(),0);if(k>=0)smp_tt[k].wait++;VX_irq_restore(f);return k;}
-void VX_smp_wait_end(int k) {unsigned long f;if(k<0)return;f=VX_irq_save();if(smp_tt[k].wait)smp_tt[k].wait--;VX_irq_restore(f);}
-void VX_smp_set_render(void) {vx_smp_render=(uint32_t)Get_Cur_Thread_Handle();} /* the submit IOCTLs */
+int VX_smp_wait_begin(void) {int k;unsigned long f;if(!smp_on)return -1;f=VX_irq_save();k=smp_tslot((uint32_t)Get_Cur_Thread_Handle(),0);if(k>=0){smp_tt[k].wait++;k|=(int)(smp_tgen<<8);}VX_irq_restore(f);return k;}
+void VX_smp_wait_end(int k0) {unsigned long f;const uint32_t k=(uint32_t)k0&0xFFUL;if(k0<0)return;f=VX_irq_save();if(((uint32_t)k0>>8)==smp_tgen&&k<16&&smp_tt[k].wait)smp_tt[k].wait--;VX_irq_restore(f);} /* .881 (review A 2): the same generation only */
+int VX_smp_on_render(void) {return vx_smp_render&&(uint32_t)Get_Cur_Thread_Handle()==vx_smp_render;} /* .881 (CRITIQUE_R12_880 R10-158): the calling thread is the render thread */
+void VX_smp_set_render(void) {if(smp_on)vx_smp_render=(uint32_t)Get_Cur_Thread_Handle();} /* the submit IOCTLs; .820 (S1): only while the sampler runs (only it reads the mark; its next submit sets it) */
 static uint32_t smp_fc[VX_SMP_CATS],smp_fe[VX_SMP_CATS],smp_fw[VX_SMP_CATS],smp_prev,smp_gb[7],smp_lastpk; /* .520: smp_fw the frame's time-weighted
  * samples (TSC / 1024), smp_prev the last tick's TSC, smp_gb the gap buckets' bounds in TSC / 1024 */static uint16_t smp_fpg[2048];static uint32_t smp_fpgn;static uint16_t smp_fln[2048];static uint32_t smp_flnn;static uint16_t smp_fvl[1024];static uint32_t smp_fvln; /* .549: the frame's VxD lines */ /* .534: the frame's 64-byte lines (vx_smp.line) */
 uint32_t vx_smp_active(void) {return smp_on;}
@@ -2481,35 +2935,36 @@ void __declspec(naked) rtc_hw(void) {_asm {pushad
  popad
  clc
  retn}}
-static int rtc_start(void) { /* with interrupts off */
+static int rtc_start(unsigned rsel) { /* with interrupts off; .845 (REVIEW_843B 1e): rsel the RTC's rate select, 3 (8192 Hz) to 6 (1024 Hz, as before) */
  if(!rtc_h){rtc_vid.IRQ_Number=8;rtc_vid.Options=0;rtc_vid.Hw_Int_Proc=(DWORD)rtc_hw;rtc_vid.Virt_Int_Proc=0;rtc_vid.EOI_Proc=0;rtc_vid.Mask_Change_Proc=0;
   rtc_vid.IRET_Proc=0;rtc_vid.IRET_Time_Out=500;rtc_vid.Hw_Int_Ref=0;rtc_h=vp_virt(&rtc_vid);if(!rtc_h)return 0;}
  rtc_p70=(unsigned char)inp(0x70); /* .706 fix: NMI as found */
  rtc_a0=cmos_r(0x0A);rtc_b0=cmos_r(0x0B);
- if(rtc_b0&0x40){rtc_nmi_restore();vp_default(rtc_h);rtc_h=0;return 0;} /* someone's periodic interrupt already */
- cmos_w(0x0A,(unsigned char)((rtc_a0&0xF0)|6));cmos_w(0x0B,(unsigned char)(rtc_b0|0x40));(void)cmos_r(0x0C);vp_unmask(rtc_h);return 1;
+ if(rtc_b0&0x70){rtc_nmi_restore();vp_default(rtc_h);rtc_h=0;return 0;} /* someone's periodic interrupt already; .890 (CRITIQUE_R15D_888 R10-318): or alarm / update interrupts (AIE, UIE: the sampler's handler reads register C and passes neither on, so their user lost them while sampling) */
+ if(rsel<3||rsel>6)rsel=6;
+ cmos_w(0x0A,(unsigned char)((rtc_a0&0xF0)|rsel));cmos_w(0x0B,(unsigned char)(rtc_b0|0x40));(void)cmos_r(0x0C);rtc_nmi_restore();vp_unmask(rtc_h);return 1; /* .900L (R18_900K N03 B8): port 70h put back as found (it was left at register C) */
 }
 static void rtc_stop(void) { /* with interrupts off */
  if(!rtc_h)return;
- cmos_w(0x0B,rtc_b0);cmos_w(0x0A,rtc_a0);(void)cmos_r(0x0C);rtc_nmi_restore();vp_mask(rtc_h);vp_default(rtc_h);rtc_h=0;
+ {const unsigned char now=(unsigned char)inp(0x70); /* .900L (R18_900K N03 B8): the index as it is now (another user's), not the one from the start */
+ cmos_w(0x0B,rtc_b0);cmos_w(0x0A,rtc_a0);(void)cmos_r(0x0C);if(rtc_p70!=0xFF&&now!=0xFF)outp(0x70,(unsigned char)((now&0x7F)|(rtc_p70&0x80)));else rtc_nmi_restore();vp_mask(rtc_h);vp_default(rtc_h);rtc_h=0;}
 }
 void __stdcall smp_tick(DWORD late,DWORD ref) {
  uint32_t t0=VX_tsc(),c,thr,eip=0,cs=0,efl=0,eng=0,w=1+late,pg=0xFFFFUL,dt;(void)ref;
  if(!smp_on)return;
+ smp_seq++; /* .900L (N03 B15): the report changing */
  dt=(t0-smp_prev)>>10;smp_prev=t0; /* .520: the time this sample stands for */
  smp.samples++;smp.late_ms+=late;
- if(mapped){uint32_t s=*(volatile uint32_t*)(mapped+0x400);eng=s!=0xFFFFFFFFUL&&(s&0x1FF7UL);}
+ if(mapped){uint32_t s=*(volatile uint32_t*)(mapped+0x400);eng=s!=0xFFFFFFFFUL&&(s&VX3DN_IDLE_MASK); /* .853 (43b): bit 20 too */}
  thr=(uint32_t)Get_Cur_Thread_Handle();
  if(vx_cs_waiter&&thr!=vx_cs_waiter)csw_note(thr); /* .512 */
  if(vx_smp_render){ /* v10.439: a stretch with the render thread not running, ended by its next sample */
   if(thr!=vx_smp_render){if(!smp_blk)smp_blk_code=smp_last_code;smp_blk+=w;}
-  else if(smp_blk){uint32_t b=smp_blk<=1?0:smp_blk<=5?1:smp_blk<=10?2:smp_blk<=15?3:smp_blk<=20?4:smp_blk<=50?5:smp_blk<=200?6:7,k;
-   smp.blk_hist[b]++;smp.blk_ms+=smp_blk;smp.blk_v86ms+=smp_blk_v86;
-   for(k=0;k<8;k++)if(smp.blk_code[k]==smp_blk_code||!smp.blk_code_n[k]){smp.blk_code[k]=smp_blk_code;smp.blk_code_n[k]++;smp.blk_code_ms[k]+=smp_blk;break;}
-   smp_blk=0;smp_blk_v86=0;}}
+  else if(smp_blk)smp_blk_commit();}
  if(!vx_smp_render)c=VX_SMP_NONE;
  else if(thr==vx_smp_render){
   {int k=smp_tslot(thr,0);if(k>=0&&smp_tt[k].depth)c=smp_tt[k].wait?VX_SMP_RWAIT:VX_SMP_RVXD;else c=0xFF;}
+  if(c==VX_SMP_RVXD&&smp_fvln>=1024)smp.drop[0]++; /* .900L (N03 B11) */
   if(c==VX_SMP_RVXD&&smp_fvln<1024){uint32_t vm=(uint32_t)Get_Cur_VM_Handle(),cp=vm>=0xC0000000UL?*(volatile uint32_t*)(vm+8):0,sp=smp_esp(),a,e=0; /* .549 */
    if(cp>sp&&cp-sp<0x4000UL){for(a=sp;a+12<=cp;a+=4){const uint32_t x=*(volatile uint32_t*)a,y=*(volatile uint32_t*)(a+4),z=*(volatile uint32_t*)(a+8);
      if(x>=0xC0000000UL&&y==0x28UL&&(z&0xFFC08028UL)==0&&(z&0x202UL)==0x202UL){e=x;break;}}}
@@ -2519,6 +2974,7 @@ void __stdcall smp_tick(DWORD late,DWORD ref) {
   if(c==0xFF){if(!smp_client(&eip,&cs,&efl)||(efl&0x20000UL)||cs!=smp.flat_cs)c=VX_SMP_R16;
   else if(eip-smp.hal_base<smp.hal_size)c=VX_SMP_RHAL;
   else{c=VX_SMP_RCODE;pg=smp_slot(smp.page,VX_SMP_PAGES,eip>>12);}
+  if((c==VX_SMP_RHAL||c==VX_SMP_RCODE)&&smp_flnn>=2048)smp.drop[1]++; /* .900L (N03 B11) */
   if((c==VX_SMP_RHAL||c==VX_SMP_RCODE)&&smp_flnn<2048)smp_fln[smp_flnn++]=(uint16_t)smp_slot(smp.line,VX_SMP_LINES,eip>>6);}} /* .534: FFFF no slot */
  else{
   if(!smp_client(&eip,&cs,&efl)||(efl&0x20000UL)||cs!=smp.flat_cs)c=VX_SMP_O16;
@@ -2533,17 +2989,21 @@ void __stdcall smp_tick(DWORD late,DWORD ref) {
   while(b<7&&dt>=smp_gb[b])b++;
   smp_fw[c]+=dt;smp.tw_total+=dt;smp.n_all[c]++;smp.tw_all[c]+=dt;smp.gap_n[l][b]++;smp.gap_t[l]+=dt;
   if(l==1){uint32_t ph=vx_smp_ph&15;smp.ph_n[ph]++;smp.ph_t[ph]+=dt;}}
+ if((c==VX_SMP_RCODE||c==VX_SMP_OCODE)&&smp_fpgn>=2048)smp.drop[2]++; /* .900L (N03 B11) */
  if((c==VX_SMP_RCODE||c==VX_SMP_OCODE)&&smp_fpgn<2048)smp_fpg[smp_fpgn++]=(uint16_t)(c==VX_SMP_OCODE&&pg==0xFFFFUL?0xFFFDUL:pg); /* FFFF: the render thread's table full; FFFD: the other table full; FFFE: another process's private page */
  smp.tick_cycles+=(VX_tsc()-t0+128)>>8;
+ smp_seq++; /* .900L (N03 B15) */
 }
 static uint32_t smp_run_last,smp_run_thr;uint32_t vx_smp_pkbias; /* 0; the emulator's checks add packets here */
 static uint32_t smp_lasttri,smp_tri;
 void VX_smp_frame(uint32_t iv) { /* a flip: the frame since the last one ended (iv ms; 0: the first) */
  uint32_t k,g,pk,thr,run,rd=0xFFFFFFFFUL;unsigned long f;
  if(!smp_on)return;
+ {const uint32_t g0=smp_tgen; /* .900L (R18_900K N03 B12): the session this frame began in (a stop and a new start between: not this frame's) */
  thr=(uint32_t)Get_Cur_Thread_Handle();run=Get_Thread_Exec_Time((void*)thr);
  if(thr==smp_run_thr&&run>=smp_run_last)rd=run-smp_run_last;smp_run_thr=thr;smp_run_last=run;
- f=VX_irq_save();pk=submitted+vx_smp_pkbias-smp_lastpk;smp_lastpk=submitted+vx_smp_pkbias;smp.frames_seen++;
+ f=VX_irq_save();if(!smp_on||smp_tgen!=g0){VX_irq_restore(f);return;}smp_seq++; /* .900L (N03 B12, B15) */ /* .881 (CRITIQUE_R12_880 R10-157): a restart (smp_stop, the memset) between the first test and here added the old session's frame to the new one */
+ pk=submitted+vx_smp_pkbias-smp_lastpk;smp_lastpk=submitted+vx_smp_pkbias;smp.frames_seen++;
  {extern uint32_t vx3dn_geo[4];uint32_t t=vx3dn_geo[2]-smp_lasttri;smp_lasttri=vx3dn_geo[2];smp_tri=t;} /* v10.441: the frame's triangles */
  g=pk>=smp.pk_threshold?(iv>=75?1:0):2;
  if(iv){for(k=0;k<VX_SMP_CATS;k++){smp.cat[g][k]+=smp_fc[k];smp.eng[g][k]+=smp_fe[k];}
@@ -2554,32 +3014,39 @@ void VX_smp_frame(uint32_t iv) { /* a flip: the frame since the last one ended (
   if(g<2)for(k=0;k<smp_flnn;k++){uint32_t l=smp_fln[k];if(l==0xFFFFUL)smp.line_other++;else smp.ln[l]++;}
   if(g<2)for(k=0;k<smp_fvln;k++){uint32_t l=smp_fvl[k];if(l==0xFFFFUL)smp.vline_other++;else smp.vln[l]++;}}
  for(k=0;k<VX_SMP_CATS;k++){smp_fc[k]=0;smp_fe[k]=0;smp_fw[k]=0;}smp_fpgn=0;smp_flnn=0;smp_fvln=0;smp_vxd_cyc=0;
- VX_irq_restore(f);
+ smp_seq++;VX_irq_restore(f);}
 }
 /* v10.436: the time-out's handle is only taken and cancelled with interrupts off (a tick in between would have fired it: a dead handle,
  * which the VMM may have given to another time-out) */
-static void smp_stop(void) {unsigned long f=VX_irq_save();smp_on=0;smp.on=0;if(smp_clk==1)rtc_stop();smp_clk=0;VX_irq_restore(f);smp.stop_ms=Get_System_Time();}
-static volatile int smp_gate;
+static void smp_stop(void) {unsigned long f=VX_irq_save();smp_on=0;smp.on=0;if(smp_clk==1)rtc_stop();smp_clk=0;if(smp_blk)smp_blk_commit();VX_irq_restore(f);smp.stop_ms=Get_System_Time();} /* .849 (22j): the open blocked stretch committed */
+void VX_smp_exit(void) {if(smp_on)smp_stop();} /* .849 (24e M47): Device_Exit puts the RTC back even if a handle was never closed */
+static volatile int smp_gate;static volatile uint32_t smp_close_pending; /* .849 (17b) */
 DWORD VX_smp_ioctl(const DWORD *in,DWORD nin,DWORD *out,DWORD nout,DWORD hdev) { /* bytes returned */
+ const DWORD op=nin>=4?in[0]:0xFFFFFFFFUL,kind=nin>=12?in[2]:0; /* .850 (the .850 review): the op and the kind read once (the caller's memory) */
  if(nin<4)return 0;
- if(in[0]==1&&nin>=12){uint32_t eip=0,cs=0,efl=0;
-  {unsigned long f0=VX_irq_save();const int was=smp_gate;smp_gate=1;VX_irq_restore(f0);if(was)return 0;} /* E776 (outside audit, VXD-13): one start or stop at a time (two starts at once saved the clock's registers twice) */
+ if(op>3||((op==1||op==3)&&nin<12)||(op==3&&(nout<4||kind>2)))return 0; /* .850 (REVIEW_849A 25c, M56 / M57): a short start, an unknown op or a calibration kind above 2 refused (0 bytes), not answered with the report */
+ if(op==1&&nin>=12){uint32_t eip=0,cs=0,efl=0;const unsigned rsel0=nin>=16?(unsigned)((in[3]>>8)&15):6U; /* .849 (REVIEW_848C 17a): the caller's word read here, with interrupts on (a fault with IF clear is a crash) */
+  {unsigned long f0=VX_irq_save();const int was=smp_gate;if(!was){smp_gate=1;smp_owner=hdev;smp_close_pending=0;}VX_irq_restore(f0);if(was)return 0;} /* E776 (outside audit, VXD-13): one start or stop at a time (two starts at once saved the clock's registers twice); .862 (REVIEW_860F 67f): the owner named, and an old pending close cleared, in the block that takes the gate */
   if(smp_on)smp_stop();
+  smp_owner=hdev; /* .852 (REVIEW_850C 39l): the owner named before the 8 ms calibration (a close during it was recorded under the old one or dropped) */
   memset(&smp,0,sizeof(smp));smp.version=VX_SMP_VERSION;smp.vxd_ref=(uint32_t)smp_tick;smp_fvln=0; /* .549 */smp.hal_base=in[1];smp.hal_size=in[2];smp.pk_threshold=50;
   if(smp_client(&eip,&cs,&efl))smp.flat_cs=cs; /* the caller is a Win32 program: its CS is the flat code selector */
   {uint32_t k;for(k=0;k<VX_SMP_CATS;k++){smp_fc[k]=0;smp_fe[k]=0;smp_fw[k]=0;}}
   { /* .520: the TSC's rate over 8 ms of the system clock, and the gap buckets' bounds (us) in TSC / 1024 */
    static const uint32_t us[7]={500,900,1100,1500,2500,5000,20000};uint32_t m=Get_System_Time(),a,b,k,khz;
-   while(Get_System_Time()==m);a=VX_tsc();m=Get_System_Time();while((uint32_t)(Get_System_Time()-m)<8);b=VX_tsc();
-   khz=(b-a)/((uint32_t)(Get_System_Time()-m));if(khz<10000)khz=1000000UL;smp.tsc_khz=khz;
+   while(Get_System_Time()==m);a=VX_tsc();m=Get_System_Time();{uint32_t e;while((uint32_t)((e=Get_System_Time())-m)<8);b=VX_tsc(); /* .900L (R18_900K N03 B13): the end's time read with its TSC, once */
+   khz=(b-a)/((uint32_t)(e-m));}if(khz<10000)khz=1000000UL;smp.tsc_khz=khz;
    for(k=0;k<7;k++)smp_gb[k]=us[k]*(khz>>10)/1000UL;} /* no 64-bit arithmetic in the VxD */smp_fpgn=0;smp_flnn=0;smp_fvln=0;smp_lastpk=submitted;{extern uint32_t vx3dn_geo[4];smp_lasttri=vx3dn_geo[2];}smp_run_thr=0;smp_vxd_cyc=0;smp_tt_full=0;smp_blk=0;smp_blk_v86=0;smp_last_code=0;
-  smp.start_ms=Get_System_Time();smp_owner=hdev;{unsigned long f=VX_irq_save();smp_prev=VX_tsc();smp_clk=0;
-   if(rtc_start()){smp_clk=1;smp.clk=1UL|0x100UL|((uint32_t)rtc_p70<<16);smp_on=1;smp.on=1;} /* .706 fix: clk bits 7:0 the clock (1 RTC), bit 8 NMI masked while sampling, bits 23:16 port 70h as found */ /* .521: the RTC; .524: the only clock (the VMM's time-outs, biased in-game, removed;
+  smp.start_ms=Get_System_Time();vx_smp_render=0; /* .849 (22j B31): the last session's render thread forgotten */
+  {unsigned long f2=VX_irq_save();memset(smp_tt,0,sizeof(smp_tt));smp_tt_full=0;smp_tgen=(smp_tgen+1UL)&0x7FFFFFUL;VX_irq_restore(f2);} /* .881 (CRITIQUE_R12_880 U84): the thread table too (a thread that never came back from a wait kept its entry for every later session; a call still inside finds its slot empty and leaves it so) */{unsigned long f=VX_irq_save();smp_prev=VX_tsc();smp_clk=0;
+   {unsigned rsel=rsel0;if(rsel<3||rsel>6)rsel=6; /* .845: in[3] bits 11:8 the rate select 3-6 (8192-1024 Hz; else 6), read only from a 16-byte request */
+   {uint32_t k;for(k=0;k<7;k++)smp_gb[k]>>=6U-rsel;}smp_tsh=6U-rsel; /* .900L (N03 B9) */ /* .845 (review): the gap buckets' bounds at the tick's period (sized for 976 us ticks) */
+   if(rtc_start(rsel)){smp_clk=1;smp.clk=1UL|0x100UL|((uint32_t)rtc_p70<<16)|((uint32_t)rsel<<24);smp_on=1;smp.on=1;}} /* .706 fix: clk bits 7:0 the clock (1 RTC), bit 8 NMI masked while sampling, bits 23:16 port 70h as found */ /* .521: the RTC; .524: the only clock (the VMM's time-outs, biased in-game, removed;
     * in[3] ignored): with IRQ 8 or the RTC's periodic interrupt taken the sampler does not start */
-   VX_irq_restore(f);}smp_gate=0;} /* v10.436: armed with interrupts off */
- else if(in[0]==0){unsigned long f0=VX_irq_save();const int was=smp_gate;smp_gate=1;VX_irq_restore(f0);if(!was){if(smp_on)smp_stop();smp_gate=0;}}
- else if(in[0]==3&&nin>=12&&nout>=4){ /* .520: VXSMPCAL's spin inside the VxD (vx_smp.h) */
-  uint32_t want=in[1]>200000UL?200000UL:in[1],kind=in[2],khz=smp.tsc_khz?smp.tsc_khz:1000000UL,o=vx_smp_ph,t=VX_tsc(),n,k;
+   VX_irq_restore(f);}{unsigned long f1=VX_irq_save();const int stop=smp_close_pending&&smp_close_pending==smp_owner&&smp_on;smp_close_pending=0;if(!stop)smp_gate=0;VX_irq_restore(f1);if(stop){smp_stop();smp_gate=0;}}} /* .856 (REVIEW_854C 53h): the gate opened inside the same interrupts-off block (a close between the restore and the gate's clear was recorded and never run: the RTC left hooked, NMI masked) */ /* .852 (39l): the pending close taken and cleared with interrupts off */ /* v10.436: armed with interrupts off; .849 (17b): a close that came during the start */
+ else if(op==0){unsigned long f0=VX_irq_save();const int was=smp_gate;if(!was)smp_gate=1;else smp_close_pending=smp_owner;VX_irq_restore(f0);if(!was){if(smp_on)smp_stop();smp_gate=0;}} /* .885 (CRITIQUE_R14C_884 R10-237): a stop during a start's calibration is left for the start to carry out (it was dropped: IRQ 8 hooked after the stop returned) */
+ else if(op==3&&nin>=12&&nout>=4){ /* .520: VXSMPCAL's spin inside the VxD (vx_smp.h) */
+  const uint32_t w1=((const volatile uint32_t*)in)[1];uint32_t want=w1>200000UL?200000UL:w1,khz=smp.tsc_khz?smp.tsc_khz:1000000UL,o=vx_smp_ph,t=VX_tsc(),n,k; /* .856 (REVIEW_854C 53h): the caller's word read once (read twice, a second thread changing it between got past the 200 ms cap with interrupts off) */
   unsigned long f=0;
   n=want*(khz/1000UL);
   VX_smp_set_render();vx_smp_ph=VX_SMP_PH_CAL;
@@ -2590,8 +3057,14 @@ DWORD VX_smp_ioctl(const DWORD *in,DWORD nin,DWORD *out,DWORD nout,DWORD hdev) {
   if(kind==2)VX_irq_restore(f);
   vx_smp_ph=o;out[0]=VX_tsc()-t;return 4;}
  smp.tt_full=smp_tt_full;
- if(nout>=sizeof(smp)){memcpy(out,&smp,sizeof(smp));return sizeof(smp);}
+ if(nout>=sizeof(smp)){uint32_t tries=0,s1; /* .900L (R18_900K N03 B15): copied again until no tick or frame changed it meanwhile (smp_seq even and the same before and after; at most 8 tries, interrupts on) */
+  do{s1=smp_seq;memcpy(out,&smp,sizeof(smp));}while(((s1&1)||s1!=smp_seq)&&++tries<8);
+  return sizeof(smp);}
  if(nout>=8){out[0]=smp.version;out[1]=smp.on;return 8;}
  return 0;
 }
-void VX_smp_close(DWORD hdev) {if(smp_on&&hdev==smp_owner)smp_stop();}
+/* .849 (REVIEW_848C 17b): through smp_gate as start and stop are (a close during the start's 8 ms calibration found smp_on 0 and the start
+ * then armed IRQ 8 for a closed handle); a start in progress is stopped by its own end (smp_close_pending) */
+void VX_smp_close(DWORD hdev) {unsigned long f0=VX_irq_save();const int was=smp_gate;if(!was)smp_gate=1;else if(hdev==smp_owner)smp_close_pending=hdev;VX_irq_restore(f0); /* .862 (REVIEW_860F 67f): the pending close recorded with interrupts still off (a start ending in the window missed it: IRQ 8 left hooked) */
+ if(was)return; /* .852 (39l): only the owner's close (the owner is named before calibrating) */
+ {unsigned long f1=VX_irq_save();const int stop=(smp_close_pending&&smp_close_pending==smp_owner&&smp_on)||(smp_on&&hdev==smp_owner);smp_close_pending=0;if(!stop)smp_gate=0;VX_irq_restore(f1);if(stop){smp_stop();smp_gate=0;}}} /* .890 (CRITIQUE_R15D_888 R10-309): ended as the start path ends: a non-owner holding the gate takes up the owner's close that came meanwhile (it was dropped: IRQ 8 left hooked, NMI masked, for a closed handle) */

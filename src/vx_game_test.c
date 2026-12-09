@@ -36,15 +36,15 @@
 #define NCFG 9
 static const char *scene_name[NSCENE]={"world","particles","q3arrays","hud","bigtex"};
 static const struct {const char *name,*env;} cfg[NCFG]={
- {"exact","ACCEL_OPENGL_SWAPINTERVAL=0"},
- {"snap0","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SNAP=0"},
- {"fastpts","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_FASTPOINTS=1"},
- {"strict","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_LONGMIP=0"}, /* v1.2: EXACT_GL.REG's LONGMIP 0 (the default is 1 since v10.361) */
- {"gaming","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_FASTPOINTS=1"}, /* v1.2: GAMING.REG (v10.361) */
- {"vsync","ACCEL_OPENGL_SWAPINTERVAL=1"},
- {"software","ACCEL_OPENGL_SWAPINTERVAL=0;VXGL_HW=0;ACCEL_OPENGL_SSE=0"},
- {"noguard","ACCEL_OPENGL_SWAPINTERVAL=0"}, /* v1.2: ACCEL_3D_GUARD turned off in the VxD for this child (control 0xFFFFFE30), then put back */
- {"nosse","ACCEL_OPENGL_SWAPINTERVAL=0;ACCEL_OPENGL_SSE=0"}};
+ {"exact",""},
+ {"snap0 (gone, .816: the ICD reads none of its values)",0},
+ {"fastpts (gone, .816: the ICD reads none of its values)",0},
+ {"strict (gone, .816: the ICD reads none of its values)",0}, /* v1.2: EXACT_GL.REG's LONGMIP 0 (the default is 1 since v10.361) */
+ {"gaming (gone, .816: the ICD reads none of its values)",0}, /* v1.2: GAMING.REG (v10.361) */
+ {"vsync (gone, .816: the ICD reads none of its values)",0},
+ {"software","VXGL_HW=0"},
+ {"noguard (gone, .816: the ICD reads none of its values)",0}, /* v1.2: ACCEL_3D_GUARD turned off in the VxD for this child (control 0xFFFFFE30), then put back */
+ {"nosse (gone, .816: the ICD reads none of its values)",0}};
 static const char *env_keys[]={"ACCEL_OPENGL_SWAPINTERVAL","ACCEL_OPENGL_SNAP","ACCEL_OPENGL_FASTPOINTS","ACCEL_OPENGL_LONGMIP","VXGL_HW","ACCEL_OPENGL_SSE",0};
 
 #ifndef GL_TEXTURE0_ARB
@@ -179,6 +179,7 @@ static int child(int ci,int frames) {
  if(!best){fprintf(logf,"%s: no ICD pixel format\n",cfg[ci].name);return 1;}
  DescribePixelFormat(dc,best,sizeof(p),&p);if(!SetPixelFormat(dc,best,&p)){fprintf(logf,"%s: SetPixelFormat failed\n",cfg[ci].name);return 1;}
  rc=wglCreateContext(dc);if(!rc||!wglMakeCurrent(dc,rc)){fprintf(logf,"%s: no context\n",cfg[ci].name);return 1;}
+ {PROC si_=wglGetProcAddress("wglSwapIntervalEXT");if(si_)((BOOL (WINAPI*)(int))si_)(0);} /* .883: interval 0 for our own timings (the ICD's default is adaptive now: CRITIQUE_882_RESULTS A5) */
  act=(act_fn)wglGetProcAddress("glActiveTextureARB");mtc=(mtc_fn)wglGetProcAddress("glMultiTexCoord2fARB");
  lockarr=(lock_fn)wglGetProcAddress("glLockArraysEXT");unlockarr=(unlock_fn)wglGetProcAddress("glUnlockArraysEXT");
  fprintf(logf,"%s: %s, format %d (depth %d stencil %d), %s; arrays lock %s\n",cfg[ci].name,(const char*)glGetString(GL_RENDERER),best,p.cDepthBits,p.cStencilBits,
@@ -201,28 +202,19 @@ static int child(int ci,int frames) {
 }
 
 /* ------------------------------------------------------------------ the parent: every configuration, then the table */
-/* the VxD's ACCEL_3D_GUARD switch (v10.358): 1 on, 0 off; VXGL.DLL reads it when a process loads it */
-/* v1.2: on = 2 reads the setting (1 on, 0 off, -1 no answer); the guard row turns it off for its child (noguard: the default is on since
- * v10.361) and puts back what it was */
-static int vxd_guard(int on) {
- HANDLE h=CreateFileA("\\\\.\\VX85598",0,0,NULL,OPEN_EXISTING,0,NULL);DWORD in=on==2?0xFFFFFE32UL:on?0xFFFFFE31UL:0xFFFFFE30UL,o[4]={0,0,0,0},got=0;int ok;
- if(on==2){if(h==INVALID_HANDLE_VALUE)return -1;ok=DeviceIoControl(h,0x85500012UL,&in,4,o,16,&got,NULL)&&o[1]==0x47524431UL;CloseHandle(h);return ok?(int)o[0]:-1;}
- if(h==INVALID_HANDLE_VALUE)return 0;
- ok=DeviceIoControl(h,0x85500012UL,&in,4,o,16,&got,NULL)&&o[1]==0x47524431UL&&o[0]==(DWORD)on;CloseHandle(h);return ok;
-}
+/* .892 (CRITIQUE_R16B_890 R10-353): vxd_guard and the noguard row's calls gone (the VxD's control 0xFFFFFE30-32 removed) */
 int main(int argc,char **argv) {
- int guard_was=1;int frames=150,ci,s;double fps[NCFG][NSCENE];int blank[NCFG][NSCENE],have[NCFG][NSCENE];long off[NCFG][NSCENE];char self[MAX_PATH],line[256];
+ int frames=150,ci,s;double fps[NCFG][NSCENE];int blank[NCFG][NSCENE],have[NCFG][NSCENE];long off[NCFG][NSCENE];char self[MAX_PATH],line[256];
  if(argc>2&&!strcmp(argv[1],"/child")){ci=atoi(argv[2]);if(argc>3)frames=atoi(argv[3]);logf=fopen("VXGAME.LOG","a");if(!logf)return 1;s=child(ci,frames);fclose(logf);return s;}
  if(argc>1)frames=atoi(argv[1]);if(frames<10)frames=10;
  remove("VXGAME.LOG");GetModuleFileNameA(0,self,sizeof(self));
  for(ci=0;ci<NCFG;ci++){char cmd[MAX_PATH+40],env[256],*e;STARTUPINFOA si;PROCESS_INFORMATION pi;int k;
+  if(!cfg[ci].env)continue; /* .816: a configuration whose switches are gone */
   for(k=0;env_keys[k];k++)SetEnvironmentVariableA(env_keys[k],NULL);
   strcpy(env,cfg[ci].env);for(e=strtok(env,";");e;e=strtok(0,";")){char *q=strchr(e,'=');if(q){*q=0;SetEnvironmentVariableA(e,q+1);}}
-  if(ci==7&&(guard_was=vxd_guard(2))<0){continue;} /* (the VxD did not answer: no noguard row) */
-  if(ci==7)vxd_guard(0);
   sprintf(cmd,"\"%s\" /child %d %d",self,ci,frames);memset(&si,0,sizeof(si));si.cb=sizeof(si);
   if(CreateProcessA(0,cmd,0,0,FALSE,0,0,0,&si,&pi)){WaitForSingleObject(pi.hProcess,INFINITE);CloseHandle(pi.hProcess);CloseHandle(pi.hThread);}
-  if(ci==7)vxd_guard(guard_was);}
+  }
  {int k;for(k=0;env_keys[k];k++)SetEnvironmentVariableA(env_keys[k],NULL);}
  memset(have,0,sizeof(have));
  {FILE *l=fopen("VXGAME.LOG","r");if(l){while(fgets(line,sizeof(line),l)){int a,b,bl;unsigned long er;double v;if(sscanf(line,"R %d %d %lf %d %lu",&a,&b,&v,&bl,&er)==5&&a>=0&&a<NCFG&&b>=0&&b<NSCENE){fps[a][b]=v;blank[a][b]=bl;have[a][b]=1;}}fclose(l);}}

@@ -26,7 +26,7 @@ REF=[
  (1920,1200,60,2592,2048,2256,1242,1201,1204,193155840),
  (848,480,60,1056,864,952,497,481,484,31489922),
  (1280,960,85,1744,1376,1512,1008,961,964,149425920),
- (320,200,70,352,304,336,209,201,204,5149760),
+ (320,200,70,352,320,336,209,201,204,5149760), # .843 (REVIEW_841K 10a 4): the sync no longer starts inside the active width (304 wrapped)
  (1400,1050,75,1896,1496,1648,1096,1051,1054,155851200),
 ]
 src=(ROOT/'src'/'vxd_gtf.c').read_text(encoding='latin-1')
@@ -62,4 +62,32 @@ for m in re.finditer(r'\{([^{}]+)\}',blk):
  if not(w<=hss<hse<ht and h<=vss<vse<vt and abs(khz*1000.0/(ht*vt)-hz)<0.9 and ht%8==0 and hss%8==0 and hse%8==0):print('WRONG standard timing',x);bad+=1
 if rows<18:print('WRONG: standard timings not found');bad+=1
 print('gtf: %d modes against the float formula\'s timings, the rate\'s bounds: %d wrong'%(len(REF),bad))
+
+# .843 (REVIEW_841K 4a): a digital monitor's own detailed timing for a size the table gives above 165 MHz (single-link DVI): an EDID with
+# 1920x1200 reduced blanking (154 MHz) is taken; the same EDID marked analog, or without the descriptor, is not; a descriptor above 165 MHz is not
+fn2=v[v.index('static int vx_out_digital(void) {'):];fn2=fn2[:fn2.index('\n}\n',fn2.index('static int vx_edid_dtd('))+3] # (.843: the definitions, not the prototypes above them)
+pre2="""#include <string.h>
+#include <stdio.h>
+typedef unsigned DWORD;typedef unsigned short uint16;typedef unsigned char uint8;typedef unsigned uint32;
+typedef struct vesa_crtc_info{uint16 HorizontalTotal,HorizontalSyncStart,HorizontalSyncEnd,VerticalTotal,VerticalSyncStart,VerticalSyncEnd;uint8 Flags;uint32 PixelClock;uint16 RefreshRate;} vesa_crtc_info_t;
+unsigned char vx_edid[128];int vx_edid_ok=1;
+"""
+main2=r"""
+static void dtd(unsigned char *e,unsigned pc10k,unsigned ha,unsigned hb,unsigned va,unsigned vb,unsigned hso,unsigned hsw,unsigned vso,unsigned vsw,unsigned char fl){
+ e[0]=pc10k&255;e[1]=pc10k>>8;e[2]=ha&255;e[3]=hb&255;e[4]=((ha>>4)&0xF0)|((hb>>8)&15);e[5]=va&255;e[6]=vb&255;e[7]=((va>>4)&0xF0)|((vb>>8)&15);
+ e[8]=hso&255;e[9]=hsw&255;e[10]=((vso&15)<<4)|(vsw&15);e[11]=((hso>>2)&0xC0)|((hsw>>4)&0x30)|((vso>>2)&0x0C)|((vsw>>4)&3);e[17]=fl;}
+int main(void){vesa_crtc_info_t c;unsigned char hn=9,vn=9;int bad=0;
+ memset(vx_edid,0,128);vx_edid[20]=0x80;dtd(vx_edid+54,15400,1920,160,1200,35,48,32,3,6,0x1A); /* CVT-RB 1920x1200: +h -v */
+ if(!vx_out_digital()||!vx_edid_dtd(1920,1200,&c,&hn,&vn)||c.HorizontalTotal!=2080||c.HorizontalSyncStart!=1968||c.HorizontalSyncEnd!=2000||c.VerticalTotal!=1235||c.VerticalSyncStart!=1203||c.VerticalSyncEnd!=1209||c.PixelClock!=154000000UL||hn!=0||vn!=1){printf("WRONG: the 154 MHz descriptor not taken as it is (%u %u %u %u %u %u %lu %u %u)\n",c.HorizontalTotal,c.HorizontalSyncStart,c.HorizontalSyncEnd,c.VerticalTotal,c.VerticalSyncStart,c.VerticalSyncEnd,(unsigned long)c.PixelClock,hn,vn);bad++;}
+ if(vx_edid_dtd(1600,1200,0,0,0)){printf("WRONG: a descriptor taken for another size\n");bad++;}
+ vx_edid[20]=0;if(vx_out_digital()){printf("WRONG: an analog EDID taken as digital\n");bad++;}vx_edid[20]=0x80;
+ dtd(vx_edid+54,19325,1920,672,1200,45,136,200,3,6,0x1A);if(vx_edid_dtd(1920,1200,0,0,0)){printf("WRONG: a 193 MHz descriptor taken for DVI\n");bad++;}
+ vx_edid_ok=0;if(vx_out_digital()){printf("WRONG: digital without an EDID\n");bad++;}
+ printf(bad?"":"ok\n");return bad;}
+"""
+c2=os.path.join(d,'e.c');e2=os.path.join(d,'e');open(c2,'w').write(pre2+fn2+main2)
+subprocess.run(['gcc','-O1','-w','-o',e2,c2],check=True)
+r2=subprocess.run([e2],capture_output=True,text=True)
+if r2.returncode:print(r2.stdout,end='');bad+=1
+else:print('.843: the DVI detailed timing (1920x1200 at 154 MHz taken, an analog EDID and a 193 MHz descriptor not): ok')
 sys.exit(1 if bad else 0)

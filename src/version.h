@@ -13,6 +13,12 @@
 /* build version is deducted fom GIT */
 #define DRV_VER_BUILD_FAILBACK 1
 
+#ifndef DRV_VER_LETTER
+#define DRV_VER_LETTER 0 /* .900A: the release candidate's letter, 1 = A .. 26 = Z (0: none) */
+#endif
+#ifndef DRV_VER_SUB
+#define DRV_VER_SUB 0 /* .900CA (the owner, 2026-12-07: back to .900C's source): a second letter, 1 = A (0: none) */
+#endif
 #ifndef DRV_VER_BUILD
 #define DRV_VER_BUILD DRV_VER_BUILD_FAILBACK
 #endif

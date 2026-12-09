@@ -1,4 +1,6 @@
-/* VXCRASH v1.1 (.740; T739 on all three boards: run a-emu failed before anything crashed): with DirectDraw's acceleration off the child
+/* VXCRASH v1.6 (.878, the second review): run v's canaries lockable render targets, the check texture managed and white. VXCRASH v1.5 (.878): run v (by name only, CRASHV.BAT), bad vertices through the driver's T&L (RESPONSE_878 94f). VXCRASH v1.4 (.853): run h (by name only), a give-up's owner when a program draws by SUBMITN alone (REVIEW_852B 43a). VXCRASH v1.3 (.832): run g benched at the second hang (the first give-up is strike 1). VXCRASH v1.2 (.831B): run g (by name only, GUARD.BAT), the give-up guard: strikes, the bench by handle, the backstop (parts a-e of
+ * the advisor's GIVEUP_GUARD_831B); a-emu selectable by name (the name loop stopped at six).
+ * VXCRASH v1.1 (.740; T739 on all three boards: run a-emu failed before anything crashed): with DirectDraw's acceleration off the child
  * asked for its depth buffer in video memory (DDERR_NOZBUFFERHW): the emulation runs use the software device's set-up (system memory),
  * as the second programs did; a second program whose front-buffer lock is refused (T739: 887601B3, DDERR_CANTLOCKSURFACE) logs what DCI
  * gives for the screen (the emulation reaches the primary through the display driver's DCI answer), for the driver's fix.
@@ -35,7 +37,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
-#define VER "VXCRASH v1.1"
+#include "vx_native3d.h" /* v1.4: vx3dn_packet's size (run h's SUBMITN) */
+#define VER "VXCRASH v1.6"
 /* Open Watcom declares IID_IDirectDraw7 but its dxguid.lib omits it (as VXDX7); DirectDrawCreateEx from ddraw.dll */
 static const GUID iid_dd7={0x15E65EC0UL,0x3B9C,0x11D2,{0xB9,0x2F,0,0x60,0x97,0x97,0xEA,0x5B}};
 static HRESULT ddcreate(LPDIRECTDRAW7 *dd) {
@@ -268,12 +271,169 @@ static int run(const char *cs,int dialog) {
  code=spawn("/d3d8",&pid,0);if(code&&!strstr(cs,"emu")){fails++;say("   the Direct3D 8 program failed\n");}
  {HANDLE h=CreateFileA("\\\\.\\VX85598",0,0,NULL,OPEN_EXISTING,0,NULL);DWORD in[2],o[8],got=0;in[0]=0xBC;in[1]=0x450;memset(o,0,sizeof(o)); /* v1.1: AD's counts */
   if(h!=INVALID_HANDLE_VALUE){DeviceIoControl(h,0x85500022UL,in,8,o,32,&got,0);CloseHandle(h);}
-  say("   3D give-ups: owners gone %lu, given back %lu, resets that failed %lu, refused (limit) %lu; given up now %lu\n",o[2],o[3],o[4],o[5],o[6]);
+  say("   3D give-ups: owners gone %lu, given back %lu, resets that failed %lu; given up now %lu\n",o[2],o[3],o[4],o[6]);
   if(cs[0]=='e'&&(o[3]<1||o[6])){fails++;say("   run e: 3D was not given back after its owner died\n");}}
  show_stats("after the second programs");
  if(strstr(cs,"emu"))emu_restore();
  say("== run %s: %s\n\n",cs,fails?"FAILED":"passed");
  return fails;
+}
+/* v1.2 (.831B, the advisor's GIVEUP_GUARD_831B): run g, the give-up guard, with the driver's fake give-up (TEXDBG BC 4500000, owned by
+ * the asking handle) and readiness questions (VX_IOCTL_3DN_INFO, which lift). About 4 minutes; nothing is crashed or drawn. Parts:
+ *  a  one program, two give-ups, the second right after its lift: given back after the first; at the second (its second strike) benched,
+ *     and a second program asking 2.5 s later gets 3D back (the bench is that program's alone)
+ *  b  the benched program closes and starts again (a new handle): not benched
+ *  c  two programs taking turns: each benched at its own second strike
+ *  e  one give-up, 31 s of running, another: not benched (the count started again at 1); a third at once: benched
+ *  d  a program that exits and starts again after each give-up (a new handle each time): from the fifth give-up in 60 s the lift waits
+ *     longer each time (4, 8 s), the backstop
+ * Between parts the test waits 61 s so the 60 s give-up count starts empty. */
+static HANDLE vx_open(void) {return CreateFileA("\\\\.\\VX85598",0,0,NULL,OPEN_EXISTING,0,NULL);}
+static void vx_giveup(HANDLE h) {DWORD in[2],o[8],got=0;in[0]=0xBC;in[1]=0x4500000UL;memset(o,0,sizeof(o));DeviceIoControl(h,0x85500022UL,in,8,o,32,&got,0);}
+static void vx_ad(HANDLE h,DWORD *o) {DWORD in[2],got=0;in[0]=0xBC;in[1]=0x450;memset(o,0,32);DeviceIoControl(h,0x85500022UL,in,8,o,32,&got,0);}
+static DWORD vx_gave_up(HANDLE h) {DWORD o[8];vx_ad(h,o);return o[6];}
+static DWORD vx_benched(HANDLE h) {DWORD o[8];vx_ad(h,o);return o[7];}
+static void vx_info(HANDLE h) {static DWORD b[64];DWORD got=0;DeviceIoControl(h,0x85500020UL,NULL,0,b,sizeof(b),&got,0);}
+static void vx_guard(HANDLE h,DWORD *o) {DWORD in[2],got=0;in[0]=0xBC;in[1]=0x451;memset(o,0,32);DeviceIoControl(h,0x85500022UL,in,8,o,32,&got,0);}
+/* a give-up by h, then 2.5 s, then h asks: 1 when 3D was given back (globally) */
+static int gu_cycle(HANDLE h) {vx_giveup(h);vx_info(h);if(!vx_gave_up(h))return -1;Sleep(2500);vx_info(h);return !vx_gave_up(h);}
+static int run_guard(void) {
+ HANDLE h,h2,hb;int k,fails=0,r;DWORD g[8];
+ say("== run g: the give-up guard (.831B): strikes, the bench, the backstop; about 4 minutes, nothing drawn\n");
+ if((h=vx_open())==INVALID_HANDLE_VALUE){say("   the driver does not answer\n== run g: FAILED\n\n");return 1;}
+ /* a */
+ for(k=0;k<2;k++){r=gu_cycle(h);
+  if(k<1){say("   a: give-up %d: given back %d, benched %lu (want 1, 0)\n",k+1,r,vx_benched(h));if(r!=1||vx_benched(h))fails++;}
+  else{h2=vx_open();vx_info(h2);say("   a: give-up 2 (second strike): benched %lu (want 1); another program: given up %lu, benched %lu (want 0, 0)\n",vx_benched(h),vx_gave_up(h2),vx_benched(h2));
+   if(!vx_benched(h)||vx_gave_up(h2)||vx_benched(h2))fails++;CloseHandle(h2);}}
+ /* b */
+ CloseHandle(h);h=vx_open();vx_info(h);say("   b: closed and started again: benched %lu (want 0)\n",vx_benched(h));if(vx_benched(h))fails++;CloseHandle(h);
+ say("   (61 s for the 60 s count)\n");Sleep(61000);
+ /* c */
+ h=vx_open();h2=vx_open();
+ for(k=0;k<2;k++){int ra=gu_cycle(h),rb;DWORD ba=vx_benched(h);rb=gu_cycle(h2);
+  say("   c: turn %d: first program given back %d benched %lu, second given back %d benched %lu (want benched at turn 2 only)\n",k+1,ra,ba,rb,vx_benched(h2));
+  if(ba!=(DWORD)(k==1)||vx_benched(h2)!=(DWORD)(k==1))fails++;}
+ CloseHandle(h);CloseHandle(h2);
+ say("   (61 s for the 60 s count)\n");Sleep(61000);
+ /* e */
+ h=vx_open();r=gu_cycle(h);say("   e: give-up 1: given back %d; 31 s of running\n",r);Sleep(31000);
+ r=gu_cycle(h);say("   e: give-up 2 after 31 s: given back %d, benched %lu (want 1, 0)\n",r,vx_benched(h));if(r!=1||vx_benched(h))fails++;
+ r=gu_cycle(h);say("   e: give-up 3 at once: benched %lu (want 1: give-up 2 started the count again at 1)\n",vx_benched(h));if(!vx_benched(h))fails++;CloseHandle(h);
+ say("   (61 s for the 60 s count)\n");Sleep(61000);
+ /* d */
+ hb=vx_open();
+ for(k=0;k<6;k++){DWORD t0,ms;h=vx_open();vx_giveup(h);CloseHandle(h);t0=GetTickCount();
+  do{Sleep(100);vx_info(hb);}while(vx_gave_up(hb)&&GetTickCount()-t0<70000UL);ms=GetTickCount()-t0;vx_guard(hb,g);
+  say("   d: give-up %d by a program that then exits: 3D back after %lu ms; give-ups in 60 s %lu, delay for all %lu ms\n",k+1,ms,g[4],g[3]);
+  if(k<4&&ms>1500)fails++;if(k==4&&(ms<3500||ms>6000))fails++;if(k==5&&(ms<7500||ms>10000))fails++;}
+ CloseHandle(hb);
+ say("== run g: %s\n\n",fails?"FAILED":"passed");
+ return fails;
+}
+/* v1.4 (.853, REVIEW_852B 43a): run h (by name only), a give-up's owner when the program draws by SUBMITN alone. Program A asks (INFO), program
+ * B asks and closes (the driver's last 3D handle cleared), then A sends a SUBMITN only (one empty packet: refused, nothing drawn) and a
+ * give-up is taken as one found outside a request (GDI, a mode set: TEXDBG BC 4500001, owned by the last handle that made a 3D request).
+ * A then closes: up to .852 SUBMITN did not count as a 3D request, so the give-up had no owner (lifted only when the next program asked,
+ * and no strike for A); now it is A's: A's close counts as its owner gone (AD's count, BC 450 word 2). */
+static int run_owner(void) {
+ HANDLE a,b,c;DWORD o0[8],o1[8],in[2],got=0,res[2];static vx3dn_packet pk;int fails=0;
+ say("== run h: a give-up's owner when a program draws by SUBMITN alone (.853), a few seconds, nothing drawn\n");
+ if((a=vx_open())==INVALID_HANDLE_VALUE){say("   the driver does not answer\n== run h: FAILED\n\n");return 1;}
+ vx_info(a);b=vx_open();vx_info(b);CloseHandle(b);
+ memset(&pk,0,sizeof(pk));res[0]=res[1]=0;DeviceIoControl(a,VX_IOCTL_3DN_SUBMITN,&pk,sizeof(pk),res,8,&got,0);
+ say("   A's SUBMITN (one empty packet): %08lX, %lu done (refused: want not 0, 0)\n",res[0],res[1]);
+ in[0]=0xBC;in[1]=0x4500001UL;memset(o0,0,sizeof(o0));DeviceIoControl(a,0x85500022UL,in,8,o0,32,&got,0);
+ vx_ad(a,o0);say("   the give-up taken as one outside a request: given up %lu (want 1); owners gone so far %lu\n",o0[6],o0[2]);
+ if(!o0[6]){say("   WRONG TEST: no give-up (a driver before .853?)\n== run h: FAILED\n\n");CloseHandle(a);return 1;}
+ CloseHandle(a);Sleep(500);
+ c=vx_open();vx_ad(c,o1);
+ say("   A closed: give-ups whose owner has gone %lu (want %lu: A owned it; up to .852 %lu, no owner)\n",o1[2],o0[2]+1,o0[2]);
+ if(o1[2]!=o0[2]+1)fails++;
+ vx_info(c);Sleep(2500);vx_info(c);vx_ad(c,o1);if(o1[6])say("   3D still given up after another program asked: %lu\n",o1[6]);CloseHandle(c);
+ say("== run h: %s\n\n",fails?"FAILED":"passed");
+ return fails;
+}
+/* v1.5 (.878, RESPONSE_878 94f): run v (by name only, CRASHV.BAT; never in QUICK or ALL): vertices no T&L should send, through the
+ * driver's T&L on a hardware-vertex-processing device (SPD878: its vertices go into the HAL's slots unchecked by the VxD, made safe in
+ * the copy). Untransformed XYZ | TEX1 triangles (a 10 x 10 grid and a single triangle each case) with NaN, infinities, 1e30, -1e30 and
+ * denormals in the positions and in the texture coordinates. After each case: a frame drawn right (the engine still answers, the state
+ * still right) and every step under 2 s. At the end: four video-memory textures filled with a pattern before the cases still hold it
+ * (nothing drawn outside the target). Pass: every check frame right, no slow step, every pattern intact. */
+static void *bv_dev;static DWORD bv_fmt;
+typedef HRESULT (WINAPI *BV0)(void*);typedef HRESULT (WINAPI *BV1)(void*,DWORD);typedef HRESULT (WINAPI *BV2)(void*,DWORD,DWORD);typedef HRESULT (WINAPI *BV3)(void*,DWORD,DWORD,DWORD);
+typedef struct {long pitch;void *bits;} BVLR;
+/* v1.6 (.878, the second review: Direct3D 8 refuses LockRect on a D3DPOOL_DEFAULT texture, VXDX8 v1.9's lesson): the canaries are lockable
+ * render targets in the back buffer's format (video memory, locked where they are), the pattern written and compared in that format; the
+ * check frame's texture is a managed one filled solid white (the pattern never read FFFFFF) */
+static DWORD bv_bpp(void) {return bv_fmt>=23&&bv_fmt<=25?2UL:4UL;}
+static DWORD bv_mask(void) {return bv_fmt==21?0xFFFFFFFFUL:bv_fmt==23||bv_fmt==25?0xFFFFUL:bv_fmt==24?0x7FFFUL:0xFFFFFFUL;}
+static DWORD bv_pat(DWORD c,DWORD x,DWORD y) {return (c^(x*0x01010101UL)^(y<<16)^(y<<5))&bv_mask();}
+static DWORD bv_get(const BVLR *lr,DWORD x,DWORD y) {const char *r=(const char*)lr->bits+y*lr->pitch;return (bv_bpp()==2?((const WORD*)r)[x]:((const DWORD*)r)[x])&bv_mask();}
+static int bv_canary(void **t,DWORD c) {BVLR lr;DWORD x,y;HRESULT hr;
+ hr=((HRESULT(WINAPI*)(void*,UINT,UINT,DWORD,DWORD,BOOL,void**))VT(bv_dev,25))(bv_dev,64,64,bv_fmt,0,TRUE,t); /* CreateRenderTarget: lockable */
+ if(hr||!*t){say("   canary %08lX not made (CreateRenderTarget %08lX): one pattern fewer\n",c,(DWORD)hr);*t=0;return 0;}
+ if(((HRESULT(WINAPI*)(void*,BVLR*,const void*,DWORD))VT(*t,9))(*t,&lr,0,0)){say("   canary %08lX not locked: one pattern fewer\n",c);((ULONG(WINAPI*)(void*))VT(*t,2))(*t);*t=0;return 0;}
+ for(y=0;y<64;y++){char *r=(char*)lr.bits+y*lr.pitch;for(x=0;x<64;x++)if(bv_bpp()==2)((WORD*)r)[x]=(WORD)bv_pat(c,x,y);else((DWORD*)r)[x]=bv_pat(c,x,y);}
+ ((HRESULT(WINAPI*)(void*))VT(*t,10))(*t);return 1;}
+static int bv_same(void *t,DWORD c) {BVLR lr;DWORD x,y,bad=0;
+ if(((HRESULT(WINAPI*)(void*,BVLR*,const void*,DWORD))VT(t,9))(t,&lr,0,0x10))return 0; /* READONLY */
+ for(y=0;y<64;y++)for(x=0;x<64;x++)if(bv_get(&lr,x,y)!=bv_pat(c,x,y))bad++;((HRESULT(WINAPI*)(void*))VT(t,10))(t);return bad==0;}
+static int bv_white(void **t) {BVLR lr;DWORD x,y;
+ if(((HRESULT(WINAPI*)(void*,UINT,UINT,UINT,DWORD,DWORD,DWORD,void**))VT(bv_dev,20))(bv_dev,64,64,1,0,21,1,t)||!*t)return 0; /* A8R8G8B8, D3DPOOL_MANAGED */
+ if(((HRESULT(WINAPI*)(void*,UINT,BVLR*,const void*,DWORD))VT(*t,16))(*t,0,&lr,0,0))return 0;
+ for(y=0;y<64;y++)for(x=0;x<64;x++)((DWORD*)((char*)lr.bits+y*lr.pitch))[x]=0xFFFFFFFFUL;((HRESULT(WINAPI*)(void*,UINT))VT(*t,17))(*t,0);return 1;}
+static DWORD bv_pixel(int x,int y) {void *bb=0;BVLR lr;DWORD v=0xFFFFFFFFUL;
+ if(((HRESULT(WINAPI*)(void*,UINT,DWORD,void**))VT(bv_dev,16))(bv_dev,0,0,&bb)||!bb)return v;
+ if(!((HRESULT(WINAPI*)(void*,BVLR*,const void*,DWORD))VT(bb,9))(bb,&lr,0,0x10)){ /* 16-bit formats (23 R5G6B5, 24-25 X1R5G5B5): white reads FFFF / 7FFF */
+  if(bv_fmt>=23&&bv_fmt<=25){WORD w=((WORD*)((char*)lr.bits+y*lr.pitch))[x];v=(bv_fmt==23?w==0xFFFF:(w&0x7FFF)==0x7FFF)?0xFFFFFFUL:w;}else v=((DWORD*)((char*)lr.bits+y*lr.pitch))[x]&0xFFFFFFUL;
+  ((HRESULT(WINAPI*)(void*))VT(bb,10))(bb);}
+ ((ULONG(WINAPI*)(void*))VT(bb,2))(bb);return v;}
+static int bv_draw(const float *v,DWORD n) { /* n triangles of XYZ | TEX1 (5 floats a vertex) */
+ HRESULT hr;((BV0)VT(bv_dev,34))(bv_dev);hr=((HRESULT(WINAPI*)(void*,DWORD,UINT,const void*,UINT))VT(bv_dev,72))(bv_dev,4,n,v,20);((BV0)VT(bv_dev,35))(bv_dev);return SUCCEEDED(hr);}
+static int run_badverts(void) {
+ HMODULE m;void *(WINAPI *create)(UINT);void *d,*tx=0,*cn[4]={0,0,0,0};PP8 pp;HRESULT hr;DWORD t,k,fails=0,mode[4];
+ static float v[600*5];static const DWORD badw[]={0x7FC00000UL,0x7F800000UL,0xFF800000UL,0x7149F2CAUL,0xF149F2CAUL,0x000116C2UL,0x80000001UL,0xFFFFFFFFUL};
+ static const char *const badn[]={"NaN","+inf","-inf","1e30","-1e30","a denormal","-denormal","all bits"};
+ say("== run v (.878): bad vertices through the driver's T&L (hardware vertex processing; SPD878's slots)\n");
+ make_window("VXCRASH run v");
+ m=LoadLibrary("d3d8.dll");create=m?(void*(WINAPI*)(UINT))GetProcAddress(m,"Direct3DCreate8"):0;
+ if(!create){say("   d3d8.dll not found: skipped\n");DestroyWindow(wnd);return 0;}
+ d=create(220);if(!d){say("   Direct3DCreate8 failed\n");DestroyWindow(wnd);return 1;}
+ ((HRESULT(WINAPI*)(void*,UINT,DWORD*))VT(d,8))(d,0,mode);bv_fmt=mode[3];
+ memset(&pp,0,sizeof(pp));pp.bw=256;pp.bh=256;pp.bfmt=mode[3];pp.bcount=1;pp.swap=3;pp.wnd=wnd;pp.windowed=1;pp.flags=1;
+ bv_dev=0;hr=((HRESULT(WINAPI*)(void*,UINT,DWORD,HWND,DWORD,PP8*,void**))VT(d,15))(d,0,1,wnd,0x40,&pp,&bv_dev);
+ say("   CreateDevice (HAL, hardware vertex processing, 256 x 256 windowed, format %lu): %08lX\n",mode[3],(DWORD)hr);
+ if(FAILED(hr)||!bv_dev){((ULONG(WINAPI*)(void*))VT(d,2))(d);DestroyWindow(wnd);say("== run v: FAILED (no hardware-vertex-processing device)\n\n");return 1;}
+ for(k=0;k<4;k++)bv_canary(&cn[k],0xA5000000UL+k*0x111111UL); /* v1.6: a canary that cannot be made is noted, not a failure of the vertices */
+ if(!bv_white(&tx)){say("   the white texture not made\n");fails++;}
+ ((BV2)VT(bv_dev,50))(bv_dev,137,0);((BV2)VT(bv_dev,50))(bv_dev,7,0);((BV2)VT(bv_dev,50))(bv_dev,22,1); /* lighting, Z off; cull none */
+ ((BV2)VT(bv_dev,61))(bv_dev,0,(DWORD)tx);((BV3)VT(bv_dev,63))(bv_dev,0,1,2);((BV3)VT(bv_dev,63))(bv_dev,0,2,2); /* SELECTARG1 TEXTURE */
+ ((BV1)VT(bv_dev,76))(bv_dev,0x102); /* XYZ | TEX1 */
+ for(k=0;k<sizeof(badw)/sizeof(badw[0])*7;k++){DWORD b=badw[k%8],where=k/8,i,j,n=0;
+  /* the grid: 10 x 10 cells, two triangles each, x y in -0.9 .. 0.9, z 0.5, u v 0 .. 1; one word of every 7th vertex made bad: where 0-2 x y z,
+   * 3-4 u v, 5 x and u, 6 every word */
+  for(j=0;j<10;j++)for(i=0;i<10;i++){static const int cx[6]={0,1,0,1,1,0},cy[6]={0,0,1,0,1,1};int q;
+   for(q=0;q<6;q++){float *p=v+(n*6+q)*5;p[0]=-0.9f+0.18f*(i+cx[q]);p[1]=-0.9f+0.18f*(j+cy[q]);p[2]=0.5f;p[3]=(i+cx[q])/10.0f;p[4]=(j+cy[q])/10.0f;
+    if(((n*6+q)%7)==3){DWORD *w=(DWORD*)p;if(where==6){w[0]=w[1]=w[2]=w[3]=w[4]=b;}else if(where==5){w[0]=b;w[3]=b;}else w[where==3?3:where==4?4:where]=b;}}
+   n++;}
+  t=GetTickCount();
+  ((HRESULT(WINAPI*)(void*,DWORD,const void*,DWORD,DWORD,float,DWORD))VT(bv_dev,36))(bv_dev,0,0,1,0xFF202020UL,1.0f,0);
+  bv_draw(v,200);bv_draw(v+((k*3)%590)*5,1);
+  ((HRESULT(WINAPI*)(void*,const void*,const void*,HWND,const void*))VT(bv_dev,15))(bv_dev,0,0,0,0);pump();
+  /* the check frame: a quad of the white texture over the whole target */
+  {static float ok[6*5];static const float qx[6]={-1,1,-1,1,1,-1},qy[6]={-1,-1,1,-1,1,1};int q;DWORD px;
+   for(q=0;q<6;q++){ok[q*5]=qx[q];ok[q*5+1]=qy[q];ok[q*5+2]=0.5f;ok[q*5+3]=(qx[q]+1)/2;ok[q*5+4]=(1-qy[q])/2;}
+   ((HRESULT(WINAPI*)(void*,DWORD,const void*,DWORD,DWORD,float,DWORD))VT(bv_dev,36))(bv_dev,0,0,1,0xFF000000UL,1.0f,0);
+   bv_draw(ok,2);px=bv_pixel(128,128);
+   if(px!=0xFFFFFFUL||GetTickCount()-t>2000){say("   case %2lu (%s in %s): check frame %06lX (want FFFFFF), %lu ms WRONG\n",k,badn[k%8],where==6?"every word":where==5?"x and u":where==4?"v":where==3?"u":where==2?"z":where==1?"y":"x",px,GetTickCount()-t);fails++;}
+   else say("   case %2lu (%s in %s): drawn, the check frame right, %lu ms\n",k,badn[k%8],where==6?"every word":where==5?"x and u":where==4?"v":where==3?"u":where==2?"z":where==1?"y":"x",GetTickCount()-t);}}
+ for(k=0;k<4;k++)if(cn[k]&&!bv_same(cn[k],0xA5000000UL+k*0x111111UL)){say("   canary %lu changed: something was drawn outside the target WRONG\n",k);fails++;}
+ if(stats_fn){DWORD z[1130];DWORD (WINAPI *qp)(DWORD*,DWORD)=(DWORD (WINAPI*)(DWORD*,DWORD))GetProcAddress(GetModuleHandle("VXDDRAW.DLL"),"VX_D3D_QueryPhases");
+  if(qp&&qp(z,1130)==1130)say("   the driver: slots %s, %lu slot packets, %lu vertices written to slots\n",z[1129]?"on":"off",z[1122],z[1124]);}
+ ((BV2)VT(bv_dev,61))(bv_dev,0,0);for(k=0;k<4;k++)if(cn[k])((ULONG(WINAPI*)(void*))VT(cn[k],2))(cn[k]);if(tx)((ULONG(WINAPI*)(void*))VT(tx,2))(tx);
+ ((ULONG(WINAPI*)(void*))VT(bv_dev,2))(bv_dev);((ULONG(WINAPI*)(void*))VT(d,2))(d);DestroyWindow(wnd);
+ say("== run v: %s\n\n",fails?"FAILED":"passed");return fails!=0;
 }
 int main(int argc,char **argv) {
  char *p;int k,dialog=0,fails=0,any=0;static const char *const all[]={"a","b","c","d","e","a-sw","a-emu"};
@@ -287,8 +447,11 @@ int main(int argc,char **argv) {
  {HANDLE v=CreateFile("\\\\.\\VX85598",0,0,0,OPEN_EXISTING,0,0);DWORD in=0x75,o[8],got=0;memset(o,0,sizeof(o));
   if(v!=INVALID_HANDLE_VALUE){if(DeviceIoControl(v,0x85500022UL,&in,4,o,32,&got,0))say("the VxD's build: .%lu\n",o[1]%1000UL);CloseHandle(v);}}
  dll();emu_restore();
- for(k=1;k<argc;k++){int j;for(j=0;j<6;j++)if(!stricmp(argv[k],all[j])){any=1;fails+=run(all[j],dialog)!=0;}}
- if(!any)for(k=0;k<6;k++)fails+=run(all[k],dialog)!=0;
+ for(k=1;k<argc;k++){int j;for(j=0;j<7;j++)if(!stricmp(argv[k],all[j])){any=1;fails+=run(all[j],dialog)!=0;} /* v1.2: a-emu selectable (the loop stopped at 6) */
+  if(!stricmp(argv[k],"g")){any=1;fails+=run_guard()!=0;}
+  if(!stricmp(argv[k],"h")){any=1;fails+=run_owner()!=0;}
+  if(!stricmp(argv[k],"v")){any=1;fails+=run_badverts()!=0;}} /* v1.5 (.878): run v, by name only (CRASHV.BAT) */
+ if(!any)for(k=0;k<6;k++)fails+=run(all[k],dialog)!=0; /* run g only by name (about 4 minutes): GUARD.BAT */
  say("%s\n",fails?"VXCRASH: FAILED (see the runs above)":"VXCRASH: every run passed");
  return fails?2:0;
 }

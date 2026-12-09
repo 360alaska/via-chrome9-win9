@@ -36,7 +36,7 @@ class GPU:
   u.mem_write(self.addr('vx_status'),pack(s))
   if 'vx_chip_id' in self.image.symbols:u.mem_write(self.addr('vx_chip_id'),pack([getattr(self,'chip_id',0x5122)])) # .579: the device (the checks model the VX855 unless one sets chip_id first)
   self.u.mem_write(ARENA+0x800,struct.pack('<HH',0x8000,1))
-  for name,fn in [('__MapPhysToLinear',self.mapping),('Get_System_Time',self.tick),('Get_System_Time_Address',self.st_address),('_Begin_Critical_Section',self.enter),('_End_Critical_Section',self.leave),('VX3D_busy',self.busy3d),('FBHDA_access_begin',self.begin),('VESA_draw_needs_exclusion',self.needs_excl),('FBHDA_access_end',self.end),('FBHDA_access_rect',self.begin),('vesa_bios',self.bios),('load_client_state',self.client_state),('__LinPageLock',self.pagelock),('__LinPageUnLock',self.pageunlock),('Get_Sys_VM_Handle',lambda:0xC1000000),('Get_Cur_Thread_Handle',lambda:0x1111),('Get_Thread_Exec_Time',lambda:0),('__SelectorMapFlat',self.selmap)]:self.hook(name,fn)
+  for name,fn in [('__MapPhysToLinear',self.mapping),('Get_System_Time',self.tick),('Get_System_Time_Address',self.st_address),('_Begin_Critical_Section',self.enter),('_End_Critical_Section',self.leave),('VX3D_busy',self.busy3d),('VX3D_lab_busy',lambda:int(self.lab)),('FBHDA_access_begin',self.begin),('VESA_draw_needs_exclusion',self.needs_excl),('FBHDA_access_end',self.end),('FBHDA_access_rect',self.begin),('vesa_bios',self.bios),('load_client_state',self.client_state),('__LinPageLock',self.pagelock),('__LinPageUnLock',self.pageunlock),('Get_Sys_VM_Handle',lambda:0xC1000000),('Get_Cur_Thread_Handle',lambda:0x1111),('Get_Thread_Exec_Time',lambda:0),('__SelectorMapFlat',self.selmap)]:self.hook(name,fn)
   self.pages=[];self.page_ok=True
   u.hook_add(UC_HOOK_INSN,self.port_in,None,1,0,UC_X86_INS_IN);u.hook_add(UC_HOOK_INSN,self.port_out,None,1,0,UC_X86_INS_OUT)
   u.hook_add(UC_HOOK_MEM_READ,self.read,None,MM+0x400,MM+0x403);u.hook_add(UC_HOOK_MEM_READ,self.read_fire,None,MM+0x298,MM+0x29b);u.hook_add(UC_HOOK_MEM_READ,self.read_hqv,None,MM+0x3D0,MM+0x3D3);self.fire_hold=0;self.fire_reads=0;u.hook_add(UC_HOOK_MEM_WRITE,self.write,None,MM,MM+0x3fffff)
@@ -44,7 +44,7 @@ class GPU:
   for n in ('vx2d_fill_min','vx2d_copy_min','vx2d_force','vx2d_line_min'):u.mem_write(self.addr(n),pack([0]))
   u.mem_write(self.addr('vx2d_keep'),pack([0])) # v10.145: ACCEL_KEEP ships on; these recipe models check the per-call open/close (keep.py covers the kept context)
   u.mem_write(self.addr('vx2d_brush_off'),pack([0xFFF000])) # v10.77: 4 KB reserved at the end of the 16 MB the model has
-  u.mem_write(self.addr('vx2d_fpat'),pack([1])) # ACCEL_PATTERN ships off by default (unverified on hardware); the recipe model covers mono/colour ops
+  # .880 (R10-130): ACCEL_PATTERN gone, the pattern operations always on (vx2d_fpat no longer exists)
   assert self.call('VX2D_bind',BIND)==1
  def addr(self,n):return self.image.symbols[n]
  def word(self,a):return u32(self.u.mem_read(a,4),0)
@@ -68,7 +68,13 @@ class GPU:
   if getattr(self,'_stcell',None):self.u.mem_write(self._stcell,self.t.to_bytes(4,'little')) # v10.448: the VMM's time word (Get_System_Time_Address) as of the last read
   return self.t
  def st_address(self): # v10.448
-  if not getattr(self,'_stcell',None):self._stcell=0x7FFF0000;self.u.mem_map(self._stcell,0x1000);self.u.mem_write(self._stcell,self.t.to_bytes(4,'little'))
+  if not getattr(self,'_stcell',None):
+   self._stcell=0x7FFF0000;self.u.mem_map(self._stcell,0x1000);self.u.mem_write(self._stcell,self.t.to_bytes(4,'little'))
+   # .900L (S238): a read of the time word is a millisecond on (the board's timer interrupt moves it; a wait that polls only the word,
+   # xr_wait_b with S238, otherwise never saw time pass here)
+   def rd(u,access,address,size,value,ud):
+    self.tick() # (a model's own clock, SlowXR's fetcher, moves with it; tick writes the word)
+   self.u.hook_add(UC_HOOK_MEM_READ,rd,None,self._stcell,self._stcell+3)
   return self._stcell
  def enter(self):self.critical+=1;return 0
  def leave(self):self.critical-=1;assert self.critical>=0;return 0
@@ -78,6 +84,9 @@ class GPU:
  def end(self):self.excluded-=1;assert self.excluded>=0;return 0
  def ext_open(self):return bool(self.seq.get(0x10,0)&1) # SR10 bit 0 opens the extended CRTC registers
  def port_in(self,u,p,z,_):
+  if z==4: # .843: PCI configuration (rec_fail's dev_gone reads the vendor ID): a stuck device has left the bus (all ones), else VIA's
+   if p==0xcf8:return getattr(self,'cf8',0)
+   if p==0xcfc:return 0xFFFFFFFF if self.stuck or getattr(self,'gone',False) else 0x51221106
   assert z==1
   if p==0x3c4:return self.sqi
   if p==0x3c5:
@@ -97,6 +106,7 @@ class GPU:
    self.vbn+=1;return 8 if self.vb_enabled and self.vbn%self.vb_period>=self.vb_period*9//10 else 0
   raise AssertionError(('unexpected port read',hex(p)))
  def port_out(self,u,p,z,v,_):
+  if z==4 and p==0xcf8:self.cf8=v;return # .843
   assert z==1
   if p==0x3c4:self.sqi=v;return
   if p==0x3c2:self.misc=v;return # .693
@@ -118,6 +128,11 @@ class GPU:
   if self.sqi==0x6f and v&0x80:self.tlb_flushes=getattr(self,'tlb_flushes',0)+1 # v10.426
   if self.sqi==0x4e and not(v&12) and not self.stuck:self.busy=False;self.pend=None
  def regs_start(self):return ((self.crt.get(0x48,0)&0x1f)<<24)|(self.crt.get(0x34,0)<<16)|(self.crt.get(0x0c,0)<<8)|self.crt.get(0x0d,0)
+ def iga2(self,on): # .850 (REVIEW_849A 29a): IGA2 on and showing this frame (CR6A bit 7, its pitch the mode's: CR66, CR67 bits 1:0, CR71 bit 7), or off;
+  # the tear flip's switch is gone, so the one-frame NOVSYNC flip is reached the way the board reaches it (IGA2 mirroring)
+  p=self.word(self.hda+24)>>3
+  if on:self.crt.update({0x6A:0x80,0x66:p&0xFF,0x67:(self.crt.get(0x67,0)&~3)|((p>>8)&3),0x71:(self.crt.get(0x71,0)&0x7F)|(((p>>10)&1)<<7)})
+  else:self.crt[0x6A]=self.crt.get(0x6A,0)&0x7F
  def crt_start(self):return getattr(self,'commit',0) # the committed scan-out address, not the readable registers
  def bios(self):
   regs=self.arg(0);r=lambda o:u32(self.u.mem_read(regs+o,4),0);eax,ebx,ecx,edx=r(0x1c),r(0x10),r(0x18),r(0x14)
@@ -138,7 +153,9 @@ class GPU:
    else:self.busy_left-=1
   u.mem_write(MM+0x400,pack([0xffffffff if self.gone else (0x1ff7 if (self.busy or self.pend is not None or self.host_cmd is not None) else 0)]))
  def read_hqv(self,u,t,a,z,v,_): # v10.108: the HQV control register reads as idle, with no flip pending
-  w=struct.unpack('<I',bytes(u.mem_read(MM+0x3D0,4)))[0];u.mem_write(MM+0x3D0,pack([(w|8)&~(0x10|0x8000)]))
+  w=struct.unpack('<I',bytes(u.mem_read(MM+0x3D0,4)))[0]
+  if getattr(self,'hqv_busy',False):u.mem_write(MM+0x3D0,pack([(w|8|0x10)&~0x8000]));return # .862: a flip the HQV has not taken (bit 4 stays set)
+  u.mem_write(MM+0x3D0,pack([(w|8)&~(0x10|0x8000)]))
  def read_fire(self,u,t,a,z,v,_): # v10.106: the video command is loaded at the next vertical blank: the fire bits clear once the register has been read fire_hold times
   self.fire_reads+=1
   if self.fire_hold>0:self.fire_hold-=1;return
@@ -356,7 +373,7 @@ def checks():
   return out
  for bpp in (8,16,32):
   g=GPU(bpp);mask=(1<<bpp)-1
-  if bpp==8:g.u.mem_write(g.addr('vx2d_f8'),pack([1]))
+  # .880 (R10-130): ACCEL_8BPP gone, 8bpp always on
   lines=[(2,3,60,3),(60,5,2,5),(7,2,7,44),(9,44,9,2),(3,3,40,25),(40,25,3,3),(5,40,57,8),(57,8,5,40),(3,3,30,20),(30,3,3,20),(3,20,30,3),(30,20,3,3),(10,5,20,35),(20,5,10,35),(10,35,20,5),(20,35,10,5),(1,1,63,47),(63,47,1,1),(1,47,63,1),(63,1,1,47),(4,4,12,8),(12,4,4,8),(4,8,12,4),(12,8,4,4),(4,4,8,12),(8,4,4,12),(4,12,8,4),(8,12,4,4),(0,0,1,0),(0,0,0,1),(63,47,62,47),(0,47,63,47)]
   for ln in lines:
    x0,y0,x1,y1=ln;n=max(abs(x1-x0),abs(y1-y0));col=(0xff123456 if bpp==32 else 0xF81F if bpp==16 else 0xA7)&mask
@@ -377,7 +394,7 @@ def checks():
   # ACCEL_LINE_MIN: below the threshold the line stays with the CPU, above it runs native, force overrides
   g.u.mem_write(g.addr('vx2d_line_min'),pack([40]));q=g.request(5,dx=7,dy=6,sx=30,sy=20,w=23,h=1,fg=1,rop=0xf0);n=len(g.writes);assert g.submit(q)==0 and len(g.writes)==n
   q=g.request(5,dx=2,dy=6,sx=50,sy=20,w=48,h=1,fg=1,rop=0xf0);assert g.submit(q)==1;out=ARENA+0x3000;g.call('VX2D_control',(4,out));q=g.request(5,dx=7,dy=6,sx=30,sy=20,w=23,h=1,fg=1,rop=0xf0);assert g.submit(q)==1;cases.append(f'{bpp}bpp ACCEL_LINE_MIN keeps short lines on the CPU, long ones native, force overrides')
-  g.u.mem_write(g.addr('vx2d_fline'),pack([0]));assert g.submit(q)==0;cases.append(f'{bpp}bpp ACCEL_LINES=0 turns the line op off')
+  # .880 (R10-130): ACCEL_LINES gone (the line op always on): no off case
   # .530: styled lines removed (ACCEL_DASH): a styled-line request is refused untouched
   q=g.request(5,flags=64,dx=7,dy=6,sx=30,sy=20,w=23,h=1,fg=1,bg=2,rop=0xf0);q[27]=0x0F0F0F0F;n0=len(g.writes);assert g.submit(q)==0 and len(g.writes)==n0
   q=g.request(5,flags=8,dx=7,dy=6,sx=30,sy=20,w=23,h=1,fg=1,rop=0xf0);n0=len(g.writes);assert g.submit(q)==0 and len(g.writes)==n0

@@ -101,16 +101,16 @@ def v1075_checks():
  g=GPU(8);g.prefill()
  n=len(g.writes);assert g.submit(g.request(3))==0 and len(g.writes)==n
  cases.append('8bpp mono pattern operations are not sent to the engine (the colour pattern fill from video memory is: v10.77)')
- g=GPU(8);g.u.mem_write(g.addr('vx2d_f8'),pack([0]));n=len(g.writes);assert g.submit(g.request())==0 and len(g.writes)==n
- g.u.mem_write(g.addr('vx2d_f8'),pack([1]));assert g.submit(g.request())==1
- cases.append('ACCEL_8BPP=0 keeps 8bpp off the engine; 16 and 32bpp are not affected by it')
- for bpp in (16,32):
-  g=GPU(bpp);g.u.mem_write(g.addr('vx2d_f8'),pack([0]));assert g.submit(g.request())==1
+ # .880 (R10-130): ACCEL_8BPP gone (vx2d_f8 no longer exists): 8bpp always goes to the engine
+ assert 'vx2d_f8' not in GPU(8).image.symbols
+ for bpp in (8,16,32):
+  g=GPU(bpp);assert g.submit(g.request())==1
+ cases.append('8, 16 and 32bpp fills go to the engine (ACCEL_8BPP removed in .880)')
  g=GPU(8);q=g.request();q[5:9]=[0x10000,256,50,32];q[9:13]=q[5:9];g.prefill(0x10000,256,50,32);assert g.submit(q)==1
  q=g.request();q[7]=100;n=len(g.writes);assert g.submit(q)==0 and len(g.writes)==n # height 100 past the 64x48 desktop descriptor
  cases.append('8bpp offscreen fill works; a surface that does not fit its own descriptor is rejected')
  src=open(__file__.replace('verification/v1075.py','src/dibcall.c') if 'verification/' in __file__ else '../src/dibcall.c',encoding='latin-1').read()
- assert '(wBpp!=8&&wBpp!=16&&wBpp!=32)' in src and 'dp8BrushBits[k]!=c8' in src;cases.append('DRV sends 8bpp solid-brush fills and copies to the VxD')
+ assert 'wBpp == 8 || wBpp == 16 || wBpp == 32' in src and 'b8->dp8BrushBits[k] != b8->dp8BrushBits[0]' in src;cases.append('DRV sends 8bpp solid-brush fills and copies to the VxD (.804: vx_screen, vx_fill_build; the behaviour itself: tests/gdi_dib and frontend.py)')
  return cases
 if __name__=='__main__':
  c=v1075_checks();print(len(c),'v10.75 checks passed')

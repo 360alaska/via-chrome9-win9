@@ -34,7 +34,6 @@
 
 #include "vbo_context.h"
 
-extern int _vbo_vx855_fastindex; /* VX855 v10.501 (vbo_rebase.c) */
 /* VX855 .506 (ACCEL_OPENGL_MINMAX2; Fable's: host bench, Quake 3's batches: the index scan 5% of the driver's time): the scan by SSE2
  * (the ICD sets _vbo_vx855_minmax2 when the processor has it), four 32-bit or eight 16-bit indices a step: the indices biased by the sign
  * bit (an unsigned order as a signed one), the lane minimums and maximums kept (32-bit: pcmpgtd and a masked blend; 16-bit: pminsw,
@@ -121,7 +120,7 @@ static void get_minmax_index( GLuint count, GLuint type,
       return;
    }
 #endif
-   if (_vbo_vx855_fastindex && count > 1 && (type == GL_UNSIGNED_INT || type == GL_UNSIGNED_SHORT)) {
+   if (count > 1 && (type == GL_UNSIGNED_INT || type == GL_UNSIGNED_SHORT)) {
       GLuint mn, mx, k = 1;
       if (type == GL_UNSIGNED_INT) {
          const GLuint *u = (const GLuint *) indices;
@@ -336,7 +335,7 @@ int _vbo_vx855_minmax_check(void)
 {
    static GLuint u[4096]; static GLushort w[4096];
    GLuint seed = 12345, n, t, k, bad = 0, a1, b1, a2, b2;
-   int keep2 = _vbo_vx855_minmax2, keepf = _vbo_vx855_fastindex;
+   int keep2 = _vbo_vx855_minmax2; /* .894 (R10-368a): against the pair scan (FASTINDEX fixed on) */
    for (t = 0; t < 3000; t++) {
       n = t < 2400 ? 1 + t % 80 : 1 + (seed >> 8) % 4096;
       for (k = 0; k < n; k++) {
@@ -352,10 +351,10 @@ int _vbo_vx855_minmax_check(void)
          w[k] = (GLushort) (u[k] ^ (u[k] >> 16));
       }
       _vbo_vx855_minmax2 = 1; get_minmax_index(n, GL_UNSIGNED_INT, u, &a1, &b1);
-      _vbo_vx855_minmax2 = 0; _vbo_vx855_fastindex = 0; get_minmax_index(n, GL_UNSIGNED_INT, u, &a2, &b2); _vbo_vx855_fastindex = keepf;
+      _vbo_vx855_minmax2 = 0; get_minmax_index(n, GL_UNSIGNED_INT, u, &a2, &b2);
       if (a1 != a2 || b1 != b2) bad++;
       _vbo_vx855_minmax2 = 1; get_minmax_index(n, GL_UNSIGNED_SHORT, w, &a1, &b1);
-      _vbo_vx855_minmax2 = 0; _vbo_vx855_fastindex = 0; get_minmax_index(n, GL_UNSIGNED_SHORT, w, &a2, &b2); _vbo_vx855_fastindex = keepf;
+      _vbo_vx855_minmax2 = 0; get_minmax_index(n, GL_UNSIGNED_SHORT, w, &a2, &b2);
       if (a1 != a2 || b1 != b2) bad++;
    }
    _vbo_vx855_minmax2 = keep2;

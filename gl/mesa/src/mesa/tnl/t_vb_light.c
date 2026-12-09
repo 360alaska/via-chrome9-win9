@@ -297,7 +297,7 @@ static void light_vx855( GLcontext *ctx, struct vertex_buffer *VB, struct tnl_pi
          else
             h = light->_h_inf_norm;
          n_dot_h = 1.0F * DOT3(normal, h);
-         if (vxbits(n_dot_h) > 0) {
+         if ((GLuint) vxbits(n_dot_h) - 1U < 0x7F800000U) { /* VXGL .817 (second audit E-M2): n_dot_h > 0 exactly (a NaN is not) */
             GLfloat spec_coef;
             const GLfloat *spc = light->_MatSpecular[0];
             GET_SHINE_TAB_ENTRY( ctx->_ShineTable[0], n_dot_h, spec_coef );
@@ -338,13 +338,16 @@ static GLboolean run_lighting( GLcontext *ctx,
 
    /* Make sure we can talk about position x,y and z:
     */
-   if (input->size <= 2 && input == VB->ObjPtr) {
+   /* VX855 .802: the eye coordinates too. Mesa copied only the object coordinates (input == VB->ObjPtr): two-component positions under
+    * a modelview matrix that makes no z (a translation, a scale or a rotation in the plane) reach here as eye coordinates of size 2,
+    * and the lighting functions read a z from them that the transform never wrote (what the store held from another draw). */
+   if (input->size <= 2) {
 
       _math_trans_4f( store->Input.data,
-		      VB->ObjPtr->data,
-		      VB->ObjPtr->stride,
+		      input->data,
+		      input->stride,
 		      GL_FLOAT,
-		      VB->ObjPtr->size,
+		      input->size,
 		      0,
 		      VB->Count );
 
@@ -376,7 +379,7 @@ static GLboolean run_lighting( GLcontext *ctx,
     */
    { /* VX855 v10.485, v10.486 */
       unsigned long *ls = _tnl_vx855_light_stat;
-      if (store->light_func_tab == _tnl_light_tab && !(idx & LIGHT_TWOSIDE) && _mesa_vx855_lightfast) {
+      if (store->light_func_tab == _tnl_light_tab && !(idx & LIGHT_TWOSIDE)) {
          light_vx855( ctx, VB, stage, input, (idx & LIGHT_MATERIAL) != 0 );
          ls[0]++; ls[6] += VB->Count;
       }

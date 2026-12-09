@@ -366,6 +366,7 @@ static void run(int w_) {
  if(!pf){fprintf(logf,"   no pixel format with an 8-bit stencil\n");if(which!=1)failures++;DestroyWindow(w);return;}
  {PIXELFORMATDESCRIPTOR p;DescribePixelFormat(dc,pf,sizeof(p),&p);if(!SetPixelFormat(dc,pf,&p)){fprintf(logf,"   SetPixelFormat failed\n");if(which!=1)failures++;DestroyWindow(w);return;}}
  rc=wglCreateContext(dc);if(!rc||!wglMakeCurrent(dc,rc)){fprintf(logf,"   no context\n");if(which!=1)failures++;DestroyWindow(w);return;}
+ {PROC si_=wglGetProcAddress("wglSwapIntervalEXT");if(si_)((BOOL (WINAPI*)(int))si_)(0);} /* .883: interval 0 for our own timings (the ICD's default is adaptive now: CRITIQUE_882_RESULTS A5) */
  ver=(const char*)glGetString(GL_VERSION);ext=(const char*)glGetString(GL_EXTENSIONS);
  fprintf(logf,"   GL_RENDERER %s, GL_VERSION %s\n",(const char*)glGetString(GL_RENDERER),ver?ver:"?");
  pFuncSep=0;pOpSep=0;pActiveFace=0;
@@ -403,10 +404,7 @@ static void bmp(const char *name,const unsigned char *s) {
  * that 0 and put it back (board, v10.309: every OpenGL program drew in software) */
 static int hw_key(int set,DWORD *saved,int *existed) {(void)saved;(void)existed;if(set)return SetEnvironmentVariableA("VXGL_HW","0")!=0;SetEnvironmentVariableA("VXGL_HW",0);return 1;}
 /* v10.310: a 0 left in the registry by an earlier version is reported (the engine is off for every OpenGL program until it is deleted) */
-static void hw_key_note(FILE *l) {HKEY k;DWORD v=1,t=0,n=4;
- if(RegOpenKeyExA(HKEY_LOCAL_MACHINE,"Software\\VX85598",0,KEY_READ,&k)!=ERROR_SUCCESS)return;
- if(RegQueryValueExA(k,"ACCEL_OPENGL_HW",0,&t,(BYTE*)&v,&n)==ERROR_SUCCESS&&t==REG_DWORD&&!v)fprintf(l,"ACCEL_OPENGL_HW = 0 in HKLM\\Software\\VX85598: the engine is off for every OpenGL program until it is deleted\n");
- RegCloseKey(k);}
+
 int main(int argc,char **argv) {
  int k;
  if(argc>1)frames=atoi(argv[1]);if(frames<1)frames=1;
@@ -414,7 +412,7 @@ int main(int argc,char **argv) {
  vxd=CreateFileA("\\\\.\\VX85598",0,0,0,OPEN_EXISTING,0,0); /* v1.2 */
  {DWORD o[8];if(texdbg(0xE0,o)&&o[0]==0xE0)hang_seen=o[1];} /* v1.3: what came before this run is not reported */
  fprintf(logf,"VXSTEN v2.0 (driver .533): OpenGL stencil against worked-out answers, %dx%d\n",W,H);
- hw_key_note(logf);
+ /* .816: the ACCEL_OPENGL_HW note gone (nothing reads that value: the engine-off run is VXGL_HW in the environment) */
  {HDC d=GetDC(0);fprintf(logf,"desktop %dx%dx%d\n",GetDeviceCaps(d,HORZRES),GetDeviceCaps(d,VERTRES),GetDeviceCaps(d,BITSPIXEL));ReleaseDC(0,d);}
  /* v1.5 (v10.293; board, v1.4: the run's case 2 failed while nine fresh contexts after it passed): the process's first context is a
   * fresh-context probe (cases 0, 1, 2, 7, reported); the run's context is then the second */

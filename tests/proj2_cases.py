@@ -53,7 +53,7 @@ TM4=struct.pack('<16f',.75,0,0,0, 0,-1,0,0, .5,.5,1,1, 0,0,0,0) # .726: COUNT4, 
 def tnl(name,stage1,want,fold=0,ttf=0x103):
  global fails
  t=T();t.setUp();U.in_dll(lib,'vx_d3d_qfold').value=fold # .724: the projected layout itself (fold 0), or q folded into W
- for n,v in [('vx_d3d_feat',ALLF),('vx_d3d_tnl',1),('vx_d3d_prepack',1),('vx_d3d_ixpass',1),('vx_d3d_indexed',1)]:U.in_dll(lib,n).value=v
+ for n,v in [('vx_d3d_tnl',1),('vx_d3d_prepack',1),('vx_d3d_ixpass',1),('vx_d3d_indexed',1)]:U.in_dll(lib,n).value=v
  vb=b''.join(struct.pack('<6fI2f',x,y,z,0,0,-1,0xFFFFFFFF,.1,.2) for x,y,z in ((-.5,-.5,.4),(.5,-.5,.6),(-.5,.5,.8)))
  ent=[(0,0,5),(0,1,4),(0,2,2),(0,3,0)]
  if stage1:ent+=[(0,11,0),(0,24,0),(1,0,5),(1,1,4),(1,2,2),(1,3,1),(1,11,0x20000),(1,24,0x103)]

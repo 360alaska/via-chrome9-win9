@@ -51,41 +51,50 @@
 #include "mtypes.h"
 
 #include "vbo.h"
+#include "vbo_context.h" /* VXGL .837 (L14) */
 
 
 /* VX855 v10.501 (ACCEL_OPENGL_FASTINDEX): the rebased indices and primitives in blocks kept from draw to draw (grown when short) instead
  * of a malloc and a free each a draw (the draw this one makes again starts at 0: no rebase inside a rebase) */
-int _vbo_vx855_fastindex = 1;
-static void *rb_block[2];
-static GLuint rb_cap[2];
-static void *rb_get( int k, GLuint bytes )
+/* (.894 R10-368a: FASTINDEX fixed on, the variable gone) */
+/* VXGL .837 (the advisor's MASTER_836D L14): the blocks are the context's (vbo_context: vx_rb_block, vx_rb_cap, vx_rb_busy) */
+/* VXGL .817 (second audit E-H2): a block in use is not handed out again: a draw split in vbo_split_prims rebases each piece while the
+ * outer loop still reads the first rebase's primitives from block 1 (it was overwritten, or freed by a growth); a nested rebase takes
+ * memory of its own then */
+static void *rb_get( GLcontext *ctx, int k, GLuint bytes )
 {
-   if (!_vbo_vx855_fastindex)
+   struct vbo_context *v = vbo_context(ctx);
+   if (v->vx_rb_busy[k])
       return _mesa_malloc(bytes);
-   if (bytes > rb_cap[k]) {
+   if (bytes > v->vx_rb_cap[k]) {
       void *b = _mesa_malloc(bytes + 1024);
       if (!b)
          return NULL;
-      if (rb_block[k])
-         _mesa_free(rb_block[k]);
-      rb_block[k] = b;
-      rb_cap[k] = bytes + 1024;
+      if (v->vx_rb_block[k])
+         _mesa_free(v->vx_rb_block[k]);
+      v->vx_rb_block[k] = b;
+      v->vx_rb_cap[k] = bytes + 1024;
    }
-   return rb_block[k];
+   v->vx_rb_busy[k] = 1;
+   return v->vx_rb_block[k];
 }
-static void rb_put( void *p )
+static void rb_put( GLcontext *ctx, void *p )
 {
-   if (p && p != rb_block[0] && p != rb_block[1])
-      _mesa_free(p);
+   struct vbo_context *v = vbo_context(ctx);
+   if (!p)
+      return;
+   if (p == v->vx_rb_block[0]) { v->vx_rb_busy[0] = 0; return; }
+   if (p == v->vx_rb_block[1]) { v->vx_rb_busy[1] = 0; return; }
+   _mesa_free(p);
 }
 
 #define REBASE(TYPE) 						\
-static void *rebase_##TYPE( const void *ptr,			\
+static void *rebase_##TYPE( GLcontext *ctx, const void *ptr,	\
 			  GLuint count, 			\
 			  TYPE min_index )			\
 {								\
    const TYPE *in = (TYPE *)ptr;				\
-   TYPE *tmp_indices = rb_get(0, count * sizeof(TYPE)); /* VX855 v10.498: freed by _mesa_free; v10.501: rb_put */	\
+   TYPE *tmp_indices = rb_get(ctx, 0, count * sizeof(TYPE)); /* VX855 v10.498: freed by _mesa_free; v10.501: rb_put */	\
    GLuint i;							\
 								\
    for (i = 0; i < count; i++)  				\
@@ -172,13 +181,13 @@ void vbo_rebase_prims( GLcontext *ctx,
        */
       switch (ib->type) {
       case GL_UNSIGNED_INT: 
-	 tmp_indices = rebase_GLuint( ptr, ib->count, min_index );
+	 tmp_indices = rebase_GLuint( ctx, ptr, ib->count, min_index );
 	 break;
       case GL_UNSIGNED_SHORT: 
-	 tmp_indices = rebase_GLushort( ptr, ib->count, min_index );
+	 tmp_indices = rebase_GLushort( ctx, ptr, ib->count, min_index );
 	 break;
       case GL_UNSIGNED_BYTE: 
-	 tmp_indices = rebase_GLubyte( ptr, ib->count, min_index );
+	 tmp_indices = rebase_GLubyte( ctx, ptr, ib->count, min_index );
 	 break;
       }      
 
@@ -197,7 +206,7 @@ void vbo_rebase_prims( GLcontext *ctx,
    else {
       /* Otherwise the primitives need adjustment.
        */
-      tmp_prims = (struct _mesa_prim *)rb_get(1, sizeof(*prim) * nr_prims);
+      tmp_prims = (struct _mesa_prim *)rb_get(ctx, 1, sizeof(*prim) * nr_prims);
 
       for (i = 0; i < nr_prims; i++) {
 	 /* If this fails, it could indicate an application error:
@@ -237,8 +246,8 @@ void vbo_rebase_prims( GLcontext *ctx,
 	 0, 
 	 max_index - min_index );
    
-   rb_put(tmp_indices); /* VX855 v10.501: a kept block stays */
-   rb_put(tmp_prims);
+   rb_put(ctx, tmp_indices); /* VX855 v10.501: a kept block stays */
+   rb_put(ctx, tmp_prims);
 }
 
 

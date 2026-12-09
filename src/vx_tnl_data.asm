@@ -30,6 +30,6 @@ public tn_vc
 tn_vc db 16392 dup(?)
  db 56 dup(?)
 public tn_buf
-tn_buf db 852384 dup(?)
+tn_buf db 1442496 dup(?)
 _BSS ends
 end

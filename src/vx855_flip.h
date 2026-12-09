@@ -36,6 +36,8 @@
 #define VXF_R_REASON 7 /* why the state is NONE: 1 mode, 2 not desktop, 3 BIOS refused, 4 BIOS changed nothing, 5 could not return to 0, 6 unknown register layout (BIOS per flip), 7 FLIP=0 in the registry, 8 FLIP_BIOS=0 in the registry */
 #define VXF_R_IN_VB 8
 #define VXF_R_CAL_Y 9 /* the test line given to the BIOS */
+#define VXF_R_OLDFRONT 5 /* .900A (R10-386, VXF_FRONT's reply): the surface the pending flip moved away from (0xFFFFFFFF: none) */
+#define VXF_R_TEAR 9 /* .830 (VXF_FRONT's reply): 1 when a one-frame NOVSYNC flip would be a tear flip now (ACCEL_FLIP_TEAR, IGA2 not blank, or mirrored with TEAR 2) */
 #define VXF_R_CAL_V 10 /* CRTC start value the BIOS produced */
 #define VXF_R_CHANGED 11 /* CRTC registers the BIOS call changed */
 #define VXF_R_FRAME3MS 12 /* time of three frames in ms (0 when no vertical blank) */
@@ -45,7 +47,7 @@
 #define VXF_S_STATUS 1 /* 0 counter unavailable, 1 line valid, 2 vertical blank (no line), 3 counter outside the picture, 4 (.737) no line for the unit showing the picture (IGA2): not handled */
 #define VXF_S_LINE 2
 #define VXF_S_RAW 3 /* the register as read */
-#define VXF_S_GATE 4 /* registry SCANLINE */
+/* 4: reserved, 0 (.885, CRITIQUE_884 R10-213: was VXF_S_GATE, the removed registry SCANLINE's gate, always 1 since v10.263) */
 #define VXF_S_HEIGHT 5 /* lines in the current mode */
 #define VXF_S_TRIES 6
 typedef struct { uint32_t cb,cmd,arg,flags; } vxf_request;
@@ -53,6 +55,6 @@ typedef struct { uint32_t cb,cmd,arg,flags; } vxf_request;
 extern volatile uint32_t vx_flip_old_front; /* v10.384: the surface the last flip moved away from while that flip is still pending, else 0xFFFFFFFF */
 void VX_flip_front_wait(uint32_t off); /* v10.384: a draw into off: wait until the pending flip is taken when off is the old front */
 void VX_flip_modeset(void);
-void VX_flip_control(const vxf_request *q,uint32_t *r);
+void VX_flip_control(const vxf_request *q,uint32_t *r,DWORD inj); /* .892 (R10-351): inj, the request's process's armed one-shots (bit 0 the flip without a blank, bit 1 the lost flip) */
 #endif
 #endif

@@ -38,7 +38,8 @@ static void base_frame(tnk_frame *f,int old) {
  for(k=0;k<7;k++)kb_splat(f->kexpc[k],expc[k]);
  for(k=0;k<4;k++){((uint32_t*)(void*)f->kinf)[k]=0x7F800000UL;((uint32_t*)(void*)f->ksign)[k]=0x80000000UL;}
  kb_splat(f->klog[0],1.0f/3);kb_splat(f->klog[1],1.0f/5);kb_splat(f->klog[2],1.0f/7);kb_splat(f->klog[3],1.0f/9);kb_splat(f->ksqrt2,1.4142135623730951f);
- for(k=0;k<4;k++){f->kff[k]=0xFFUL;f->kmant[k]=0x007FFFFFUL;f->k127[k]=127;f->kmask24[k]=0x00FFFFFFUL;f->k7f[k]=0x7F;f->kvc[0][k]=1;f->kvc[1][k]=2;f->kvc[2][k]=4;f->kvc[3][k]=8;
+ for(k=0;k<4;k++){f->qnlo[k]=7.8886091e-31f;f->qnhi[k]=1.2676506e30f; /* .880 (R10-93): 2^-100 */ f->qnup[k]=1.2676506e30f;f->qndn[k]=7.8886091e-31f; /* .871 (R9-27) */
+  f->kff[k]=0xFFUL;f->kmant[k]=0x007FFFFFUL;f->k127[k]=127;f->kmask24[k]=0x00FFFFFFUL;f->k7f[k]=0x7F;f->kvc[0][k]=1;f->kvc[1][k]=2;f->kvc[2][k]=4;f->kvc[3][k]=8;
   f->kb[0][k]=1;f->kb[1][k]=2;f->kb[2][k]=8;f->kb[3][k]=16;f->kb[4][k]=32;f->kb[5][k]=64;}
  /* clip = eye x projection (w = z, x and y scaled by 1.5, z to 0..w for near 1, far 100) */
  for(k=0;k<4;k++){m[k*4]=wv[k*4]*1.5f;m[k*4+1]=wv[k*4+1]*1.5f;m[k*4+2]=wv[k*4+2]*(100.0f/99.0f)-(k==3?100.0f/99.0f:0.0f);m[k*4+3]=wv[k*4+2];}

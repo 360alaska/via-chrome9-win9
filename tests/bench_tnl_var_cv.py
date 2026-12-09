@@ -31,7 +31,7 @@ class B(T.Contract):
 def main():
  frames=int(sys.argv[2]) if len(sys.argv)>2 else 20;dump=sys.argv[3] if len(sys.argv)>3 else None
  t=B();t.setUp()
- U.in_dll(lib,'vx_d3d_tnl').value=1;feat=U.in_dll(lib,'vx_d3d_feat');feat.value=T.ALLF
+ U.in_dll(lib,'vx_d3d_tnl').value=1
  for n in ('vx_d3d_prepack','vx_d3d_ixpass','vx_d3d_indexed'):U.in_dll(lib,n).value=1
  m4=lambda *m:struct.pack('<16f',*m);I=m4(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1);zn,zf=1.0,200.0
  P=m4(1.5,0,0,0,0,2,0,0,0,0,zf/(zf-zn),1,0,0,-zn*zf/(zf-zn),0);N=24;vb=b'';tris=[]

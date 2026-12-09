@@ -1149,6 +1149,7 @@ framebuffer_texture(GLcontext *ctx, const char *caller, GLenum target,
 {
    struct gl_renderbuffer_attachment *att;
    struct gl_texture_object *texObj = NULL;
+   struct gl_texture_object *heldTexObj = NULL; /* VXGL .822 */
    struct gl_framebuffer *fb;
 
    ASSERT_OUTSIDE_BEGIN_END(ctx);
@@ -1176,7 +1177,17 @@ framebuffer_texture(GLcontext *ctx, const char *caller, GLenum target,
    if (texture) {
       GLboolean err = GL_TRUE;
 
+      /* VXGL .822 (Mesa patches for .821, "not fixed yet"): the look-up and a reference of our own in one step under the shared lock,
+       * as glBindTexture: a texture deleted by another thread meanwhile was used after it was freed. Released at every way out. */
+      _glthread_LOCK_MUTEX(ctx->Shared->Mutex);
       texObj = _mesa_lookup_texture(ctx, texture);
+      if (texObj) {
+         _glthread_LOCK_MUTEX(texObj->Mutex);
+         texObj->RefCount++;
+         _glthread_UNLOCK_MUTEX(texObj->Mutex);
+         heldTexObj = texObj;
+      }
+      _glthread_UNLOCK_MUTEX(ctx->Shared->Mutex);
       if (texObj != NULL) {
          err = (texObj->Target == GL_TEXTURE_CUBE_MAP)
              ? !IS_CUBE_FACE(textarget)
@@ -1187,7 +1198,7 @@ framebuffer_texture(GLcontext *ctx, const char *caller, GLenum target,
          _mesa_error(ctx, GL_INVALID_OPERATION,
                      "glFramebufferTexture%sEXT(texture target mismatch)",
                      caller);
-         return;
+         goto done;
       }
 
       if (texObj->Target == GL_TEXTURE_3D) {
@@ -1196,7 +1207,7 @@ framebuffer_texture(GLcontext *ctx, const char *caller, GLenum target,
             _mesa_error(ctx, GL_INVALID_VALUE,
                         "glFramebufferTexture%sEXT(zoffset)", 
                         caller);
-            return;
+            goto done;
          }
       }
 
@@ -1204,7 +1215,7 @@ framebuffer_texture(GLcontext *ctx, const char *caller, GLenum target,
           (level >= _mesa_max_texture_levels(ctx, texObj->Target))) {
          _mesa_error(ctx, GL_INVALID_VALUE,
                      "glFramebufferTexture%sEXT(level)", caller);
-         return;
+         goto done;
       }
    }
 
@@ -1212,7 +1223,7 @@ framebuffer_texture(GLcontext *ctx, const char *caller, GLenum target,
    if (att == NULL) {
       _mesa_error(ctx, GL_INVALID_ENUM,
                   "glFramebufferTexture%sEXT(attachment)", caller);
-      return;
+      goto done;
    }
 
    FLUSH_VERTICES(ctx, _NEW_BUFFERS);
@@ -1231,6 +1242,8 @@ framebuffer_texture(GLcontext *ctx, const char *caller, GLenum target,
       _mesa_remove_attachment(ctx, att);
    }
    _glthread_UNLOCK_MUTEX(fb->Mutex);
+done:
+   _mesa_reference_texobj(&heldTexObj, NULL); /* VXGL .822 */
 }
 
 
@@ -1464,7 +1477,12 @@ _mesa_GetFramebufferAttachmentParameterivEXT(GLenum target, GLenum attachment,
       return;
    case GL_FRAMEBUFFER_ATTACHMENT_TEXTURE_CUBE_MAP_FACE_EXT:
       if (att->Type == GL_TEXTURE) {
-	 *params = GL_TEXTURE_CUBE_MAP_POSITIVE_X + att->CubeMapFace;
+         if (att->Texture && att->Texture->Target == GL_TEXTURE_CUBE_MAP) {
+            *params = GL_TEXTURE_CUBE_MAP_POSITIVE_X + att->CubeMapFace;
+         }
+         else {
+            *params = 0;
+         }
       }
       else {
 	 _mesa_error(ctx, GL_INVALID_ENUM,
@@ -1473,7 +1491,12 @@ _mesa_GetFramebufferAttachmentParameterivEXT(GLenum target, GLenum attachment,
       return;
    case GL_FRAMEBUFFER_ATTACHMENT_TEXTURE_3D_ZOFFSET_EXT:
       if (att->Type == GL_TEXTURE) {
-	 *params = att->Zoffset;
+         if (att->Texture && att->Texture->Target == GL_TEXTURE_3D) {
+            *params = att->Zoffset;
+         }
+         else {
+            *params = 0;
+         }
       }
       else {
 	 _mesa_error(ctx, GL_INVALID_ENUM,

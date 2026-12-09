@@ -13,7 +13,7 @@ PERSP=(1,0,0,0,0,1,0,0,0,0,1,1,0,0,-.5,0)   # clip W = eye Z (fourth column 0 0 
 PERSP2=(1,0,0,0,0,1,0,0,0,0,1,2,0,0,-.5,0)  # clip W = 2 eye Z: not taken
 def run(tfog,mode=3,proj=PERSP,rfog=0):
  t=Contract('test_tnl');t.setUp()
- for n,v in [('vx_d3d_feat',ALLF),('vx_d3d_tnl',1),('vx_d3d_prepack',1),('vx_d3d_ixpass',1),('vx_d3d_indexed',1),('vx_d3d_v8',1),('vx_d3d_tfog',tfog)]:U.in_dll(lib,n).value=v
+ for n,v in [('vx_d3d_tnl',1),('vx_d3d_prepack',1),('vx_d3d_ixpass',1),('vx_d3d_indexed',1),('vx_d3d_tfog',tfog)]:U.in_dll(lib,n).value=v
  t._stages([(7,4,2,0,2,2,0,0)])
  d=(U*12).in_dll(lib,'vx_d3d_tn')
  for j in range(len(d)):d[j]=0

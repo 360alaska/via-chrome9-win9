@@ -4,9 +4,7 @@
 #define VX_D3D_CORE_H
 #include "vx_native3d.h"
 #define VX_D3D_RS 256
-#define VX_F_PRIMBATCH 16777216UL /* v10.368: ACCEL_D3D_PRIMBATCH: draws on the primary's memory queued for SUBMITN too (default 1) */
-#define VX_F_RSSYNC 33554432UL /* v10.428: ACCEL_D3D_RSSYNC: pixel-pipeline render states the runtime recorded but never sent are taken from its state array (default 1) */
-#define VX_F_GUARD 8388608UL /* v10.358: ACCEL_3D_GUARD: vertices at -0.5 on a window edge of 0 drawn by the engine (fast path, VxD); default 0 */
+/* .892 (CRITIQUE_R16B_890 R10-353): the VX_F_ feature bits gone with vx_d3d_feat (every feature always on) */
 #define VX_D3D_RS_BLENDOP 171 /* v10.304: Direct3D 8's D3DRS_BLENDOP (1 ADD, 2 SUBTRACT, 3 REVSUBTRACT, 4 MIN, 5 MAX; 0 = ADD), set by the OpenGL ICD */
 #define VX_D3D_RS_BLENDFACTOR 193 /* v10.304: Direct3D 9's D3DRS_BLENDFACTOR (ARGB) for blend factors 14-17, set by the ICD */
 #define VX_D3D_RS_LOGICOP 255
@@ -18,7 +16,9 @@
 #define VX_D3D_TSS_ASCALE 31 /* v10.295: the OpenGL ICD's logic op (0 off, 0x10 | the 4-bit truth table of S 1100 D 1010); never set by DP2 */
 #define VX_D3D_STAGES 8
 #define VX_D3D_TSS 32
-#define VX_D3D_BLOCKS 8
+/* .852 (849I 36j): state blocks from one pool shared by the contexts (8 a context before: the ninth BeginStateBlock was UNSUPPORTED, and
+ * every context carried 18 KB of blocks). A block is a context's while its owner's blk_id is the one it was recorded under. */
+#define VX_D3D_BLOCK_POOL 128
 #define VX_D3D_INVALID 0x80070057UL
 #define VX_D3D_UNSUPPORTED 0x80004001UL
 #define VX_D3D_UNPARSED 0x88760BB8UL
@@ -40,19 +40,35 @@ typedef struct vx_d3d_state {
 typedef struct vx_d3d_block {
  uint32_t handle,rs_mask[8],tss_mask[8],viewport_mask;
  vx_d3d_state state;
+ uint32_t fraw[8][3],fmask; /* .853 (REVIEW_852A 42b): the filter values as sent while it was recorded in a context only guessed a DirectX 8
+  * one (the DirectX 8 layer puts them back if the guess is undone); in the block itself, so every pool entry has them (the context's
+  * own table had 8) and a new block starts with none (zeroed when made) */
 } vx_d3d_block;
+typedef struct vx_d3d_xp {uint32_t count,words[96],textured,tfactor,units,unit_stage[4],unit_set[4],c22;
+ uint32_t ps,h90,h91,h93,h95,ntau,tau[4],nkc,kc_reg[10],kc[10][4],layout;
+ uint32_t wide,wset[4],wdim[4];} vx_d3d_xp; /* .842: 16 instructions, 10 constants */ /* .858: wide, the interpolated slots of a texm3x3 program (the wide vertex form, VX3DN_PRE_WIDE): slot k carries
+  * coordinate set wset[k] (the compiler leaves the stage there; ps_xp turns it into the stage's TEXCOORDINDEX) with wdim[k] components */
+/* .805: a Direct3D 8 pixel shader compiled for the engine (vx_d3d_ps.inc): on = one is set; ok = it can be drawn (else `why`, and its
+ * draws are left out); stage[] the texture stage of each unit; con[] the constants c0-c7 it reads; def[] the values its def gives */
+typedef struct vx_d3d_ps {uint32_t on,ok,why,badop,stage[4],ncon,con[8],def[8][4],defmask;uint8_t con_slot[8];uint32_t con_bx2;vx_d3d_xp x;uint32_t water;} vx_d3d_ps; /* .877: water 1: texbem with tex t2 and tex t3 after it (VIA's T18: the matrix in c17) */ /* .852 (REVIEW_850C 40c): con_slot[k] the slot (20h + slot) entry k is loaded into, con_bx2 bit k: entry k holds 2c - 1 (a constant read with _bx2) */ /* .823: badop the first instruction not taken (why 2), or the version token (why 1) */
+int vx_d3d_ps_compile(const uint32_t *tok,uint32_t ntok,vx_d3d_ps *p);
 typedef struct vx_d3d_context {
  uint32_t generation,lost,recording;
  vx3dn_surface target,depth;
  vx_d3d_state state;
- vx_d3d_block blocks[VX_D3D_BLOCKS];
+ uint32_t blk_id; /* .852 (36j): this context's pool owner number (vx_d3d_init; 0 after the context is cleared: its blocks free) */
  uint32_t target_handle,depth_handle;
+ vx_d3d_ps ps;uint32_t psk[8][4]; /* .805: the pixel shader set now and the constants c0-c7 (IEEE floats) */
 } vx_d3d_context;
 typedef struct vx_d3d_input {
  const uint8_t *commands,*vertices;
  uint32_t command_bytes,vertex_bytes,vertex_count,vertex_stride,fvf;
  uint32_t flags,*render_states,render_state_count;
 } vx_d3d_input;
+/* .900A (S168): a private token only the DirectX 8 layer writes into its own segments (vx_d3d_dx8.inc dx8_rebind): one word, the number of
+ * the stream-0 binding the draws after it read. Taken only while vx_d3d_vbase_fn is set (during that layer's own core calls) */
+#define VX_D3D_OP_VBASE 0xF0U
+extern uint32_t (*vx_d3d_vbase_fn)(uint32_t);
 typedef struct vx_d3d_services {
  void *context;
  uint32_t (*submit)(void *,const vx3dn_packet *);
@@ -75,10 +91,18 @@ typedef struct vx_d3d_services {
 uint32_t vx_d3d_tnl_get(const vx_d3d_context *,void *,uint32_t);
 void vx_d3d_init(vx_d3d_context *,const vx3dn_surface *,const vx3dn_surface *,uint32_t);
 uint32_t vx_d3d_dp2(vx_d3d_context *,const vx_d3d_input *,const vx_d3d_services *,uint32_t *);
+/* .809 (O1, the outside review of E792): the DirectX 8 layer sends one driver call in segments; the template is kept from one segment to
+ * the next of the same call. vx_d3d_seg_keep: bit 0 this segment continues the last (no template reset at the entry), bit 1 more of the
+ * call may follow (the T&L mark is not ended after the segment); vx_d3d_seg_end at the call's end (bits cleared, the mark ended).
+ * vx_d3d_tpl_kept counts the segments that kept it. */
+extern uint32_t vx_d3d_seg_keep,vx_d3d_tpl_kept;void vx_d3d_seg_end(void);
 /* .550: the queue held across DrawPrimitives2 calls (vx_d3d_core.c, cq_hold) */
-uint32_t vx_d3d_quad(const vx3dn_surface *,const vx3dn_rect *,const vx3dn_surface *,const float *,int,const vx_d3d_services *,uint32_t);extern uint32_t vx_d3d_quad_stat[3]; /* .628 */
+uint32_t vx_d3d_quad(const vx3dn_surface *,const vx3dn_rect *,const vx3dn_surface *,const float *,const vx_d3d_services *,uint32_t);extern uint32_t vx_d3d_quad_stat[3]; /* .628 */
 extern uint32_t vx_d3d_hold_on,vx_d3d_hold_stat[6];uint32_t vx_d3d_held(void);uint32_t vx_d3d_hold_send(const vx_d3d_services *);void vx_d3d_hold_drop(void);int vx_d3d_hold_is(const vx_d3d_context *);
-int vx_d3d_state_adopt(vx_d3d_context *,uint32_t id,uint32_t value); /* v10.428 */
+int vx_d3d_state_adopt(vx_d3d_context *,uint32_t id,uint32_t value,const vx_d3d_services *sv); /* v10.428; .888 (R10-261): sv for the legacy translations */
+uint32_t vx_d3d_rs_norm(uint32_t id,uint32_t v); /* .848 */
+void vx_d3d_packets_range(uint32_t *a,uint32_t *n); /* .849 (15b): the block of every packet the VxD reads, for the HAL's page lock */
+vx3dn_packet *vx_d3d_legacy_packet(void); /* .849 */
 extern uint32_t vx_d3d_rs_synced;
 extern uint32_t vx_d3d_tprof[8]; /* v10.462: a template build's parts */
 uint32_t vx_d3d_vertex_size(uint32_t);
@@ -88,38 +112,16 @@ uint32_t vx_d3d_submit_result(vx_d3d_context *,uint32_t,uint32_t);
 int vx_d3d_supported(const vx_d3d_context *);
 uint32_t vx_d3d_texture_status(const vx_d3d_context *);
 uint32_t vx_d3d_draw_status(const vx_d3d_context *,const vx_d3d_services *);
-int vx_d3d_uses_texture(const vx_d3d_context *);
 /* v10.198: a stage-0 program, at most three instructions. v10.206: up to eight instructions over three texture stages; units = texture
  * units sampled (unit u is register u and samples stage unit_stage[u]'s texture with coordinate set unit_set[u]); c22 = the program reads
  * constant c22 (DOT3's -0.5) */
 /* v10.208: ps = an explicit schedule (h90 h91 h93 h95, ntau TAU words), nkc constants (kc_reg = N of cN, four float bits each),
  * layout 2 = projected unit 0 (9-dword vertex, TAU 307001A0) */
-typedef struct vx_d3d_xp {uint32_t count,words[32],textured,tfactor,units,unit_stage[3],unit_set[3],c22;
- uint32_t ps,h90,h91,h93,h95,ntau,tau[4],nkc,kc_reg[4],kc[4][4],layout;} vx_d3d_xp;
 extern uint32_t vx_d3d_ckey_on;
 /* v10.212: registry feature switches (HKLM\Software\VX85598, DWORD, 1 on / 0 off, default 1), from the VxD's query 0xFFFFFE50 out[3] */
-#define VX_F_STAGES 1UL    /* ACCEL_D3D_STAGES: texture stages 1 and 2 (v10.206) */
-#define VX_F_NEWOPS 2UL    /* ACCEL_D3D_NEWOPS: DOTPRODUCT3, BLENDTEXTUREALPHAPM, PREMODULATE, MODULATEINVALPHA_ADDCOLOR, MODULATEINVCOLOR_ADDALPHA (v10.206) */
-#define VX_F_BUMP 4UL      /* ACCEL_D3D_BUMP: BUMPENVMAP, BUMPENVMAPLUMINANCE and the V8U8 / L6V5U5 / X8L8V8U8 formats (v10.208) */
-#define VX_F_PROJECTED 8UL /* ACCEL_D3D_PROJECTED: projected textures (v10.208) */
-#define VX_F_CKEYPS 16UL   /* ACCEL_D3D_CKEYPS: colour key with specular or a second stage, XP's C0 form (v10.208) */
-#define VX_F_DITHER 32UL   /* ACCEL_D3D_DITHER: DITHERENABLE on 16-bit targets (v10.205) */
-#define VX_F_POINTS 64UL   /* ACCEL_D3D_POINTS: point lists (v10.204) */
-#define VX_F_BATCH 128UL   /* ACCEL_D3D_BATCH: consecutive primitives with the same state in one packet (v10.214) */
-#define VX_F_CUBE 256UL    /* ACCEL_D3D_CUBE: cube maps (v10.214) */
-#define VX_F_STRIPS 512UL  /* ACCEL_D3D_STRIPS: triangles that share an edge with the one before go out as triangle strips (v10.236) */
-#define VX_F_BORDER 2048UL  /* ACCEL_D3D_BORDER: D3DTADDRESS_BORDER with BORDERCOLOR (v10.304; 0 clamps as before) */
-#define VX_F_UNITMIP 4096UL
-#define VX_F_TEXBLT 8192UL  /* ACCEL_D3D_TEXBLT: a video-memory texture in the desktop's format as a 2D source or destination of the HAL's Blt (v10.304; 0 = DirectDraw's own code, as before) */ /* ACCEL_D3D_UNITMIP: mip chains on texture units 1 and 2 (v10.304; 0 = level 0 as before) */
-#define VX_F_DXTCHAIN 16384UL /* ACCEL_D3D_DXTCHAIN: a DXT mip chain's levels copied where the sampler reads them, after level 0 at their row size (v10.310) */
-#define VX_F_SUBMITN 1024UL /* ACCEL_D3D_SUBMITN: a DrawPrimitives2 call's draw packets to ring 0 several at a time (v10.276) */
-#define VX_F_CUBEMIP 32768UL /* ACCEL_D3D_CUBEMIP: a cube map's mip chain when its faces share the level layout (v10.317) */
-#define VX_F_VOLUME 65536UL  /* ACCEL_D3D_VOLUME: 3D textures (packet layout 3, v10.317; only the OpenGL ICD makes them) */
-#define VX_F_FASTPL 131072UL /* ACCEL_D3D_FASTPL: points and lines inside the viewport straight from the vertex buffer (v10.317) */
-#define VX_F_UNIT3D 262144UL /* ACCEL_D3D_UNIT3D: a cube map or a 3D texture with other units, or on unit 1 or 2 (v10.321) */
 uint32_t vx_d3d_flush(vx_d3d_context *c,const vx_d3d_services *sv,uint32_t *completed);
 extern uint32_t vx_d3d_batched;
-extern uint32_t vx_d3d_feat;
+/* .892 (CRITIQUE_R16B_890 R10-353): vx_d3d_feat gone (always all on) */
 int vx_d3d_compose(const vx_d3d_context *,int,vx_d3d_xp *,uint32_t *);
 int vx_d3d_program(const vx_d3d_context *,int,uint32_t *);
 uint32_t vx_d3d_unsupported_why(const vx_d3d_context *);
@@ -153,6 +155,7 @@ extern uint32_t vx_d3d_prepack,vx_d3d_pre_stat[2],vx_d3d_ft[32],vx_d3d_ftprof,vv
 extern uint32_t vx_d3d_tss_seen[4],vx_d3d_addr_ring[16][2],vx_d3d_addr_count,vx_d3d_dp2_calls;
 /* v10.239: the OpenGL ICD's entries (vx_d3d_core.c) */
 void vx_d3d_gl_begin(const uint8_t *vb,uint32_t stride,uint32_t fvf);
+extern uint32_t vx_d3d_gl_noflip; /* .837 (L1) */
 void vx_d3d_gl_count(uint32_t n); /* v10.330: the store's vertex count (indices are checked against it) */
 /* v10.490: the ICD's SSE pass's 1/16-grid x y words for the store's vertices (vx_d3d_core.c); _get: those named now (0 when none) */
 void vx_d3d_gl_presnap(const uint32_t *xy,uint32_t n,uint32_t mode,const uint8_t *base);
@@ -169,13 +172,15 @@ void vx_d3d_gl_drop(void); /* v10.288 */
 extern uint32_t vx_d3d_vhist[6],vx_d3d_cut[10],vx_d3d_cut_tag; /* v10.363: diagnostics */
 uint32_t vx_d3d_gl_fan(vx_d3d_context *c,const vx_d3d_services *sv,const uint32_t *v,uint32_t n,int quads); /* .505: a polygon or fan's strips (quads: a b d c each) in one call */
 void vx_d3d_gl_plan_begin(int same); /* .506: a draw begins; same: its store's window vertices are the last draw's (ACCEL_OPENGL_PLAN) */
-extern uint32_t vx_d3d_gl_plan,vx_d3d_plan_stat[3],vx_d3d_ix_fan;
+extern uint32_t vx_d3d_plan_stat[3],vx_d3d_ix_fan;
 void vx_d3d_gl_runstart(void); /* .503: a triangle-list run begins (the store's kept words and checks start again) */
-extern uint32_t vx_d3d_gl_gllist,vx_d3d_gl_glwords,vx_d3d_gw[4]; /* .503: ACCEL_OPENGL_GLLIST, ACCEL_OPENGL_GLWORDS; [0] vertices from the recipe (GLWORDS), [2] triangles through the run loop (GLLIST) */
+extern uint32_t vx_d3d_gw[4]; /* .503: ACCEL_OPENGL_GLLIST, ACCEL_OPENGL_GLWORDS; [0] vertices from the recipe (GLWORDS), [2] triangles through the run loop (GLLIST) */
 void vx_d3d_gl_unjoin(void); /* v10.360: before each polygon or line from Mesa's clipper (its new vertices reuse slots) */
 uint32_t vx_d3d_gl_clear(vx_d3d_context *c,const vx_d3d_services *sv,uint32_t flags,uint32_t color,double z,uint32_t stencil,const vx3dn_rect *r);
 int vx_d3d_supported(const vx_d3d_context *c);
 int vx_d3d_supported_unbound(const vx_d3d_context *c); /* .649 */
-uint32_t vx_d3d_draw_primitive(vx_d3d_context *,const vx_d3d_input *,
- const vx_d3d_services *,uint32_t,const uint16_t *,uint32_t);
+/* .816: vx_d3d_draw_primitive deleted */
+#include "vx_spd880.h" /* .880: the speed items' live switches (in a header of their own: tests/dx8_host.c takes them without the core's header) */
+vx_d3d_block *vx_d3d_blk(uint32_t i); /* .852 (36j): pool entry i (the DirectX 8 layer's recording slot) */
+int vx_d3d_blk_mine(const vx_d3d_context *c,uint32_t i); /* 1: entry i is a block of c */
 #endif

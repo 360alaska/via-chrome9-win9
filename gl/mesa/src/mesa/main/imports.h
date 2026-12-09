@@ -361,10 +361,9 @@ long iround(float f);
  * one, a slow call: 2 in each lit vertex's specular and spot lookups, 1 in each exponential fog factor): f rounded to an integer by the
  * 1.5 * 2^23 sum (in whatever rounding mode the FPU has), then put back by one when that went past f. |f| < 2^22, else (and NaN) the plain
  * cast. ACCEL_OPENGL_FASTINT = 0: the plain cast. */
-extern int _mesa_vx855_fastint;
 static INLINE int vx_itrunc(float f)
 {
-   if (_mesa_vx855_fastint && f > -4194304.0F && f < 4194304.0F) {
+   if (f > -4194304.0F && f < 4194304.0F) {
       union { float f; int i; } u;
       int k;
       u.f = f + 12582912.0F;
@@ -379,7 +378,6 @@ static INLINE int vx_itrunc(float f)
  * fsqrt and fdiv (Lattice's lighting, a positional light and a local viewer: three square roots and four divisions a vertex). Only for
  * x in 1e-30 .. 1e30 (no SSE exception can come of it but inexact); else, and with ACCEL_OPENGL_RSQRT 0 or no SSE, the x87 as before. */
 extern int _mesa_vx855_rsqrt;
-extern int _mesa_vx855_lightfast; /* v10.485 */
 extern const float _mesa_vx855_rk[2]; /* 0.5, 3.0 */
 #if defined(__WATCOMC__) && defined(__386__)
 void vx855_rsq_sse(float *x, const float *k);
@@ -428,7 +426,7 @@ static INLINE float vx_recipf(float x) { return 1.0F / x; }
 /* the same for a double (the spot lookup's): from its float, then set right against the double itself */
 static INLINE int vx_itruncd(double x)
 {
-   if (_mesa_vx855_fastint && x > -4194304.0 && x < 4194304.0) {
+   if (x > -4194304.0 && x < 4194304.0) {
       int k = vx_itrunc((float) x);
       if (x >= 0.0) { if ((double) k > x) k--; else if ((double) (k + 1) <= x) k++; }
       else { if ((double) k < x) k++; else if ((double) (k - 1) >= x) k--; }

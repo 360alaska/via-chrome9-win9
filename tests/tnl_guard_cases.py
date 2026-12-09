@@ -36,7 +36,7 @@ def packets(sc,gb,persp=0,proj=0):
  ON('vx_d3d_tn_dense_on').value=1;ON('vx_d3d_tn_soa_on').value=1;ON('vx_d3d_tn_fastix').value=1
  ON('vx_d3d_gband').value=gb;ON('vx3dn_gband').value=gb
  t=B();t.setUp()
- for n,v in [('vx_d3d_feat',T.ALLF),('vx_d3d_tnl',1),('vx_d3d_prepack',1),('vx_d3d_ixpass',1),('vx_d3d_indexed',1)]:ON(n).value=v
+ for n,v in [('vx_d3d_tnl',1),('vx_d3d_prepack',1),('vx_d3d_ixpass',1),('vx_d3d_indexed',1)]:ON(n).value=v
  t._stages([(7,4,2,0,2,2,0,0)],spec=1)
  if proj:t.context.state.tss[0][24]=0x103 # .701: a projected set (u v q in the record): plain packets (.703: with VX3DN_EXT_GUARD)
  GB=(C.c_uint32*2).in_dll(lib,'vx_d3d_gbs');gb0=(GB[0],GB[1])

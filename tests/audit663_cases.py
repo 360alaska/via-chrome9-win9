@@ -20,7 +20,7 @@ I4=m4(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1)
 PRE=T.cmd(28,1,struct.pack('<4I',0,0,64,64))+T.cmd(36,3,struct.pack('<I',1)+I4+struct.pack('<I',2)+I4+struct.pack('<I',3)+I4)
 def mk(tnl=1):
  t=B();t.setUp()
- for n,v in [('vx_d3d_feat',T.ALLF),('vx_d3d_tnl',tnl),('vx_d3d_prepack',1),('vx_d3d_ixpass',1),('vx_d3d_indexed',1)]:ON(n).value=v
+ for n,v in [('vx_d3d_tnl',tnl),('vx_d3d_prepack',1),('vx_d3d_ixpass',1),('vx_d3d_indexed',1)]:ON(n).value=v
  t._stages([(0,1,2,0,1,2,0,0)]);return t
 def outv(t):
  """every packet vertex as (x, y, z, diffuse, specular)"""

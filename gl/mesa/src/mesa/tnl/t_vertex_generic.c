@@ -107,7 +107,7 @@ static INLINE void insert_3f_viewport_2( const struct tnl_clipspace_attr *a, GLu
    
    out[0] = vp[0] * in[0] + vp[12];
    out[1] = vp[5] * in[1] + vp[13];
-   out[2] = vp[10] * in[2] + vp[14];
+   out[2] = vp[14];
 }
 
 static INLINE void insert_3f_viewport_1( const struct tnl_clipspace_attr *a, GLubyte *v,
@@ -882,9 +882,9 @@ EMIT2(insert_3f_viewport_3, insert_4ub_4f_bgra_4, emit_viewport3_bgra4)
 EMIT2(insert_3f_3, insert_4ub_4f_rgba_4, emit_xyz3_rgba4)
 EMIT2(insert_4f_viewport_4, insert_4ub_4f_bgra_4, emit_viewport4_bgra4) /* VX855 v10.323: the ICD's untextured layout (position, colour) */
 /* VX855 v10.481 (board, Lattice's profile: Mesa's generic emit and its per-attribute calls 11.8% of the drawing thread): the ICD's layouts
- * with fog and the secondary colour (position, colour, [secondary], [fog], [one 2D texture set]) as whole-vertex loops; _tnl_vx855_emit
- * = 0 (ACCEL_OPENGL_EMIT 0) leaves them to the generic emit as before */
-int _tnl_vx855_emit = 1;
+ * with fog and the secondary colour (position, colour, [secondary], [fog], [one 2D texture set]) as whole-vertex loops
+ */
+/* (.894 R10-368a: EMIT fixed on, the variable gone) */
 #define VX855_SET(P, S) \
 EMIT3(P, insert_4ub_4f_bgra_4, insert_1ub_1f_1, emit_vx##S##_fog) \
 EMIT3(P, insert_4ub_4f_bgra_4, insert_3ub_3f_bgr_3, emit_vx##S##_spec3) \
@@ -1001,7 +1001,7 @@ void _tnl_generate_hardwired_emit( GLcontext *ctx )
    }
 
    /* VX855 v10.481: the ICD's fog and secondary-colour layouts (the position of size 4 or 3) */
-   if (!func && _tnl_vx855_emit && vtx->attr_count >= 3 && vtx->attr_count <= 5 &&
+   if (!func && vtx->attr_count >= 3 && vtx->attr_count <= 5 &&
        (vtx->attr[0].emit == insert_4f_viewport_4 || vtx->attr[0].emit == insert_4f_viewport_3) &&
        vtx->attr[1].emit == insert_4ub_4f_bgra_4) {
       const tnl_emit_func *t = vtx->attr[0].emit == insert_4f_viewport_4 ? vx855_set4 : vx855_set3;

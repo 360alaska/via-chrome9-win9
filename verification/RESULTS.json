@@ -4,17 +4,17 @@
     "format": "NE",
     "expected_windows": "4.0",
     "segments": 2,
-    "exports": 50,
+    "exports": 52,
     "imports": [
       "KERNEL",
       "DIBENG"
     ],
-    "relocations": 117
+    "relocations": 116
   },
   "le": {
     "format": "LE",
     "objects": 2,
-    "internal_fixups": 8536,
+    "internal_fixups": 9376,
     "device_id": "4333",
     "device_name": "VX85598",
     "ddb_ordinal": 1,
@@ -39,6 +39,7 @@
       "VXOVKEY",
       "VXOVKEYON",
       "VX_D3D_CrashStats",
+      "VX_D3D_FpuNote",
       "VX_D3D_LastPid",
       "VX_D3D_QueryDraws",
       "VX_D3D_QueryEvents",
@@ -46,6 +47,7 @@
       "VX_D3D_QueryLegacy",
       "VX_D3D_QueryPhases",
       "VX_D3D_QueryProfile",
+      "VX_D3D_QueryShaders",
       "VX_D3D_QuerySlow",
       "VX_D3D_QuerySlowIo",
       "VX_D3D_QuerySlowOps",
@@ -56,6 +58,7 @@
       "VX_D3D_Record",
       "VX_D3D_RecordFrame",
       "VX_D3D_TestSet",
+      "VX_D3D_VsQuad",
       "VX_DD_Present",
       "VX_DD_QueryBltSigs",
       "VX_DD_QueryBlts",
@@ -87,10 +90,10 @@
           "CloseHandle",
           "CreateEventA",
           "CreateFileA",
+          "CreateMutexA",
           "CreateThread",
           "DeleteCriticalSection",
           "DeviceIoControl",
-          "DisableThreadLibraryCalls",
           "EnterCriticalSection",
           "ExitProcess",
           "ExitThread",
@@ -101,6 +104,7 @@
           "GetCommandLineW",
           "GetCurrentProcessId",
           "GetCurrentThreadId",
+          "GetEnvironmentVariableA",
           "GetExitCodeProcess",
           "GetFileType",
           "GetLastError",
@@ -109,11 +113,14 @@
           "GetModuleHandleA",
           "GetOEMCP",
           "GetProcAddress",
+          "GetProcessHeap",
           "GetStdHandle",
           "GetTickCount",
           "GetVersion",
           "GlobalAlloc",
           "GlobalFree",
+          "HeapAlloc",
+          "HeapFree",
           "InitializeCriticalSection",
           "InterlockedDecrement",
           "InterlockedExchange",
@@ -124,7 +131,9 @@
           "LoadLibraryA",
           "MultiByteToWideChar",
           "OpenProcess",
+          "ReleaseMutex",
           "ResumeThread",
+          "RtlUnwind",
           "SetConsoleCtrlHandler",
           "SetEnvironmentVariableA",
           "SetFilePointer",
@@ -140,6 +149,7 @@
           "VirtualAlloc",
           "VirtualFree",
           "VirtualQuery",
+          "WaitForSingleObject",
           "WriteFile"
         ]
       }
@@ -439,6 +449,7 @@
           "GetOEMCP",
           "GetProcAddress",
           "GetStdHandle",
+          "GetSystemDirectoryA",
           "GetTickCount",
           "GetVersion",
           "IsBadCodePtr",
@@ -529,7 +540,7 @@
     }
   },
   "engine": {
-    "passed": 1275,
+    "passed": 1272,
     "cases": [
       "16bpp fill 0 0",
       "16bpp fill 0 1f",
@@ -1614,7 +1625,6 @@
       "8bpp line rejected: colour key flag",
       "8bpp line rejected: fixed colour flag",
       "8bpp ACCEL_LINE_MIN keeps short lines on the CPU, long ones native, force overrides",
-      "8bpp ACCEL_LINES=0 turns the line op off",
       "8bpp styled and transparent line requests are refused (the DIB engine draws them)",
       "16bpp line (2, 3, 60, 3): DIBENG tie rule, end point not drawn, with and without a clip rectangle",
       "16bpp line (60, 5, 2, 5): DIBENG tie rule, end point not drawn, with and without a clip rectangle",
@@ -1656,7 +1666,6 @@
       "16bpp line rejected: colour key flag",
       "16bpp line rejected: fixed colour flag",
       "16bpp ACCEL_LINE_MIN keeps short lines on the CPU, long ones native, force overrides",
-      "16bpp ACCEL_LINES=0 turns the line op off",
       "16bpp styled and transparent line requests are refused (the DIB engine draws them)",
       "32bpp line (2, 3, 60, 3): DIBENG tie rule, end point not drawn, with and without a clip rectangle",
       "32bpp line (60, 5, 2, 5): DIBENG tie rule, end point not drawn, with and without a clip rectangle",
@@ -1698,7 +1707,6 @@
       "32bpp line rejected: colour key flag",
       "32bpp line rejected: fixed colour flag",
       "32bpp ACCEL_LINE_MIN keeps short lines on the CPU, long ones native, force overrides",
-      "32bpp ACCEL_LINES=0 turns the line op off",
       "32bpp styled and transparent line requests are refused (the DIB engine draws them)",
       "timeout: fired XOR not replayed; future access fenced; the cursor exclusion is released (v10.139)",
       "stuck: fired XOR not replayed; future access fenced; the cursor exclusion is released (v10.139)",
@@ -1809,7 +1817,7 @@
     ]
   },
   "frontend": {
-    "passed": 220,
+    "passed": 233,
     "cases": [
       "16bpp solid brush: dp32FgColor holds the raw COLORREF 00682070, the engine gets the converted pixel 68EC from BrushBits (v10.67f)",
       "16bpp solid brush whose first two realized pixels disagree is declined (v10.67g sanity check)",
@@ -1911,126 +1919,139 @@
       "Win16 fault binding passes the device and driver words as selector:offset (the VxD maps each selector itself)",
       "QUERYESCSUPPORT advertises the DirectDraw HAL version",
       "DCICOMMAND allocates shared context and names the shipped callback DLL",
-      "8bpp Output: a solid R2_COPYPEN line is one engine line with the pen colour, the end point and the major length",
+      "8bpp Output: a long solid R2_COPYPEN segment is one engine line with the pen colour, the end point and the major length; no cursor call with the hardware cursor",
       "8bpp Output: R2_NOTCOPYPEN draws the inverted pen colour",
       "8bpp Output: R2_BLACK draws colour 0",
-      "8bpp Output: every other raster operation (XOR, NOT, AND, OR, WHITE, ...) goes to DIBENG unchanged",
-      "8bpp Output: a three-point polyline is two engine segments",
-      "8bpp Output: segments the engine declines wait and are drawn by DIBENG as one polyline from the same points",
-      "8bpp Output: a styled pen with a background mode that is neither opaque nor transparent stays with DIBENG",
-      "8bpp Output: a 3-pixel closing segment is not offered to the engine and goes to DIBENG as a two-point polyline from the right point",
-      "8bpp Output: a short leading segment waits and is drawn by DIBENG, the long one goes to the engine",
-      "8bpp Output: a polyline of short segments (an Arc or Ellipse outline) is one DIBENG call and never visits the VxD",
+      "8bpp Output: R2_XORPEN (pen XOR screen) and R2_NOT (.804: every bit inverted) are drawn by the CPU whatever the length, never by the engine",
+      "8bpp Output: every other raster operation (AND, OR, WHITE, ...) goes to DIBENG unchanged",
+      "8bpp Output: a three-point polyline of long segments is two engine lines",
+      "8bpp Output: segments the engine declines are drawn by the CPU (the same pixels), not handed to DIBENG",
+      "8bpp Output: a 3-pixel closing segment is drawn by the CPU, the long one before it by the engine",
+      "8bpp Output: a short leading segment is drawn by the CPU, the long one goes to the engine",
+      "8bpp Output: a polyline of short segments (an Arc or Ellipse outline) is drawn by the CPU in one call: no VxD call, no DIBENG call",
       "8bpp Output: styled pens go to DIBENG whole",
       "8bpp Output: an end point off the screen stays with DIBENG",
       "8bpp Output: a zero-length segment stays with DIBENG",
       "8bpp Output: other styles (scan lines) are passed through",
       "8bpp Output: the clip rectangle goes to the engine as a clip",
+      "8bpp Output: short segments that leave the clip rectangle: the CPU draws their visible run only",
       "8bpp Output: an empty clip rectangle stays with DIBENG",
-      "8bpp Output: a lost engine disables the GDI device and the line is not replayed",
-      "16bpp Output: a solid R2_COPYPEN line is one engine line with the pen colour, the end point and the major length",
+      "8bpp Output: an engine lost during a polyline fences the device (BUSY, disabled), is not asked again, and the call ends there: no CPU write into video memory the engine may still use (.888, R10-277)",
+      "8bpp Output with ACCEL_CPULINE off: the polyline goes to DIBENG whole, from the same points",
+      "8bpp Output with the software cursor drawn: the VxD excludes the polyline's bounding rectangle (right and bottom exclusive) around the CPU drawing",
+      "16bpp Output: a long solid R2_COPYPEN segment is one engine line with the pen colour, the end point and the major length; no cursor call with the hardware cursor",
       "16bpp Output: R2_NOTCOPYPEN draws the inverted pen colour",
       "16bpp Output: R2_BLACK draws colour 0",
-      "16bpp Output: every other raster operation (XOR, NOT, AND, OR, WHITE, ...) goes to DIBENG unchanged",
-      "16bpp Output: a three-point polyline is two engine segments",
-      "16bpp Output: segments the engine declines wait and are drawn by DIBENG as one polyline from the same points",
-      "16bpp Output: a styled pen with a background mode that is neither opaque nor transparent stays with DIBENG",
-      "16bpp Output: a 3-pixel closing segment is not offered to the engine and goes to DIBENG as a two-point polyline from the right point",
-      "16bpp Output: a short leading segment waits and is drawn by DIBENG, the long one goes to the engine",
-      "16bpp Output: a polyline of short segments (an Arc or Ellipse outline) is one DIBENG call and never visits the VxD",
+      "16bpp Output: R2_XORPEN (pen XOR screen) and R2_NOT (.804: every bit inverted) are drawn by the CPU whatever the length, never by the engine",
+      "16bpp Output: every other raster operation (AND, OR, WHITE, ...) goes to DIBENG unchanged",
+      "16bpp Output: a three-point polyline of long segments is two engine lines",
+      "16bpp Output: segments the engine declines are drawn by the CPU (the same pixels), not handed to DIBENG",
+      "16bpp Output: a 3-pixel closing segment is drawn by the CPU, the long one before it by the engine",
+      "16bpp Output: a short leading segment is drawn by the CPU, the long one goes to the engine",
+      "16bpp Output: a polyline of short segments (an Arc or Ellipse outline) is drawn by the CPU in one call: no VxD call, no DIBENG call",
       "16bpp Output: styled pens go to DIBENG whole",
       "16bpp Output: an end point off the screen stays with DIBENG",
       "16bpp Output: a zero-length segment stays with DIBENG",
       "16bpp Output: other styles (scan lines) are passed through",
       "16bpp Output: the clip rectangle goes to the engine as a clip",
+      "16bpp Output: short segments that leave the clip rectangle: the CPU draws their visible run only",
       "16bpp Output: an empty clip rectangle stays with DIBENG",
-      "16bpp Output: a lost engine disables the GDI device and the line is not replayed",
-      "32bpp Output: a solid R2_COPYPEN line is one engine line with the pen colour, the end point and the major length",
+      "16bpp Output: an engine lost during a polyline fences the device (BUSY, disabled), is not asked again, and the call ends there: no CPU write into video memory the engine may still use (.888, R10-277)",
+      "16bpp Output with ACCEL_CPULINE off: the polyline goes to DIBENG whole, from the same points",
+      "16bpp Output with the software cursor drawn: the VxD excludes the polyline's bounding rectangle (right and bottom exclusive) around the CPU drawing",
+      "32bpp Output: a long solid R2_COPYPEN segment is one engine line with the pen colour, the end point and the major length; no cursor call with the hardware cursor",
       "32bpp Output: R2_NOTCOPYPEN draws the inverted pen colour",
       "32bpp Output: R2_BLACK draws colour 0",
-      "32bpp Output: every other raster operation (XOR, NOT, AND, OR, WHITE, ...) goes to DIBENG unchanged",
-      "32bpp Output: a three-point polyline is two engine segments",
-      "32bpp Output: segments the engine declines wait and are drawn by DIBENG as one polyline from the same points",
-      "32bpp Output: a styled pen with a background mode that is neither opaque nor transparent stays with DIBENG",
-      "32bpp Output: a 3-pixel closing segment is not offered to the engine and goes to DIBENG as a two-point polyline from the right point",
-      "32bpp Output: a short leading segment waits and is drawn by DIBENG, the long one goes to the engine",
-      "32bpp Output: a polyline of short segments (an Arc or Ellipse outline) is one DIBENG call and never visits the VxD",
+      "32bpp Output: R2_XORPEN (pen XOR screen) and R2_NOT (.804: every bit inverted) are drawn by the CPU whatever the length, never by the engine",
+      "32bpp Output: every other raster operation (AND, OR, WHITE, ...) goes to DIBENG unchanged",
+      "32bpp Output: a three-point polyline of long segments is two engine lines",
+      "32bpp Output: segments the engine declines are drawn by the CPU (the same pixels), not handed to DIBENG",
+      "32bpp Output: a 3-pixel closing segment is drawn by the CPU, the long one before it by the engine",
+      "32bpp Output: a short leading segment is drawn by the CPU, the long one goes to the engine",
+      "32bpp Output: a polyline of short segments (an Arc or Ellipse outline) is drawn by the CPU in one call: no VxD call, no DIBENG call",
       "32bpp Output: styled pens go to DIBENG whole",
       "32bpp Output: an end point off the screen stays with DIBENG",
       "32bpp Output: a zero-length segment stays with DIBENG",
       "32bpp Output: other styles (scan lines) are passed through",
       "32bpp Output: the clip rectangle goes to the engine as a clip",
+      "32bpp Output: short segments that leave the clip rectangle: the CPU draws their visible run only",
       "32bpp Output: an empty clip rectangle stays with DIBENG",
-      "32bpp Output: a lost engine disables the GDI device and the line is not replayed",
-      "FastBorder is forwarded to DIBENG with its arguments intact and, when capture is on, recorded as tag 1 with the first 20 stack words; every register is restored",
-      "StrBlt is forwarded to DIBENG with its arguments intact and, when capture is on, recorded as tag 2 with the first 20 stack words; every register is restored",
-      "DIBTODEVICE_FWD is forwarded to DIBENG with its arguments intact and, when capture is on, recorded as tag 3 with the first 20 stack words; every register is restored",
-      "STRETCHDIBITS_FWD is forwarded to DIBENG with its arguments intact and, when capture is on, recorded as tag 4 with the first 20 stack words; every register is restored",
-      "ScanLR is forwarded to DIBENG with its arguments intact and, when capture is on, recorded as tag 5 with the first 20 stack words; every register is restored",
-      "Pixel is forwarded to DIBENG with its arguments intact and, when capture is on, recorded as tag 6 with the first 20 stack words; every register is restored",
-      "the raw capture keeps 16 slots and counts the calls it drops",
-      "the capture escape returns an Output call that went to DIBENG (style, point count, first point, pen fields, Rop2) and the raw FastBorder arguments",
-      "the capture escape stop switches the raw capture off",
-      "StretchDIBits 2x 24-bit bottom-up: the engine request carries the destination origin, factors 2 and 2, the whole source rectangle, the visible rectangle, the DIB bits linear address, stride, depth, height and byte length; the call returns the number of source scan lines and DIBENG is not called",
-      "StretchDIBits 3x 32-bit top-down: factor 3, stride W*4, top-down flag, visible rectangle clamped to the 64x48 screen",
-      "StretchDIBits 555 source rectangle 3,2 10x7 2x: the source rows are counted from the bottom (start row 13-2-7 = 4), whatever the direction of the DIB",
+      "32bpp Output: an engine lost during a polyline fences the device (BUSY, disabled), is not asked again, and the call ends there: no CPU write into video memory the engine may still use (.888, R10-277)",
+      "32bpp Output with ACCEL_CPULINE off: the polyline goes to DIBENG whole, from the same points",
+      "32bpp Output with the software cursor drawn: the VxD excludes the polyline's bounding rectangle (right and bottom exclusive) around the CPU drawing",
+      "FastBorder is forwarded to DIBENG with its arguments intact (.900A: a plain jump, the capture gone)",
+      "StrBlt is forwarded to DIBENG with its arguments intact (.900A: a plain jump, the capture gone)",
+      "DIBTODEVICE_FWD is forwarded to DIBENG with its arguments intact (.900A: a plain jump, the capture gone)",
+      "STRETCHDIBITS_FWD is forwarded to DIBENG with its arguments intact (.900A: a plain jump, the capture gone)",
+      "ScanLR is forwarded to DIBENG with its arguments intact (.900A: a plain jump, the capture gone)",
+      "Pixel is forwarded to DIBENG with its arguments intact (.900A: a plain jump, the capture gone)",
+      "the call capture's words are gone from the DRV (.900A, S166)",
+      "the escape refuses VXH_ARM_CALLS (4): no capture to arm (.900A)",
+      "StretchDIBits 2x 24-bit bottom-up into 16bpp: drawn by the CPU (5-6-5 truncation), every source pixel 2x2, the visible rectangle excluded from the cursor; the call returns the number of source scan lines; DIBENG and the VxD are not called",
+      "StretchDIBits 3x 32-bit top-down: rows from the top of the buffer, the picture clamped to the 64x48 screen",
+      "StretchDIBits 555 source rectangle 3,2 10x7 2x: the source rows are counted from the bottom (start row 13-2-7 = 4); enlarged, green keeps its low bit",
       "StretchDIBits top-down DIB with a source rectangle (or a partial bitmap: StartScan/cLines reach the DDI as such a rectangle): stays with DIBENG, only whole top-down bitmaps are taken",
-      "StretchDIBits: the clip rectangle narrows the visible rectangle (right and bottom exclusive)",
+      "StretchDIBits: the clip rectangle narrows what is drawn and what is read (right and bottom exclusive)",
       "StretchDIBits: a clip rectangle larger than the destination changes nothing",
       "StretchDIBits 2x on a small source",
-      "StretchDIBits anisotropic 3x2: the factors go through unchanged for the VxD to class",
-      "StretchDIBits 8-bit source: the request carries the colour table (biClrUsed 40 entries as 0x00RRGGBB dwords, the other 216 zero), pal_n 40, stride and byte length for 8 bits a pixel",
-      "StretchDIBits 8-bit source with biClrUsed 0: all 256 colour table entries are passed",
-      "StretchDIBits 8-bit top-down whole bitmap is taken",
-      "StretchDIBits 8-bit source with a translation table (index colours): stays with DIBENG",
-      "StretchDIBits 8-bit source with biClrUsed over 256: stays with DIBENG",
-      "StretchDIBits 8-bit source with a compression code that is neither RLE8 nor 0 (BITFIELDS): stays with DIBENG",
-      "StretchDIBits 8-bit source with RLE8 without biSizeImage: stays with DIBENG",
-      "StretchDIBits 8-bit source with RLE4 compression on an 8-bit bitmap: stays with DIBENG",
-      "StretchDIBits 8-bit source with RLE8 top-down: stays with DIBENG",
-      "StretchDIBits 4-bit source at 32bpp: src_bits 4, stride in bytes of 4 bits a pixel, 16 colour table entries (biClrUsed 0 = all), the rest zero",
-      "StretchDIBits 4-bit source with biClrUsed 9: nine table entries",
-      "StretchDIBits 1-bit source at 32bpp: src_bits 1, stride 4 bytes, two table entries",
-      "StretchDIBits 1-bit top-down whole bitmap is taken",
-      "StretchDIBits 4-bit top-down with a source rectangle stays with DIBENG (as every top-down sub-rectangle)",
-      "StretchDIBits RLE8 source at 32bpp: flag 4, src_stride = src_width = the width, src_bytes = biSizeImage, the colour table of the header",
-      "StretchDIBits RLE4 source at 32bpp: flag 4, src_bits 4, width and stream length as for RLE8",
-      "StretchDIBits 4-bit with biClrUsed 17: stays with DIBENG",
-      "StretchDIBits 1-bit with biClrUsed 3: stays with DIBENG",
-      "StretchDIBits 1-bit with a translation table: stays with DIBENG",
-      "StretchDIBits 4-bit RLE8 mismatch: stays with DIBENG",
-      "StretchDIBits 1-bit with any compression: stays with DIBENG",
-      "StretchDIBits RLE8 bigger than the decode buffer (4096 x 100): stays with DIBENG",
-      "StretchDIBits RLE8 with a stream over 16 MB: stays with DIBENG",
-      "StretchDIBits 8-bit source at 16bpp: not sent to the VxD (DIBENG draws palette sources as fast)",
-      "StretchDIBits 4-bit source at 16bpp: not sent to the VxD (DIBENG draws palette sources as fast)",
-      "StretchDIBits 1-bit source at 16bpp: not sent to the VxD (DIBENG draws palette sources as fast)",
-      "StretchDIBits RLE8 source at 16bpp: not sent to the VxD (DIBENG draws palette sources as fast)",
-      "StretchDIBits RLE4 source at 16bpp: not sent to the VxD (DIBENG draws palette sources as fast)",
-      "StretchDIBits stays with DIBENG when: fGet set (read the screen into a DIB), ROP other than SRCCOPY, destination not a multiple of the source (21 -> 40), destination height not a multiple, negative destination width (mirror), negative destination height (mirror), BI_BITFIELDS / compressed source, 4-bit source, two planes, source rectangle past the right edge, source rectangle past the top, empty source width, no bits, no info, clip leaves nothing, destination entirely off the right edge, not the screen device",
-      "StretchDIBits stays with DIBENG when the device is not in video memory or is flagged busy",
-      "StretchDIBits stays with DIBENG when acceleration is disabled (wEnabled 0), and works again when it is back",
-      "StretchDIBits: when the VxD declines (class not enabled, size, 3D busy...) the call is forwarded to DIBENG with its arguments, return value from DIBENG",
-      "StretchDIBits: a lost engine answer disables the GDI device, sets BUSY, and the call is not handed to DIBENG (v10.330, review #73)",
-      "StretchDIBits 1:1 (a top-down bitmap reaches the driver this way) is sent to the VxD with factors 1 and 1",
+      "StretchDIBits anisotropic 3x2",
+      "StretchDIBits 1:1 (a top-down bitmap reaches the driver this way)",
       "StretchDIBits 1:1 top-down with a source rectangle stays with DIBENG",
-      "StretchDIBits with a negative destination x: the signed origin goes to the VxD and the visible rectangle starts at 0",
+      "StretchDIBits with a negative destination x: drawn from the screen's edge, the first source pixel cut",
       "StretchDIBits with a negative destination y likewise",
-      "DibToDevice (SetDIBitsToDevice and bottom-up 1:1 StretchDIBits): the whole bitmap at X,Y with the clip rectangle as the visible rectangle goes to the VxD as a 1:1 request; the call returns cScans",
-      "DibToDevice with a negative X (a source rectangle drawn at the left edge): signed origin, visible rectangle from the clip",
+      "StretchDIBits 555 1:1 into 16bpp: green's new low bit is 0",
+      ".804: a 5-5-5 BI_BITFIELDS source is the 5-5-5 source",
+      ".804: a 32-bit BI_BITFIELDS source with the 8-8-8 masks is the 32-bit source",
+      "StretchDIBits 8-bit source at 16bpp: left to DIBENG (it draws palette sources as fast, with its own rounding)",
+      "StretchDIBits 4-bit source at 16bpp: left to DIBENG (it draws palette sources as fast, with its own rounding)",
+      "StretchDIBits 1-bit source at 16bpp: left to DIBENG (it draws palette sources as fast, with its own rounding)",
+      "StretchDIBits RLE8 source at 16bpp: left to DIBENG (it draws palette sources as fast, with its own rounding)",
+      "StretchDIBits RLE4 source at 16bpp: left to DIBENG (it draws palette sources as fast, with its own rounding)",
+      "StretchDIBits 5-6-5 source at 16bpp (the screen's own format): left to DIBENG",
+      "StretchDIBits stays with DIBENG, the screen and the cursor untouched, when: fGet set (read the screen into a DIB), ROP other than SRCCOPY (a 24-bit source is not the screen's format), destination not a multiple of the source (21 -> 40), destination height not a multiple, negative destination width (mirror), negative destination height (mirror), 24-bit BI_BITFIELDS, 16-bit BI_BITFIELDS with masks that are neither 5-5-5 nor 5-6-5, 32-bit BI_BITFIELDS with other masks, two planes, a header size under 40, source rectangle past the right edge, source rectangle past the top, empty source width, no bits, no info, clip leaves nothing, destination entirely off the right edge, not the screen device, a bitmap 4097 wide",
+      "StretchDIBits stays with DIBENG when the device is not in video memory, is flagged busy, or is a 5-5-5 screen",
+      ".804B: StretchDIBits stays with DIBENG when the screen has no bits selector or no positive pitch",
+      "StretchDIBits stays with DIBENG when the driver is disabled (wEnabled 0), and is drawn again when it is back",
+      "StretchDIBits with the VxD's asynchronous-command bit set in wEnabled (v10.425) is still drawn (the command is settled first: OP 1136)",
+      ".804: the live path mask: with bit 64 clear StretchDIBits goes to DIBENG, with it set again it is drawn",
+      "DibToDevice: the whole bottom-up bitmap at X,Y, the clip rectangle doing the cropping: drawn by the CPU; the call returns cScans",
+      "DibToDevice with a negative X (a source rectangle drawn at the left edge)",
       "DibToDevice without a clip rectangle: the picture clamped to the screen",
       "DibToDevice running off the screen: clamped to 64x48",
-      "DibToDevice stays with DIBENG when: iScan not 0, cScans not the height, top-down bitmap, BITFIELDS 24-bit, 4-bit, no bits, no info, 565 BITFIELDS into a 16bpp screen, clip leaves nothing",
-      "DibToDevice: when the VxD declines the call is forwarded to DIBENG with its arguments and DIBENG answers",
-      "DibToDevice: a lost engine disables the GDI device, sets BUSY and the call is not handed to DIBENG (v10.330, review #74)",
-      "StretchDIBits at a 32bpp desktop: the request carries bpp 32",
-      "StretchDIBits at 32bpp with a 5-6-5 BITFIELDS source: flagged as 565",
-      "StretchDIBits at 32bpp with BITFIELDS masks other than 5-6-5 stays with DIBENG",
-      "DibToDevice at 32bpp with a 565 bitmap goes to the VxD flagged as 565",
-      ".532: StretchDIBits with a V4 or V5 BITFIELDS header reads the masks inside the header (5-6-5 there: the VxD; the bytes after it do not count); a header size between 40 and 52 stays with DIBENG",
-      "DibToDevice of a 1-bit bitmap at 32bpp goes to the VxD 1:1 with its colour table size",
-      "DibToDevice of a 4-bit bitmap at 32bpp goes to the VxD 1:1 with its colour table size",
-      "DibToDevice of a 4-bit bitmap at 16bpp stays with DIBENG"
+      "DibToDevice stays with DIBENG when: iScan not 0, cScans not the height, cScans 0, top-down bitmap, BITFIELDS 24-bit, 4-bit at 16bpp, no bits, no info, 565 BITFIELDS into a 16bpp screen, clip leaves nothing",
+      "StretchDIBits 24-bit into 32bpp: the three bytes, the top byte 0",
+      "StretchDIBits 5-5-5 into 32bpp: each 5-bit value v becomes (v<<3)|(7 when odd)",
+      "StretchDIBits 5-6-5 BITFIELDS into 32bpp: green (v<<2)|(3 when odd)",
+      ".804: StretchDIBits at 32bpp with 5-5-5 BITFIELDS masks is drawn as 5-5-5 (.803 left it to DIBENG)",
+      "StretchDIBits at 32bpp with BITFIELDS masks that are neither 5-5-5 nor 5-6-5 stays with DIBENG",
+      "StretchDIBits 32-bit into 32bpp stays with DIBENG (as fast there)",
+      ".532: a V4 or V5 BITFIELDS header's masks are the ones inside the header (the bytes after it do not count); a header size between 40 and 52 stays with DIBENG",
+      "StretchDIBits 8-bit into 32bpp: the colour table of the header (biClrUsed 40 entries); an index past the table is 0",
+      "StretchDIBits 8-bit with biClrUsed 0: all 256 entries",
+      "StretchDIBits 8-bit top-down whole bitmap is taken",
+      "StretchDIBits 4-bit into 32bpp (16 entries, and biClrUsed 9 from an odd first column)",
+      "StretchDIBits 1-bit into 32bpp: bottom-up, top-down whole, and from a column inside a byte",
+      "StretchDIBits 4-bit top-down with a source rectangle stays with DIBENG (as every top-down sub-rectangle)",
+      "StretchDIBits RLE8 into 32bpp: a stream that covers every pixel once is decoded a row at a time and drawn (1:1, 2x clipped, a source rectangle)",
+      "StretchDIBits RLE8: a stream with a delta, without its end, with a short row, without or over the size limit is checked whole first and left to DIBENG with nothing drawn",
+      "StretchDIBits RLE4 into 32bpp: a stream that covers every pixel once is decoded a row at a time and drawn (1:1, 2x clipped, a source rectangle)",
+      "StretchDIBits RLE4: a stream with a delta, without its end, with a short row, without or over the size limit is checked whole first and left to DIBENG with nothing drawn",
+      "StretchDIBits palette source with a translation table (index colours): stays with DIBENG",
+      "StretchDIBits palette source with biClrUsed over 256: stays with DIBENG",
+      "StretchDIBits palette source with BITFIELDS on an 8-bit bitmap: stays with DIBENG",
+      "StretchDIBits palette source with RLE8 without biSizeImage: stays with DIBENG",
+      "StretchDIBits palette source with RLE4 compression on an 8-bit bitmap: stays with DIBENG",
+      "StretchDIBits palette source with RLE8 top-down: stays with DIBENG",
+      "StretchDIBits palette source with 4-bit with biClrUsed 17: stays with DIBENG",
+      "StretchDIBits palette source with 1-bit with biClrUsed 3: stays with DIBENG",
+      "StretchDIBits palette source with 1-bit with a translation table: stays with DIBENG",
+      "StretchDIBits palette source with 4-bit RLE8 mismatch: stays with DIBENG",
+      "StretchDIBits palette source with 1-bit with any compression: stays with DIBENG",
+      "DibToDevice at 32bpp with a 5-6-5 bitmap is drawn as 5-6-5",
+      "DibToDevice of a 1-bit bitmap at 32bpp is drawn 1:1 from its colour table",
+      "DibToDevice of a 4-bit bitmap at 32bpp is drawn 1:1 from its colour table",
+      "DibToDevice of a 4-bit bitmap at 16bpp stays with DIBENG",
+      ".806B: the source rows are read (first byte, a byte every 4 KB, the last byte) before the cursor is excluded and the first pixel is written"
     ]
   },
   "flip": {
@@ -2039,8 +2060,8 @@
       "16bpp calibration takes the known unit and makes no BIOS call",
       "16bpp flip programs CR0C/0D/34 and waits for the blank",
       "16bpp direct flips make no BIOS call",
-      "16bpp .555 (ACCEL_FLIP_TEAR 0): a NOVSYNC flip is the one-frame flip (the chip takes the address at the blank: the old front is guarded until then)",
-      "16bpp .696: a NOVSYNC flip (ACCEL_FLIP_TEAR 1) is written at once with CR32 bit 0 (real-time flipping), no blank wait; a vsync flip after it clears the bit and waits",
+      "16bpp .555 (IGA2 mirroring; .850: the tear switch gone): a NOVSYNC flip is the one-frame flip (the chip takes the address at the blank: the old front is guarded until then)",
+      "16bpp .696: a NOVSYNC flip (IGA1 alone) is written at once with CR32 bit 0 (real-time flipping), no blank wait; a vsync flip after it clears the bit and waits",
       "16bpp dword aligned offsets are accepted",
       "16bpp misaligned or out-of-memory flip targets are refused without touching the CRTC",
       "16bpp flip interval 3 waits for three blanks",
@@ -2077,8 +2098,8 @@
       "32bpp calibration takes the known unit and makes no BIOS call",
       "32bpp flip programs CR0C/0D/34 and waits for the blank",
       "32bpp direct flips make no BIOS call",
-      "32bpp .555 (ACCEL_FLIP_TEAR 0): a NOVSYNC flip is the one-frame flip (the chip takes the address at the blank: the old front is guarded until then)",
-      "32bpp .696: a NOVSYNC flip (ACCEL_FLIP_TEAR 1) is written at once with CR32 bit 0 (real-time flipping), no blank wait; a vsync flip after it clears the bit and waits",
+      "32bpp .555 (IGA2 mirroring; .850: the tear switch gone): a NOVSYNC flip is the one-frame flip (the chip takes the address at the blank: the old front is guarded until then)",
+      "32bpp .696: a NOVSYNC flip (IGA1 alone) is written at once with CR32 bit 0 (real-time flipping), no blank wait; a vsync flip after it clears the bit and waits",
       "32bpp dword aligned offsets are accepted",
       "32bpp misaligned or out-of-memory flip targets are refused without touching the CRTC",
       "32bpp flip interval 3 waits for three blanks",
@@ -2117,11 +2138,13 @@
     ]
   },
   "directdraw": {
-    "passed": 252,
+    "passed": 263,
     "cases": [
       "16bpp HAL initialization and callback pointer",
       "16bpp DirectDraw primary Lock/Unlock excludes and restores cursor",
       "16bpp primary Lock/Unlock bracket kept by surface (.657)",
+      "16bpp .863: a read-only texture Lock's Unlock does not strobe (68e)",
+      "16bpp .863: a texture Unlock is one VxD call (action 6)",
       "16bpp .706: a primary destroyed while locked closes its cursor bracket",
       "16bpp CanCreate rejects texture/overlay/z-buffer requests and leaves system-memory surfaces to the runtime",
       "16bpp CanCreate accepts flip chains when the VxD verified flipping",
@@ -2145,7 +2168,6 @@
       "16bpp DirectDraw ROP AA (destination unchanged) is handled with no command",
       "16bpp DirectDraw pattern ROP goes back to the runtime before any command",
       "16bpp DirectDraw pattern fill ROP goes back to the runtime before any command",
-      "16bpp DirectDraw ROP with a clip list goes back to the runtime before any command",
       "16bpp DirectDraw ROP with a source key goes back to the runtime before any command",
       "16bpp DirectDraw ROP with extra high bits goes back to the runtime before any command",
       "16bpp reject unsupported flags 3000000 before command",
@@ -2158,7 +2180,7 @@
       "16bpp CPU fallback source override matches the engine model",
       "16bpp CPU fallback destination override matches the engine model",
       "16bpp CPU fallback clip list copy matches the engine model",
-      "16bpp DirectDraw ROP declined by the engine goes back to the runtime, nothing drawn on the CPU",
+      "16bpp review: a ROP declined by the engine, or through a clip list, is done on the CPU as the engine would",
       "16bpp CPU fallback clip list fill matches the engine model",
       "16bpp CPU fallback overlapping self copy matches the engine model",
       "16bpp small DirectDraw fill under the size threshold is finished on the CPU",
@@ -2166,6 +2188,8 @@
       "32bpp HAL initialization and callback pointer",
       "32bpp DirectDraw primary Lock/Unlock excludes and restores cursor",
       "32bpp primary Lock/Unlock bracket kept by surface (.657)",
+      "32bpp .863: a read-only texture Lock's Unlock does not strobe (68e)",
+      "32bpp .863: a texture Unlock is one VxD call (action 6)",
       "32bpp .706: a primary destroyed while locked closes its cursor bracket",
       "32bpp CanCreate rejects texture/overlay/z-buffer requests and leaves system-memory surfaces to the runtime",
       "32bpp CanCreate accepts flip chains when the VxD verified flipping",
@@ -2190,7 +2214,6 @@
       "32bpp DirectDraw ROP AA (destination unchanged) is handled with no command",
       "32bpp DirectDraw pattern ROP goes back to the runtime before any command",
       "32bpp DirectDraw pattern fill ROP goes back to the runtime before any command",
-      "32bpp DirectDraw ROP with a clip list goes back to the runtime before any command",
       "32bpp DirectDraw ROP with a source key goes back to the runtime before any command",
       "32bpp DirectDraw ROP with extra high bits goes back to the runtime before any command",
       "32bpp reject unsupported flags 3000000 before command",
@@ -2203,7 +2226,7 @@
       "32bpp CPU fallback source override matches the engine model",
       "32bpp CPU fallback destination override matches the engine model",
       "32bpp CPU fallback clip list copy matches the engine model",
-      "32bpp DirectDraw ROP declined by the engine goes back to the runtime, nothing drawn on the CPU",
+      "32bpp review: a ROP declined by the engine, or through a clip list, is done on the CPU as the engine would",
       "32bpp CPU fallback clip list fill matches the engine model",
       "32bpp CPU fallback overlapping self copy matches the engine model",
       "32bpp small DirectDraw fill under the size threshold is finished on the CPU",
@@ -2370,16 +2393,26 @@
       "32bpp DriverInit registers the four palette callbacks at every depth",
       "32bpp CanCreate pixel formats: only the desktop depth is accepted",
       "32bpp CreatePalette is left to the runtime (software palette)",
-      "v10.473: the Blts counted by kind (colour fill, copy) and destination, the copies by their source, the pixels; cleared on request; v10.474: the CPU blits, the Blts by signature (flags, caps, sizes, one surface or two), a repeat counted under its kind"
+      "v10.473: the Blts counted by kind (colour fill, copy) and destination, the copies by their source, the pixels; cleared on request; v10.474: the CPU blits, the Blts by signature (flags, caps, sizes, one surface or two), a repeat counted under its kind",
+      "review: UpdateOverlay without DDOVER_SHOW keeps a hidden overlay hidden and a shown one shown (VXO_UPDATE showed it)",
+      "review: SetColorKey(DDCKEY_SRCOVERLAY) is accepted (was DDERR_UNSUPPORTED with DDCKEYCAPS_SRCOVERLAY advertised)",
+      "review: a 360x270 YUY2 overlay and a 1680x1050x16 2D back buffer get 256-byte multiple blocks (they left the next blocks 64 bytes off)",
+      "review: Flip answered DDERR_WASSTILLDRAWING is not counted as a frame (VX_DD_QueryFrames, the recorder)",
+      "review: WaitForVerticalBlank, GetVerticalBlankStatus and GetScanLine do not wait for the 3D engine (each retired it)",
+      "R10-418 gate 4: DriverInit lists the VxD's 15 low-resolution modes once each, with its pitch, PALETTIZED at 8 bits and the 16 / 32-bit masks",
+      ".900CC: without room for the scan-out buffers (no reserved top known) DriverInit lists none of the low-resolution modes",
+      ".900G (R10-431): a low-resolution mode is listed only when its own buffers (sized for its shown mode and depth) fit with 8 MB left",
+      "R10-418 gate 4: with no low-resolution mode in the VxD none of them is listed"
     ]
   },
   "cache": {
-    "passed": 4,
+    "passed": 5,
     "cases": [
       "cache report: MTRR service answers (called, version, status, base, size, option) are carried through",
       "cache report: CPUID vendor, signature and feature bits are decoded from the CPUID registers",
       "cache report: MTRR capability, range count and PAT registers are read when CPUID reports MSR, MTRR and PAT",
-      "cache report: framebuffer address, mapping size and the page-table entries of the sampled pages are reported"
+      "cache report: framebuffer address, mapping size and the page-table entries of the sampled pages are reported",
+      ".843: a page whose table read failed is reported as failed (FFFFFFFF), not as a PTE of 0"
     ]
   },
   "eight": {
@@ -2402,7 +2435,7 @@
     ]
   },
   "v1073": {
-    "passed": 29,
+    "passed": 26,
     "cases": [
       "GDI binding query: bound, enabled, not busy; the ordinary flags are untouched",
       "GDI binding query reports the DRV enabled word reading 0",
@@ -2410,28 +2443,25 @@
       "a GDI request that reaches the VxD while the enabled word is 0 is counted; DirectDraw requests are not",
       "the query leaves the engine settings alone",
       "register window read returns the dword, refuses an offset past the window and a misaligned one",
-      "16bpp scan sample reads line 100 from bits 31:16, gate off by default",
-      "16bpp scan sample reports the SCANLINE gate",
+      "16bpp scan sample reads line 100 from bits 31:16, word 4 reserved 0 (.885 R10-213); default",
       "16bpp a sample taken during the blank is reported as blank, not as a line",
       "16bpp a counter outside the picture is reported after four tries",
       "16bpp an unreadable window means the counter is unavailable",
-      "32bpp scan sample reads line 100 from bits 31:16, gate off by default",
-      "32bpp scan sample reports the SCANLINE gate",
+      "32bpp scan sample reads line 100 from bits 31:16, word 4 reserved 0 (.885 R10-213); default",
       "32bpp a sample taken during the blank is reported as blank, not as a line",
       "32bpp a counter outside the picture is reported after four tries",
       "32bpp an unreadable window means the counter is unavailable",
-      "16bpp GetScanLine is not offered while the registry gate is off",
-      "16bpp GetScanLine is offered when SCANLINE=1 and the counter answers",
+      "16bpp GetScanLine is offered when the counter answers",
       "16bpp GetScanLine returns the line",
       "16bpp GetScanLine during the blank returns VERTICALBLANKINPROGRESS",
       "16bpp an unreadable counter keeps GetScanLine out of the callback table",
-      "32bpp GetScanLine is not offered while the registry gate is off",
-      "32bpp GetScanLine is offered when SCANLINE=1 and the counter answers",
+      "32bpp GetScanLine is offered when the counter answers",
       "32bpp GetScanLine returns the line",
       "32bpp GetScanLine during the blank returns VERTICALBLANKINPROGRESS",
       "32bpp an unreadable counter keeps GetScanLine out of the callback table",
       "a surface at 24 MB is accepted with 64 MB of video memory and refused with 16 MB",
-      "VX_FB_LIMIT is 64 MiB",
+      "VX_FB_LIMIT is 512 MiB (.817: all the video memory the host bridge reports)",
+      ".818B: a frame buffer window above 0xDFFFFFFF (the VX900s) passes the PCI check (64 MB of room needed), and the mapping and video memory stop at 4 GB",
       "v10.74 DDCAPS2_WIDESURFACES is set after every other dwCaps2 assignment"
     ]
   },
@@ -2466,25 +2496,25 @@
       "8bpp copies in all overlap directions match the model",
       "8bpp clipped fills and copies, source and destination colour key match the model",
       "8bpp mono pattern operations are not sent to the engine (the colour pattern fill from video memory is: v10.77)",
-      "ACCEL_8BPP=0 keeps 8bpp off the engine; 16 and 32bpp are not affected by it",
+      "8, 16 and 32bpp fills go to the engine (ACCEL_8BPP removed in .880)",
       "8bpp offscreen fill works; a surface that does not fit its own descriptor is rejected",
-      "DRV sends 8bpp solid-brush fills and copies to the VxD"
+      "DRV sends 8bpp solid-brush fills and copies to the VxD (.804: vx_screen, vx_fill_build; the behaviour itself: tests/gdi_dib and frontend.py)"
     ]
   },
   "v10105": {
-    "passed": 34,
+    "passed": 35,
     "cases": [
       "8bpp hardware cursor set 1: start-up registers as OpenChrome writes them for the VX855, 64x64 ARGB image (opaque where AND is 0, transparent where AND is 1 and XOR 0, the rest of the 64x64 clear), cursor still off",
       "8bpp hardware cursor set 1: the first move shows it, later moves only change the position",
-      "8bpp hardware cursor set 1: a negative position becomes 0 with an origin offset (even pixels, as OpenChrome)",
+      "8bpp hardware cursor set 1: a negative position: an even origin offset (OpenChrome), an odd one exact through the position 1 (.888 R10-254: -5, -7 give origin 6, 8 at 1, 1)",
       "8bpp hardware cursor: hide clears only the enable bit; the counters report moves, shape loads and hides",
       "16bpp hardware cursor set 1: start-up registers as OpenChrome writes them for the VX855, 64x64 ARGB image (opaque where AND is 0, transparent where AND is 1 and XOR 0, the rest of the 64x64 clear), cursor still off",
       "16bpp hardware cursor set 1: the first move shows it, later moves only change the position",
-      "16bpp hardware cursor set 1: a negative position becomes 0 with an origin offset (even pixels, as OpenChrome)",
+      "16bpp hardware cursor set 1: a negative position: an even origin offset (OpenChrome), an odd one exact through the position 1 (.888 R10-254: -5, -7 give origin 6, 8 at 1, 1)",
       "16bpp hardware cursor: hide clears only the enable bit; the counters report moves, shape loads and hides",
       "32bpp hardware cursor set 1: start-up registers as OpenChrome writes them for the VX855, 64x64 ARGB image (opaque where AND is 0, transparent where AND is 1 and XOR 0, the rest of the 64x64 clear), cursor still off",
       "32bpp hardware cursor set 1: the first move shows it, later moves only change the position",
-      "32bpp hardware cursor set 1: a negative position becomes 0 with an origin offset (even pixels, as OpenChrome)",
+      "32bpp hardware cursor set 1: a negative position: an even origin offset (OpenChrome), an odd one exact through the position 1 (.888 R10-254: -5, -7 give origin 6, 8 at 1, 1)",
       "32bpp hardware cursor: hide clears only the enable bit; the counters report moves, shape loads and hides",
       "hardware cursor set 2 (the second display): its own registers, none of set 1 touched",
       "a shape with an inverting pixel (AND 1, XOR not 0) is left to the software cursor: no register written, move refused",
@@ -2504,16 +2534,17 @@
       "the registry reset puts the live mode back to ACCEL_HWCURSOR",
       "switching the mode off while the cursor is shown hides it and refuses further moves until a shape is loaded",
       "16bpp a flip while the engine is lost is refused (VXF_LOST) and the display address is not written",
-      "16bpp returning to the desktop (reset) still works while the engine is lost",
+      "16bpp returning to the desktop (reset) while the engine is lost: start 0 written, answered LOST (.885 R10-218: the HAL keeps the chain)",
       "32bpp a flip while the engine is lost is refused (VXF_LOST) and the display address is not written",
-      "32bpp returning to the desktop (reset) still works while the engine is lost",
-      "control: the same flip on a healthy engine succeeds"
+      "32bpp returning to the desktop (reset) while the engine is lost: start 0 written, answered LOST (.885 R10-218: the HAL keeps the chain)",
+      "control: a flip on a healthy engine succeeds (.880, R10-97: to a back buffer past the primary; 0x4000 lies inside it and is refused)",
+      ".880 (R10-97): a flip to an offset inside the primary (not the primary itself) is refused"
     ]
   },
   "v10106": {
-    "passed": 133,
+    "passed": 122,
     "cases": [
-      "overlay off (ACCEL_OVERLAY 0): an update is refused and no register is written",
+      ".880 (R10-130): the overlay is on from the start, its mask fixed at 961 (register set 1, HQV, planar, colour key, BOB): no switch",
       "16bpp YUY2 overlay 1:1: start address, stride, window, QWORDs per line, source height and width count, FIFO, V1 control (enable, expire, colour space sign, YUV422) and the fire bit, as OpenChrome programs the V1 unit",
       "32bpp YUY2 overlay 1:1: start address, stride, window, QWORDs per line, source height and width count, FIFO, V1 control (enable, expire, colour space sign, YUV422) and the fire bit, as OpenChrome programs the V1 unit",
       "2x enlargement: horizontal zoom 0x400, vertical 0x1FF, both interpolations on, fetch and width count follow the source size",
@@ -2521,31 +2552,26 @@
       "32bpp destination colour key: 24-bit key to both key registers (bit 30 set), compose selects video where the key matches",
       ".603: 16bpp colour key: the 5-6-5 pixel value itself, on the three chips, with or without the old key bits in the mask",
       "an update without a key switches the key off again",
-      "left edge clipped: the source starts at the proportional column (rounded down to 8 pixels in the address), window starts at 0",
+      "left edge clipped: the source starts at the proportional column rounded UP to the V1's 8 pixels (column 50 -> 56, 112 bytes), the window moved in by the 6 dropped columns x 2 (starts at 12) so the picture stays in place (.900A, CRITIQUE_R17C R10-394; before, the address was rounded down and 3 columns from left of the clip showed)",
       "right edge clipped: window ends at the screen edge, fetch and width count use the visible part",
       "top edge clipped: the start address moves down by the proportional number of rows",
       "bottom edge clipped: window ends at the last line, source height shrinks",
       "a destination completely off the screen hides the overlay (result 2)",
       "shrinking in either direction is refused (reason 8)",
       "more than 16x is refused (reason 9)",
-      "RGB surfaces and unknown formats are refused unless mask bit 6 allows them (reason 3)",
+      ".880: RGB goes to the HQV (the mask has it): refused only without the HQV block (8); an unknown format is refused (3)",
       "a pitch that is not a multiple of 16 or is out of range, an unaligned address: refused (reason 6)",
       "a source rectangle outside the surface or empty is refused (reason 5)",
       "an empty destination is refused (reason 7)",
       "v10.130: an 8bpp desktop takes the overlay; the destination key is the palette index in bits 7:0 (0x220 = 0x400000AB for index AB), the YUY2 stride stays the video's own",
       "a refused update after a shown overlay hides it (the old picture is not left on the screen)",
       "flip: all three buffer addresses take the new address, the other registers are programmed again identically",
-      "flip (mask bit 5): all three buffer addresses take the new address, no odd bit",
       "move: the window follows with the same size",
       "hide: the enable bit and nothing else of V1 control clears, FIFO as OpenChrome leaves it, committed with the fire bit",
       "flip and move while hidden only remember the new values; a new update shows the overlay again",
       "flip or move before any update is refused (reason 11)",
-      "a V1 command that never loads (fire bit stays set) refuses the update (reason 10); only the hide registers are written, no picture parameters",
-      "live control sets the mask",
-      "switching the mask off hides a shown overlay",
-      "the registry reset puts the live mask back to ACCEL_OVERLAY",
-      "mask 2 (second display): V1 on the second display bit",
-      "mask bit 3: the width count is the width, not width - 1",
+      ".873 (CRITIQUE_R10_869_U2 R10-27): a V1 command that never loads (fire bit stays set): the update answers busy (3, reason 10) and writes nothing, the overlay still on (VXO_R_ON 1; it was refused and hidden before)",
+      ".880 (R10-130): the live 0xF8000000 mask control is gone: the mask stays 961 and the overlay stays on",
       "VX2D_ovl_hide (mode set, DOS box, exit) hides the overlay and a later flip does not show it",
       "HQV shrink 320x240 to 160x120: source and three output buffers, strides, new-style horizontal (0x90001FE6) and vertical (0x90001FDE) scale controls, filter, V1 control with the HQV swap bit, HQV control (YUV422, triple buffer, first flip), source and destination data offsets, as OpenChrome programs this chip family",
       ".583: the same shrink on the VX800: source data offsets at 0x380-0x38C, line and fetch count in 0x3E0 (639 bytes, 240 lines), none of the VX855-only registers written; scale, buffers and control as the VX855",
@@ -2565,19 +2591,16 @@
       "shrinking by more than 4 uses the fourth-to-eighth setting",
       "shrinking by more than 32 is refused (reason 8)",
       "without the HQV buffer block (small video memory) shrinking and RGB are refused (reason 8)",
-      "source key, bob and planar surfaces are refused unless their mask bits are set (reasons 12, 13, 3)",
       "a source that does not fit one HQV buffer is refused (reason 14)",
       "source key is not combined with RGB or the HQV (12), bob is not combined with RGB (13)",
       "interleaved bob with a shrink goes through the HQV with frame to field and field to frame set, top field first",
       "each flip of an HQV bob overlay plays the other field (0x3D0 bit 5) and keeps the field conversion bits",
+      ".862 (66c): an HQV bob flip refused as busy (3) writes no source and keeps the field; the next flip toggles it from there",
       "bob of a field source through the HQV (planar): field to frame only; the vertical scale uses the doubled height (480 lines into 480: no vertical scaling needed beyond the doubling)",
-      "constant alpha: 0x210 = 0x80000 | factor<<8 (DirectFB sequence), 0x8FF00 (opaque) without it, 0xFF00 when hidden",
-      "constant alpha clears 0x298 bit 20 (V1 on top, hardware result), plain update and hide set it again",
-      "constant alpha writes no alpha window; probe REGW with the fire flag fires the V1 update",
       "a plain update and a hide clear the chroma key (0x228, 0x22C), or the keyed colour stays see-through",
-      "probe commands (mask bit 2048): register write and read in 0x200..0x3FC, refused (16) outside it and without the mask bit",
       "QUERY returns the reason of the last refused request (15 after a refused alpha update), 0 when nothing was refused",
       "alpha is refused (15) and 0x210 is not touched without mask bit 10",
+      ".880 (R10-130): the register probe commands (6, 7) are gone: refused as unknown (98), no register written",
       "YV12 1:1: the HQV takes the Y plane and an NV12 chroma plane (YUV420 control, doubled V1 and destination strides, chroma stride), V1 reads packed YUV from the HQV buffers; works with only the planar mask bit",
       "YV12 chroma interleaved into NV12: U (second plane) first, then V (first plane), per pair",
       "I420 swaps the order of the pairs (U is the first plane)",
@@ -2594,15 +2617,14 @@
       "each flip of a bob overlay toggles the odd field bit in the first buffer address",
       "v10.115: a bob flip with VXO_FLD_ODD/VXO_FLD_EVEN shows that field (repeatable), without either flag it toggles",
       "v10.115: HQV bob flip with an explicit field sets 0x3D0 bit 5 to that field",
-      "HAL with ACCEL_OVERLAY off: no UpdateOverlay or SetOverlayPosition callback is offered",
       "16bpp HAL with ACCEL_OVERLAY set: UpdateOverlay, SetOverlayPosition and DestroySurface are offered",
       "16bpp CanCreate accepts a YUY2 overlay surface and an overlay flip chain",
-      "16bpp CanCreate refuses RGB565 without mask bit 2, other pixel formats, odd and over-wide surfaces",
+      "16bpp (.880) CanCreate takes RGB565 (the fixed mask has the HQV), refuses, other pixel formats, odd and over-wide surfaces",
       "16bpp CanCreate keeps refusing overlay + z-buffer/texture/primary combinations",
       "16bpp CreateSurface gives overlay surfaces a 32-byte aligned 16-bit pitch",
       "16bpp UpdateOverlay: surface address, rectangles and the destination colour key from the primary surface reach the V1 registers",
       "16bpp UpdateOverlay with KEYDESTOVERRIDE takes the key from the effects structure",
-      "16bpp UpdateOverlay refuses source key, alpha, auto flip and bob flags",
+      "16bpp UpdateOverlay refuses alpha and auto flip flags",
       "16bpp UpdateOverlay refuses mirror/deinterlace effects",
       "16bpp UpdateOverlay shrink request is reported as an error",
       "16bpp Flip on an overlay surface changes the overlay start address, not the display",
@@ -2615,12 +2637,12 @@
       "16bpp SetColorKey DDCKEY_DESTOVERLAY is accepted",
       "32bpp HAL with ACCEL_OVERLAY set: UpdateOverlay, SetOverlayPosition and DestroySurface are offered",
       "32bpp CanCreate accepts a YUY2 overlay surface and an overlay flip chain",
-      "32bpp CanCreate refuses RGB565 without mask bit 2, other pixel formats, odd and over-wide surfaces",
+      "32bpp (.880) CanCreate takes RGB565 (the fixed mask has the HQV), refuses, other pixel formats, odd and over-wide surfaces",
       "32bpp CanCreate keeps refusing overlay + z-buffer/texture/primary combinations",
       "32bpp CreateSurface gives overlay surfaces a 32-byte aligned 16-bit pitch",
       "32bpp UpdateOverlay: surface address, rectangles and the destination colour key from the primary surface reach the V1 registers",
       "32bpp UpdateOverlay with KEYDESTOVERRIDE takes the key from the effects structure",
-      "32bpp UpdateOverlay refuses source key, alpha, auto flip and bob flags",
+      "32bpp UpdateOverlay refuses alpha and auto flip flags",
       "32bpp UpdateOverlay refuses mirror/deinterlace effects",
       "32bpp UpdateOverlay shrink request is reported as an error",
       "32bpp Flip on an overlay surface changes the overlay start address, not the display",
@@ -2633,7 +2655,6 @@
       "32bpp SetColorKey DDCKEY_DESTOVERLAY is accepted",
       "HAL CanCreate: YV12, I420 and IYUV overlay surfaces are accepted with mask bit 7 (an odd height or another FourCC is not)",
       "HAL CanCreate: RGB565, RGB555 and XRGB8888 overlay surfaces are accepted with mask bit 6",
-      "HAL CanCreate: YV12 is refused when only mask bit 0 is set",
       "HAL CreateSurface of a YV12 overlay: Y pitch rounded to 32 and a block request of the whole 4:2:0 size",
       "HAL UpdateOverlay with a source key override: the YUY2 key pixel (Y0 U Y1 V) becomes the 24-bit Y U V key",
       "HAL UpdateOverlay with DDOVER_BOB, and with DDOVER_BOB | DDOVER_INTERLEAVED, sets the bob request flags",
@@ -2642,22 +2663,16 @@
       "HAL UpdateOverlay of an RGB565 surface goes through the HQV",
       "HAL: an overlay surface without a pixel format (the desktop RGB32 format on a 32 bit desktop) is taken as RGB32: UpdateOverlay through the HQV, CreateSurface pitch w*4",
       "HAL UpdateOverlay with a destination smaller than the source shrinks through the HQV",
-      "HAL UpdateOverlay with DDOVER_ALPHASRCCONSTOVERRIDE: the constant is scaled from its bit depth to 0..255 and goes to 0x210",
+      ".880 (R10-130): HAL UpdateOverlay with DDOVER_ALPHASRCCONSTOVERRIDE is refused (the constant alpha path is gone)",
       "alpha and auto flip stay refused",
-      "SetColorKey DDCKEY_DESTOVERLAY is refused while the overlay is off",
       "v10.319 (audit V3): an overlay update whose reply buffer is its request buffer programs the overlay as with separate buffers"
     ]
   },
   "v10116": {
-    "passed": 149,
+    "passed": 139,
     "cases": [
-      "16bpp XF_MONO 37x9 at 5,7 from column 3: 1 bits fg, 0 bits bg, nothing else touched (box padded to 32 pixels and clipped)",
-      "16bpp XF_MONO 64x3 at 0,0 from column 0: 1 bits fg, 0 bits bg, nothing else touched (box padded to 32 pixels and clipped)",
-      "16bpp XF_MONO 20x6 at 40,2 from column 5: 1 bits fg, 0 bits bg, nothing else touched (box padded to 32 pixels and clipped)",
-      "16bpp XF_MONO 14x8 at 50,40 from column 7: 1 bits fg, 0 bits bg, nothing else touched (box padded to 32 pixels and clipped)",
-      "16bpp XF_MONO 1x1 at 1,1 from column 1: 1 bits fg, 0 bits bg, nothing else touched (box padded to 32 pixels and clipped)",
-      "16bpp XF_MONO with a ROP other than SRCCOPY is handed back untouched",
-      "16bpp XF_MONO below ACCEL_MONO_MIN is handed back (reason 9)",
+      "16bpp op 1 (XF_MONO, deleted in .885) is handed back untouched as an unknown op",
+      "16bpp op 3 (XF_TEXT, deleted in .885) is handed back untouched as an unknown op",
       "16bpp XF_STAGE colour rop 88: staging block then the engine ROP copy, every pixel as the ROP3 gives",
       "16bpp XF_STAGE colour rop 88 (rows going up in memory): staging block then the engine ROP copy, every pixel as the ROP3 gives",
       "16bpp XF_STAGE colour rop 66: staging block then the engine ROP copy, every pixel as the ROP3 gives",
@@ -2686,13 +2701,8 @@
       "16bpp XF_STAGE refuses a ROP without a source",
       "16bpp XF_STAGE refuses a pattern ROP without the fixed colour (reason 14)",
       "16bpp XF_STAGE without a staging block is handed back (reason 13)",
-      "32bpp XF_MONO 37x9 at 5,7 from column 3: 1 bits fg, 0 bits bg, nothing else touched (box padded to 32 pixels and clipped)",
-      "32bpp XF_MONO 64x3 at 0,0 from column 0: 1 bits fg, 0 bits bg, nothing else touched (box padded to 32 pixels and clipped)",
-      "32bpp XF_MONO 20x6 at 40,2 from column 5: 1 bits fg, 0 bits bg, nothing else touched (box padded to 32 pixels and clipped)",
-      "32bpp XF_MONO 14x8 at 50,40 from column 7: 1 bits fg, 0 bits bg, nothing else touched (box padded to 32 pixels and clipped)",
-      "32bpp XF_MONO 1x1 at 1,1 from column 1: 1 bits fg, 0 bits bg, nothing else touched (box padded to 32 pixels and clipped)",
-      "32bpp XF_MONO with a ROP other than SRCCOPY is handed back untouched",
-      "32bpp XF_MONO below ACCEL_MONO_MIN is handed back (reason 9)",
+      "32bpp op 1 (XF_MONO, deleted in .885) is handed back untouched as an unknown op",
+      "32bpp op 3 (XF_TEXT, deleted in .885) is handed back untouched as an unknown op",
       "32bpp XF_STAGE colour rop 88: staging block then the engine ROP copy, every pixel as the ROP3 gives",
       "32bpp XF_STAGE colour rop 88 (rows going up in memory): staging block then the engine ROP copy, every pixel as the ROP3 gives",
       "32bpp XF_STAGE colour rop 66: staging block then the engine ROP copy, every pixel as the ROP3 gives",
@@ -2781,20 +2791,20 @@
       "v10.251: a refused shape turns the shown cursor off",
       "v10.252: after the unit loses its registers, invalidate + set + move programs the image address and enables it again",
       "VX2D_xfer(NULL): handed back, nothing written, critical section balanced",
-      "16bpp XF_MONO strides INT32_MIN, INT32_MAX and +-65537 are refused untouched; a negative stride in range still draws",
-      "32bpp XF_MONO strides INT32_MIN, INT32_MAX and +-65537 are refused untouched; a negative stride in range still draws",
-      "16bpp DRV BitBlt SRCCOPY from a 1-bit GDI bitmap: XF_MONO with 1 bits = background colour, 0 bits = text colour, the bitmap's linear address, stride and rectangle",
+      "16bpp XF_STAGE (1-bit) strides INT32_MIN, INT32_MAX and +-65537 are refused untouched; a negative stride in range still draws (.885: XF_STAGE, XF_MONO gone)",
+      "32bpp XF_STAGE (1-bit) strides INT32_MIN, INT32_MAX and +-65537 are refused untouched; a negative stride in range still draws (.885: XF_STAGE, XF_MONO gone)",
+      "16bpp DRV BitBlt SRCCOPY from a 1-bit GDI bitmap: DIBENG's (.885 U104: XF_MONO deleted), no request sent",
+      "16bpp DRV BitBlt SRCAND from a 1-bit GDI bitmap: XF_STAGE with 1 bits = background colour, 0 bits = text colour, the bitmap's linear address, stride and rectangle",
       "16bpp DRV BitBlt: a mono blit the VxD hands back goes to DIBENG",
-      "16bpp DRV BitBlt SRCAND from a 1-bit bitmap: XF_STAGE",
       "16bpp DRV BitBlt NOTSRCCOPY from a 1-bit bitmap (no screen read): DIBENG",
       "16bpp DRV BitBlt SRCINVERT from a DIB engine bitmap of the screen's depth: XF_STAGE at the bitmap's address with its (negative) row delta",
       "16bpp DRV BitBlt SRCCOPY of a colour bitmap stays with DIBENG (it writes as fast as the CPU can)",
       "16bpp DRV BitBlt from a 5-5-5 bitmap onto the 5-6-5 screen stays with DIBENG",
       "16bpp DRV Output OS_SCANLINES with R2_XORPEN: one XF_SPANS call, the segments clipped to the screen, the brush as a PATINVERT fill template",
       "16bpp DRV Output OS_SCANLINES with R2_COPYPEN stays with DIBENG",
-      "32bpp DRV BitBlt SRCCOPY from a 1-bit GDI bitmap: XF_MONO with 1 bits = background colour, 0 bits = text colour, the bitmap's linear address, stride and rectangle",
+      "32bpp DRV BitBlt SRCCOPY from a 1-bit GDI bitmap: DIBENG's (.885 U104: XF_MONO deleted), no request sent",
+      "32bpp DRV BitBlt SRCAND from a 1-bit GDI bitmap: XF_STAGE with 1 bits = background colour, 0 bits = text colour, the bitmap's linear address, stride and rectangle",
       "32bpp DRV BitBlt: a mono blit the VxD hands back goes to DIBENG",
-      "32bpp DRV BitBlt SRCAND from a 1-bit bitmap: XF_STAGE",
       "32bpp DRV BitBlt NOTSRCCOPY from a 1-bit bitmap (no screen read): DIBENG",
       "32bpp DRV BitBlt SRCINVERT from a DIB engine bitmap of the screen's depth: XF_STAGE at the bitmap's address with its (negative) row delta",
       "32bpp DRV BitBlt SRCCOPY of a colour bitmap stays with DIBENG (it writes as fast as the CPU can)",
@@ -2809,17 +2819,17 @@
       "8bpp clipped colour pattern fill matches the model (offsets come from the unclipped rectangle corner)",
       "8bpp colour pattern fill with a ROP that does not use the pattern is rejected",
       "8bpp without a reserved block the colour fill is declined, with it accepted",
-      "8bpp ACCEL_COLORBRUSH=0 turns the colour fill off and leaves the mono fill alone (16 and 32bpp)",
+      "8bpp the colour fill and the mono fill both go to the engine (ACCEL_COLORBRUSH removed in .880)",
       "16bpp colour pattern fill: pixels match the screen-anchored model for 8 positions and ROPs F0 and 5A, block bytes in video memory, offsets (x&7, y&7) in register 20, pattern RAM untouched",
       "16bpp clipped colour pattern fill matches the model (offsets come from the unclipped rectangle corner)",
       "16bpp colour pattern fill with a ROP that does not use the pattern is rejected",
       "16bpp without a reserved block the colour fill is declined, with it accepted",
-      "16bpp ACCEL_COLORBRUSH=0 turns the colour fill off and leaves the mono fill alone (16 and 32bpp)",
+      "16bpp the colour fill and the mono fill both go to the engine (ACCEL_COLORBRUSH removed in .880)",
       "32bpp colour pattern fill: pixels match the screen-anchored model for 8 positions and ROPs F0 and 5A, block bytes in video memory, offsets (x&7, y&7) in register 20, pattern RAM untouched",
       "32bpp clipped colour pattern fill matches the model (offsets come from the unclipped rectangle corner)",
       "32bpp colour pattern fill with a ROP that does not use the pattern is rejected",
       "32bpp without a reserved block the colour fill is declined, with it accepted",
-      "32bpp ACCEL_COLORBRUSH=0 turns the colour fill off and leaves the mono fill alone (16 and 32bpp)",
+      "32bpp the colour fill and the mono fill both go to the engine (ACCEL_COLORBRUSH removed in .880)",
       "the 4 KB block is reserved at the end of video memory, outside what DirectDraw is given (.530: no OVERLAY_n_SIZE blocks)",
       "DRV: at 8bpp a non-solid, non-mono, non-hatch brush goes to the engine as a colour pattern fill; at 16 and 32bpp brushes of three or more colours do",
       "VX2AUTO runs the brush comparison in every desktop mode"
@@ -2896,6 +2906,26 @@
       "32 bpp: VX2D_proof: made now (passed), and the next one failed on purpose (VXREG GDITEST OFF) turns the engine off"
     ]
   },
+  "lowres_scale": {
+    "passed": 15,
+    "cases": [
+      ".900CC: 320x200 shown at 640x480: the CPU enlargement takes the 3D stretch's pixel (floor((2n + 1) g / 2t)) at 8, 16 and 32 bits; a rectangle rewrites exactly the target pixels that show it",
+      ".900CC: 320x240 shown at 640x480: the CPU enlargement takes the 3D stretch's pixel (floor((2n + 1) g / 2t)) at 8, 16 and 32 bits; a rectangle rewrites exactly the target pixels that show it",
+      ".900CC: 400x300 shown at 800x600: the CPU enlargement takes the 3D stretch's pixel (floor((2n + 1) g / 2t)) at 8, 16 and 32 bits; a rectangle rewrites exactly the target pixels that show it",
+      ".900CC: 512x384 shown at 1024x768: the CPU enlargement takes the 3D stretch's pixel (floor((2n + 1) g / 2t)) at 8, 16 and 32 bits; a rectangle rewrites exactly the target pixels that show it",
+      ".900CC: 640x400 shown at 640x480: the CPU enlargement takes the 3D stretch's pixel (floor((2n + 1) g / 2t)) at 8, 16 and 32 bits; a rectangle rewrites exactly the target pixels that show it",
+      "16bpp .900CC: a scaled mode calibrates at its home (the first scan-out buffer), not at the primary",
+      "16bpp .900CC: a scaled mode flips between its two scan-out buffers only (the game's own surfaces and any other address refused)",
+      "16bpp .900CC: the reset (the chain gone) goes home with the primary's picture enlarged into it",
+      "16bpp .900CC: GDI's drawing goes onto the scan-out buffer shown now (the second after a flip to it)",
+      "16bpp .900CC: any other mode set takes the home back to 0 (the primary)",
+      "32bpp .900CC: a scaled mode calibrates at its home (the first scan-out buffer), not at the primary",
+      "32bpp .900CC: a scaled mode flips between its two scan-out buffers only (the game's own surfaces and any other address refused)",
+      "32bpp .900CC: the reset (the chain gone) goes home with the primary's picture enlarged into it",
+      "32bpp .900CC: GDI's drawing goes onto the scan-out buffer shown now (the second after a flip to it)",
+      "32bpp .900CC: any other mode set takes the home back to 0 (the primary)"
+    ]
+  },
   "preservation": {
     "baseline": "Uploaded VX855_v10_148_source.zip",
     "baseline_zip_sha256": "98d5a9fa6280beeb58c68051e20226aa1eb20aba440a7b7cbf6d5fb4dadc0313",
@@ -2917,27 +2947,14 @@
       "src/ddk/valmode.h": "3159facad62112e12ec95909e16a186e10a30417d739400d17246776806dd7a7",
       "src/fixlink/licence.txt": "c3c59220e038c7b3b816668577f3967ca6f48d4074a34ffbd8cc93ad760c7be1",
       "src/res/colortab.c": "8b5abae5544bc3607cd35f2bf2df9637e4f3022a4de5988979861d22ca57be4c",
-      "src/res/config.c": "d91c839587a6bc91dbb2d7c802b11611b7bd571dc0ba9bcd3ed74fcb770294f7",
       "src/res/fonts.c": "9d5040424d58dcd6e16947325cd554e1c6985add8997cd53250a6ec44c7c976f",
-      "src/res/fonts120.c": "d691fc4a4b580c4cf598dcb917e9e9bbc47b34faceec99b3b91a6bbbbb2fb7e1",
       "src/res/fonttmpl.c": "7cd04d0abe0dc463f85af8ad699b906422f3832e62ce183be29787bc663eefb4",
       "src/vmware/pci.h": "52e4761775e67305cb06ac064be450a93f395979d5696e134161ea540fbd16b0",
       "src/biosrd.c": "1bedb97f385ad6c7260f4559197b2c23cf9a3ae2096d447862800971c8d88587",
-      "src/boxv.h": "0c130a7f5e5a5c1f0237bf55770e7c3b60891b5959cf42a92391525a6e7d5eae",
-      "src/boxvint.h": "0b371b47b3799796290c608982ec1d048ae3e93215bb356074fe26c2e4e418ae",
-      "src/cursor.h": "8ab3518891ad43d3185353bc9591879af2a1139dc5b04b9d897d644af6ff812b",
       "src/dbgprint32.c": "4ae9a5f7f874fde32bb127b644e023f43a0e1e738e6641279a08554e84a778bb",
-      "src/io32.h": "24b0db16b58669b5b7ebc21e661855645e08d632ebc84c5c8efc1bf2e8491e37",
       "src/modes_vesa.c": "909c935e27737ca2d6649f7ca46d394455e0b072dedc78a2731636106db380b5",
-      "src/mtrr.h": "c9c5acd3d961392f9e0ec8a035c6013cf0750982823ca6d5c6fa5094d8570466",
       "src/pm16_calls_vesa.c": "1fd3dd938b9e4c821e3b372793fbea6801ef745932e1b55bca656c0a924d1d0e",
       "src/scrsw_vesa.c": "87b1ef06ab2cdfbf503b8e04a62d7fbceb5bb43e6e5faa0f09a4eed0946691c4",
-      "src/types16.h": "db8f9f6af4f5928350d4d34e78386b62939bcdab1bf25cbd486daccc20bafd67",
-      "src/version.h": "b776d7881d096b82664af95aaa8aed9d4f251b791826c53f8ea880835145f8c3",
-      "src/vesa.h": "b0c3237baf34b89c337f375b91c0ef9da22edb4ddad3e8a854e086374fc75703",
-      "src/vmm.h": "b1e485ce063cde62a3ce063fbaaf4d97dbc50fe3d170c0288022a43092571f70",
-      "src/vpicd.h": "3ef92f8b3a5d4de359a86c4e60d17348fcefd74b0c230be664b5491777648eb6",
-      "src/vx2auto.c": "d621aebf05dc03f74e3e8f6cb33f86e2c078124d22401b4a2005de4668ebcdca",
       "src/vx2bars.c": "23e524d11c571a44fba1804405910f27c62af896bc99fab339fddf448f1c3bc9",
       "src/vx2col.c": "e73fd227a897cf79ddc832c7e3890b8fb7326a2872a52516ce6945bd297dc32f",
       "src/vx2col8.c": "e2e1d5a6bc3257b7675806b705ebf097724b13a273f6c22c70831a25fae8b453",
@@ -2945,25 +2962,20 @@
       "src/vx2crt.c": "13f707702f9848578c1260fe5a1093e1dfe64c2b289e4f00b282818c2d317e63",
       "src/vx2cycle.c": "13cd1f680c06f1972747d9ca7376a3cb4d3213b949115c11309298549de74d7f",
       "src/vx2d8.c": "e025296bbb4f38df214441ff0eec7a84d4d55054b7686a912c847098ea8a1315",
-      "src/vx2dtd.c": "e676278007a5c9c47b6ddc8db71bba6e617275705919aea03eba78dbfe1baa27",
       "src/vx2dvi.c": "fe4c01f040bb60d5602cbf6a4f57650b326f6089e9d53027733b004cfb09c016",
       "src/vx2flip.c": "f0f7f7a84d1bfd7d3db9f00d6dfaa6d1a51b80c77cc36f5056d129993f4ed109",
       "src/vx2gamma.c": "c06754fd0c3978c35fdd0802e1e1cecc5c0660dd096e0606778b0427da9dffad",
       "src/vx2hold.c": "91ce7934f0cca84537dc8b9786b8b3aee02634e3ac2aa9296ba57ad468bbe1cf",
-      "src/vx2keep.c": "b01c30b4f1906ca77ce3224ff8889cc00ef8ec8950cc1aa85afb332932d6ad7a",
       "src/vx2line.c": "c1911783976c71ead435b966c0e452729de4bee07a23b35b5a769bcb15a2081b",
-      "src/vx2mem.c": "69dc1e6153889bea0027565a0c49a2f6af1b2e83d0257c1a4306e6e69dc3fde9",
       "src/vx2mode.c": "034818c266904c6e13aac10fe122e8a572b3b78e15bb3fe534dac9bf3edf0dc3",
       "src/vx2opt.c": "93d80e80ca82c446229f99560635f1bf221ef48a7b8f230c90b9f4f071f5a43e",
       "src/vx2opt2.c": "06710c88d03056b78747bcb2af8eae73b255e6862106f0213e5380d9663f4eea",
       "src/vx2ovl8.c": "0994257b5d7e15b1404a9219f4ea020404417cd8720146d589a994943b0ddfe2",
       "src/vx2pat.c": "a22f803ce367935577451c8f7f981715459a72505f909b7cfda7032a3f73d21d",
-      "src/vx2prim.c": "325611d11613a39ae04bc9be86b002defdc77919c6b9a2b3f5e6c43139e051bc",
       "src/vx2proof.c": "750722a7a0fc23800144a519ba498a1cf5a4f12093e475ecea627bba5308afd0",
       "src/vx2read.c": "292cd4c9caaeabfcc52d9972d241881eb777a60d5ff66577ce71cb4485908023",
       "src/vx2rop.c": "5a44ae645d08fde595a70ce9087ee680931ca97aada2892bb05029fd10882493",
       "src/vx2save.c": "129e2d742953a79cbd6d2386af866e56f70bfac4166d064b47a2618e3834c4bf",
-      "src/vx2sdi2.c": "2c3e62397d2fc03eb0d3f3edfd7122f595e2580dcbedb2088fddbf72b8fcebfd",
       "src/vx2sdib.c": "e94e664340ea158206c728c284a832920853026f2296c744b8d173e8cf27e115",
       "src/vx2span8.c": "4f364233f79ec30794aee94fc7e5691bdeee637c3546867872f6e92ddb08e7b8",
       "src/vx2str.c": "d08d65f697999372f71326513788d8016f877bd846e4c9344f53a13ca115eb72",
@@ -2976,62 +2988,71 @@
       "src/vx2wide.c": "0fc97c1fdc1ca179797f805f604d273f63c556be157cdfdd12b3169c83efcfde",
       "src/vx3dtest.c": "7e96d6ebecf2ec32ace6ec85db0c223a4fddb64257ba42ae26617109f2afd589",
       "src/vx3suite.c": "d3f400a7ec35fe0730086941fbac1c1be4bab62591c8f05fb960d0bd664262fe",
-      "src/vx3suite_core.inc": "da2eeeb325afa02b94792cf82ada2f59f4668041403a197f0d2f07cd75ffc81f",
-      "src/vx855_fill.h": "cec7a077905e52f37af7c7eb007fa26e64e297ab8b070941c4b91d452d36f0cd",
       "src/vx98test.c": "9aca9664d8c07d83bf5a144d7c370e32f2bb92156e8dc6083e18e831ac52dc01",
-      "src/vx_brush_diag.h": "4935580e54f12c023855709479c62da6ac7fdf63c8dc5276dc4268824e58ba2f",
-      "src/vxd_gamma.h": "9c2999d0f6b1913034f37a6df39d7512831d66542e4bcdc6c688e649f473cb27",
       "src/vxd_main_vesa.c": "7f385720d9a44fb6c2460b7b1f45c21d7e94d507632dc61542ce209578a674a8",
       "src/vxd_mtrr.c": "38c225460f5558ae22f1022f65218afa49ba2cef1e3448baf85baa7c564d2243",
-      "src/vxd_vdd.h": "ee2c004763a6281c596c58eb4086122691f735563c9e632fa413cee4b96a7649",
       "src/vxd_vdd_vesa.c": "98fccb8f24b1c335505724f33c3d2586fef8ad3f0b9d78b4cbff00cc16afc753",
-      "src/winhack.h": "27df0e0a223fb66d7fd4fbfa85d52d597d79b49fd0ef87c333f1bbc1f5b932e0",
-      "src/xpdump.c": "1c378b9e5c799d5b1b726dd3ad7ea677a4f629404794a639c429e4288caf57ee"
+      "src/xpdump.c": "1c378b9e5c799d5b1b726dd3ad7ea677a4f629404794a639c429e4288caf57ee",
+      "src/vx3suite_core.inc": "da2eeeb325afa02b94792cf82ada2f59f4668041403a197f0d2f07cd75ffc81f",
+      "src/boxv.h": "0c130a7f5e5a5c1f0237bf55770e7c3b60891b5959cf42a92391525a6e7d5eae",
+      "src/boxvint.h": "0b371b47b3799796290c608982ec1d048ae3e93215bb356074fe26c2e4e418ae",
+      "src/cursor.h": "8ab3518891ad43d3185353bc9591879af2a1139dc5b04b9d897d644af6ff812b",
+      "src/io32.h": "24b0db16b58669b5b7ebc21e661855645e08d632ebc84c5c8efc1bf2e8491e37",
+      "src/mtrr.h": "c9c5acd3d961392f9e0ec8a035c6013cf0750982823ca6d5c6fa5094d8570466",
+      "src/types16.h": "db8f9f6af4f5928350d4d34e78386b62939bcdab1bf25cbd486daccc20bafd67",
+      "src/vesa.h": "b0c3237baf34b89c337f375b91c0ef9da22edb4ddad3e8a854e086374fc75703",
+      "src/vmm.h": "b1e485ce063cde62a3ce063fbaaf4d97dbc50fe3d170c0288022a43092571f70",
+      "src/vpicd.h": "3ef92f8b3a5d4de359a86c4e60d17348fcefd74b0c230be664b5491777648eb6",
+      "src/vx855_fill.h": "cec7a077905e52f37af7c7eb007fa26e64e297ab8b070941c4b91d452d36f0cd",
+      "src/vx_brush_diag.h": "4935580e54f12c023855709479c62da6ac7fdf63c8dc5276dc4268824e58ba2f",
+      "src/vxd_gamma.h": "9c2999d0f6b1913034f37a6df39d7512831d66542e4bcdc6c688e649f473cb27",
+      "src/vxd_vdd.h": "ee2c004763a6281c596c58eb4086122691f735563c9e632fa413cee4b96a7649",
+      "src/winhack.h": "27df0e0a223fb66d7fd4fbfa85d52d597d79b49fd0ef87c333f1bbc1f5b932e0"
     },
     "modified_files": {
       "build.py": {
         "baseline_sha256": "f4fb90bde751305c785a88533cd712e3aba8686b1a4a5853d7046bfd4cec6b5a",
-        "current_sha256": "7a05228c8ca9c20e726542d583c753d186b97034c08ebd7f854db0b05ed10def"
+        "current_sha256": "024657be1d11ca9ee43f0962fa34eabe65dad229e3a319e67e1f69318a8a1516"
       },
       "src/dddrv.c": {
         "baseline_sha256": "6d5a2456a4643b9ba6db2e4c34eed33057ea93f0bb8514a2e320fb2fc92cce4c",
-        "current_sha256": "3e8a3a6fd7586830251b9a0764a49752ee6d5ebf268f1a2c6c12d0f6ec4380bf"
+        "current_sha256": "78279a33db9a0a04f4501f2780b5fd38ae0f5afd8cda9d5a61b4bb84a5c3740f"
       },
       "src/vx855_2d.c": {
         "baseline_sha256": "c1f1f0dc5eb4f3a6b19ccafc077387adbed7e86391adda2e9d43bf48c29575d3",
-        "current_sha256": "549ed47e0a57f17068c709bfce50fc6bda0c449cd1373649e99391f94e7284a2"
+        "current_sha256": "9549870b483e1949f9d0d1fca59ce17fcb6e66c89159515eb7199e6041df4edc"
       },
       "src/vx855_2d.h": {
         "baseline_sha256": "a5e8f866b5cb9cb029c2a36af5fe7aae74d981324287dc53873b6187ce1907d8",
-        "current_sha256": "baea7e46cbf50cc6ea4956768564b54287b6e9d3e9b51f296854d8a7b16b583c"
+        "current_sha256": "cfc9c022bfa238f67f329d788ffe46a07db03861699d00b5815a54cc58ae4fa3"
       },
       "src/vx855_3d.c": {
         "baseline_sha256": "d11d2234f42c66bb34e9bacf851bcf0fd83a5ae3cde5552326440de5ed29ea4f",
-        "current_sha256": "67c9426a969145f3b1304e5595c08bf42a4a8c36607016ed0bcf5b14806a4087"
+        "current_sha256": "ae098ff83c92a4961694f10875faba82b1682e67c320d7b6d7abf0db78580009"
       },
       "src/vx855_flip.c": {
         "baseline_sha256": "f91b1a022c0aa6309828e7b6c948f5164c7ecd9f43648f3b19dde28b56705422",
-        "current_sha256": "841ec91b9c23cf18cf3ad8682ffaff3b170b547e87340cabe414be2a814fcc3a"
+        "current_sha256": "a3e86b4b8e5d7d7476b03604cebb1d669ffa8b7aa1c07a7d303a69ff06c29875"
       },
       "src/vx_ddraw.c": {
         "baseline_sha256": "6f615cca66ae742b28cc412f9ab42c04ed11642390576cd7362fe5669dc28d29",
-        "current_sha256": "3ad1f8473923e052f53e5950609657cf62621ea436341df751c75d6f3683a803"
+        "current_sha256": "27630ec93a775f27d4229bb8ff8e337a464cc5707bbf0e15ef59e2b130f63161"
       },
       "src/vxd_main.c": {
         "baseline_sha256": "c457b4c71299c0d10ba748d7bf994f2045c69b032869d3d41db779c71e228aa7",
-        "current_sha256": "7b9b074a3c0c9f836a5e66dc2675182e0a90e7b93f0a63d88d6d934aeaf602ba"
+        "current_sha256": "8bb7e3222ec9493beacd45bf78c5ff684eb2b8a1e690c5abd48d686c55912950"
       },
       "src/vxd_vesa.c": {
         "baseline_sha256": "09a6ba3f12c8499c1daa252d0cfcaff7a86c111e70d176ef8c24c4c4a27b02c1",
-        "current_sha256": "ccdef9a555b141115d03c09c6fd0f8f75a0ec18edf85293cbe8453b2bbcec30d"
+        "current_sha256": "c5611cff2e381ca5b47536b88d70690405e6133cc5d29db12530cbe73df3fdff"
       },
       "src/ddhal32/vmdahal32.h": {
         "baseline_sha256": "35cceccf472ba9c4b07498d18aa41ff41fe98f136f105b0b340b8e4d8d29cbdd",
-        "current_sha256": "3d16082bdab3caaf05bf03c1b14e747c4930844f7ec7194c2b479a45ac625597"
+        "current_sha256": "8f0c063bdc8acf1cf6f933545b06cf816f6e4067f0a0e8ccc1b82f946a3ca7f7"
       },
       "src/vmdahal.h": {
         "baseline_sha256": "87a8fb79ef8037d9691236134302a06572e291f1c37296e593c624d0653bdbb1",
-        "current_sha256": "597dd88249f512366887b84489deacee2c2e2a12e8e58d487f58b33c4d42504b"
+        "current_sha256": "fb0ff80fb39e83b6f4dabeb9bf0d5738699bf9724a6f9932091924f198f1fb2a"
       },
       "src/vx2dkey.c": {
         "baseline_sha256": "d8ce8e1df54fe61f010399feaa68d730d5add37e5a48b586ceb097455a815a7a",
@@ -3043,35 +3064,35 @@
       },
       "src/vx85598.h": {
         "baseline_sha256": "57ecf71fc9a37bf6b7589d7ce2c41ac46673b07b5c33d34362006298d21f25ba",
-        "current_sha256": "6d4b76bd3682b7fc3a8448cf9d8d6272c04894d57a61ecd35345e104bd1722b3"
+        "current_sha256": "d5334761101c3b2a16a6998da76f9888da3a0b5126128fe856262def62b70ae0"
       },
       "src/control.c": {
         "baseline_sha256": "30c52253296056384cee039cfbdd691ba3299fde748d49408f20ec6e16d24830",
-        "current_sha256": "f5f0d53bea590e1f52b8a0323a0b461b0e1629bc69ca297fe31fa27bd436def6"
+        "current_sha256": "70d0cbe63676c47d94257a277fad309b6ea70383044263579a3ad59ffbf3aa1e"
       },
       "src/3d_accel.h": {
         "baseline_sha256": "db1e408e812a5a6290b4c93f438412faa0430a3fe8aba3035d963069e6e9f0d9",
-        "current_sha256": "7b336feafe5a7783c895757e20b16e9711a38fa94c70b78a44a1aa7a85201503"
+        "current_sha256": "a90bafe30cd9c65233f2efa2e773fdd3b34d9cfc824e7ede632ad4f258267922"
       },
       "src/vxd_mouse.c": {
         "baseline_sha256": "809f06d850676eeb8e69d6dc181f9f6f25012850ab7ccc4bb8acbaf8cf1b03bc",
-        "current_sha256": "9cf2b4f1d33212afddd8633b62f8bf927a76ecd44a102401cade87cef251852c"
+        "current_sha256": "0ab63396706876f8a923f6d452759ede728e02632246446826964d981b566843"
       },
       "src/vxd_lib.c": {
         "baseline_sha256": "e0f36bd364e53cd3d4f880bd32fe612efd193ffab2435140c07aa744d4b43dde",
-        "current_sha256": "07303398e0793c6bfc8ba54a11493dee5bfc2190b93d3540e1f02919e3375752"
+        "current_sha256": "21120015feb7e1f4f1386cfbbeedc82f199adbc4441b9117d677061f1c7945d9"
       },
       "src/vxd_lib.h": {
         "baseline_sha256": "386e1a9e15be203e71435fabf69ff3afc10f4f9b6a42e1dbd5952c4f6197173e",
-        "current_sha256": "3b1fdfb47f934a326f3ce0204b524524ccc243cbe3e03c48cc34a4740406b8d1"
+        "current_sha256": "da39178fd25b1ff400033bdc97240ff6e22543ead0aa490d5d5b6092b68d3c4a"
       },
       "src/pm16_calls.c": {
         "baseline_sha256": "92860497a8572229bcc55c1a834b267caf0dbfd93dead81e716319dbd6b44854",
-        "current_sha256": "7faf53a8271c0dda551c733caeecfdaba36e5152cf9e566cf882c151730532bc"
+        "current_sha256": "a4043496340834746e7f9c247e2ee58ae5c5669bc3d484194be4a15ede7a585b"
       },
       "src/dibcall.c": {
         "baseline_sha256": "f85d338747e5748a74112745fdc1f2b036bf2883281d2911e1134ce9f2a19305",
-        "current_sha256": "dad44f49a44ab3ca755f01fea5a1f4658d8404aed6255becdc8cfff37f7f9cc7"
+        "current_sha256": "9521c46e88d341654d77e538dc6c6ed906370eccf2ebabf4508f6fa35fb8187a"
       },
       "src/vxd_mouse_conv.h": {
         "baseline_sha256": "a4ea6bbf93f289d8f0d77e82238b58371a59138310d9cb411185d2ff967dd200",
@@ -3079,15 +3100,15 @@
       },
       "src/vx_cache.c": {
         "baseline_sha256": "ef9d3fa4491181fc0908d091d57278f7329c50057b66e55487c7fe42ebcec8ae",
-        "current_sha256": "d0954e89ec3a80714c5f861be03dcf340506179cb30594c2e2cf14989db1a045"
+        "current_sha256": "78a0184d9c833a6dc5c7aeac4a468e22c632aada457363b75ed702a3a7d44dd3"
       },
       "src/enable.c": {
         "baseline_sha256": "c8b8875ae237fea8e0d131356d526b5df9d0def959725d4d8134e3089f7f4aa3",
-        "current_sha256": "65f9b7a3c3a0c2c496e5c4230c8964d1947a8928d8ff79c42349ab115d0d4673"
+        "current_sha256": "bfbdac5d3a681058526bb3a9384e3b7aef37c2baa1745ec7187c07251a93de79"
       },
       "src/sswhook.asm": {
         "baseline_sha256": "ead30a5fb5bffa1cf51e01433b4d9c70437a885d561a4b6d96b145185df31c99",
-        "current_sha256": "32e848d1bd98ce46e8a90bf689b16f22efe890ab421bf0a866c0af26b2e274e2"
+        "current_sha256": "be8473b45c0e10f49b5052a9f3eb099c30f95505a45fa5cc187c2aed97ce3285"
       },
       "src/vx2bench.c": {
         "baseline_sha256": "ee56c78e01e3934e0d98e24d3a7dd03eb32b7be35eb643671e7746de3eba77ec",
@@ -3095,23 +3116,23 @@
       },
       "src/vxd_fbhda.c": {
         "baseline_sha256": "0cb58340bcbaf112118e604a670a4bde737bc6072baf9e6ba19dc80eae1181bb",
-        "current_sha256": "bd6dcd932ad0c689076ed4b693c1f33b585649cb05133fc4cfa1477212a67967"
+        "current_sha256": "0547c5e01f0d7b9559d0602207018845bcda2aae8245e5298b3c60a36d212fa9"
       },
       "src/vx_hatch_diag.h": {
         "baseline_sha256": "b8e22c13700ef81e9574166b94cce52770f186d8ae1636cca36dad47c9569f85",
-        "current_sha256": "ef4ff9f1cbc1aeaffd492679351b8932354aeffeaa381e91e3e954d3ca6cf1b5"
+        "current_sha256": "c623efdb6ab58dc22363780bd27ff771817952165af80fdac2410b5d7412fe60"
       },
       "src/dbgprint.c": {
         "baseline_sha256": "dda9252eb4a258f33d088c19cbda7029b32fa4cd8243a83bdea9d42a027b050d",
-        "current_sha256": "346c562c10ea0855995f460da870ba0149cd824cc257f0d30af557c3647dcd2f"
+        "current_sha256": "246aebb21e0f53c4edc0f2ec1f78aad2f2bc8b16d4ce8a5c01a23b739dad4882"
       },
       "src/vx85598.c": {
         "baseline_sha256": "0b0bad044f9aa1caac79da79752c0531704f7e3021b559dc5205ffa192137af4",
-        "current_sha256": "5d0dbbf2d81c79f9571d65bc730a566b09c1cc4ca6f1e41ed85b4fae7840ab43"
+        "current_sha256": "ff9af7e682477f7ee0be0543c4c73477c2b8794a357a03bb9ef62b00866e9997"
       },
       "src/dibthunk.asm": {
         "baseline_sha256": "b3e0c4dfecbd08dbf08b3411d8ea49d55c247b433fc1c06b576a5dc30a3c2591",
-        "current_sha256": "5254b91fff8c76bbef623b036a5fddc57cbdb00024b9a61c54e087580b4b1bfd"
+        "current_sha256": "c5504974a7b36307e440435bf39f8ca5a281d4ca2f3a0a4094f6ebf9a674fdf2"
       },
       "src/drvlib.c": {
         "baseline_sha256": "9133c8ba6c9f62713d0823509f534d677875e59625f8fdedcc81af00673c16da",
@@ -3119,7 +3140,7 @@
       },
       "src/init.c": {
         "baseline_sha256": "670f899afa4e45d6686395e2ee596079729f9efe00af2af7a5c9529a5d338f45",
-        "current_sha256": "78c36d94c8ce5cb428532f37f612a9a75edf1e9416d3277e667f461d1604b45c"
+        "current_sha256": "4c0fd66d84d5f590bc372dcce9c9b5e36e88c96b6bf3ac319284663ca737db82"
       },
       "src/vx855_3d_core.c": {
         "baseline_sha256": "3fba9c39d343c8c4ac1a978c81554f5953d3ca8a628e0930f381c56ad024f83f",
@@ -3127,31 +3148,27 @@
       },
       "src/vxd_wram.c": {
         "baseline_sha256": "63fe6183704799a3e72e2ad5f85775eaf72044221f6986e1d58428e71496a0e6",
-        "current_sha256": "3df72981619ba0c2335e3cf923355634da736019362ce8c65e9603f0462baf0f"
+        "current_sha256": "bd81e54a3bab46041d9f23c87a058ef68cd180b35a060b3f6fdc6314f4ee3ba8"
       },
       "src/vx855_flip.h": {
         "baseline_sha256": "5b7dd63bc3d8183e19db3f396c9dafa377f53d0da8dfe9bfdb84b583b8da8e10",
-        "current_sha256": "56879cbf65e3c696fcc1597e9a2fbc09e7fe241b2288cd44825c059c10b7af28"
+        "current_sha256": "e8745ab9a310bc14e0f4ffd7e1f8950bb4d4aecd17a6dc7ddcc6fbcf349fba8e"
       },
       "src/pm16_calls.h": {
         "baseline_sha256": "1ae743c115ce423d2fe6c46e2ef972ddfab91bc615b141e019ee8e901a784e6a",
         "current_sha256": "57aa34a50adbbecdcc0df7839c516d7b58276d4df49173d359e23ccb92a4cd95"
       },
-      "src/vxd_async.c": {
-        "baseline_sha256": "1f8382a0f92d024b18cbfcaf2396a9f65601385ad8d5d3fd2c3c908592932948",
-        "current_sha256": "f8021ebec0b70de80b37d09b3d6a2f014a3ae080c6a5e102399a535777a76c04"
-      },
       "src/modes.c": {
         "baseline_sha256": "274ac3e2ace06a83698389246d4fa51ba3f94a7dae14b0852ce3543d39b001c0",
-        "current_sha256": "bb823af21db33eb8ae6e5f1889a6a970f02bc04f03a51bf1e5787f31637b128a"
+        "current_sha256": "f52e1f07eb94c2e3946aa85ff838e51809e5e387390bf713db204cd4ee99de6d"
       },
       "src/scrsw.c": {
         "baseline_sha256": "ef452857c72ce0a230d586f7d1abb49a8c1bb1853cab5916da395b0f8d668984",
-        "current_sha256": "a3ced009d99a6897589daec7ebb3bde7f84fed4ce68e3e09b3dd5c7b7b57a89d"
+        "current_sha256": "f852e29e42ea3fea8fe8c003a52b3bf2c0ac9d7f8cf5b19b44e8d6785ea4179e"
       },
       "src/vxd_vdd.c": {
         "baseline_sha256": "c6863276d96c966d4e45d164af2503a91e39a3760dae90ee8965d7eb6813c080",
-        "current_sha256": "8d97368bf9edd0e789a85f84049938565f607a9aa484a6388f70b6dbe7891302"
+        "current_sha256": "e9ba8b448d8493cc95ee3597ad6d82e340c586dc4a288a0225925311092e8068"
       },
       "src/io.h": {
         "baseline_sha256": "63d0d71cc888c4e44615faf703ba9720056edae302b9d6a7ead3e16fe3e06e68",
@@ -3159,7 +3176,7 @@
       },
       "src/minidrv.h": {
         "baseline_sha256": "5407dfb735af816766a762e1058c2def09f2c43b413d773dd00c3cd542581b21",
-        "current_sha256": "289e2aabbd42fd62e93c723939f2e826dd5c2ed35d1debd6134d834933cac865"
+        "current_sha256": "db0c80f02616f48ae329eed94ed8c46a958e0c2f96360988616eb008fe1d9bbf"
       },
       "src/vxd.h": {
         "baseline_sha256": "a3f9028deb9aa17ee788299113aa73a8c2b7e4dbd04376227fde9607bfd32595",
@@ -3179,11 +3196,7 @@
       },
       "src/vx2ovl.c": {
         "baseline_sha256": "3316e9995a8067381d3459b62ba8c1382d8310a8d84324bf99c3378f3bd7591c",
-        "current_sha256": "5eeec2c71b82064a95e293c9dab260757647af705f48d5d0699dd852808972e2"
-      },
-      "src/vx2strx.c": {
-        "baseline_sha256": "020b283d6dc1f34267dc19feb8733e23a9db0e3b225edff70020de44fc7cb28b",
-        "current_sha256": "89a1daceb6f521389b77af46274b6f1ac898f49a6d174b7bd0c9794df76c1511"
+        "current_sha256": "3fa986986f0db19a5704211f92c37ff0ecb28d01e1ff971021a2890fe653c85e"
       },
       "src/vx2str2.c": {
         "baseline_sha256": "9a2b0256c9ee6727ffe68728b5e2ca7db0759f732c6d14f759c7309284419a11",
@@ -3199,15 +3212,11 @@
       },
       "src/vx2edid.c": {
         "baseline_sha256": "ca0e70e49255eeabe9c0d9d1e61e92410e6f917cd4810797b48208105d3ae21d",
-        "current_sha256": "93f642cc4a901d033286e701e13abf002c9f525ddc676ef9ec1b2f7de248fbcf"
+        "current_sha256": "729e0ab34b9e0ae544a4a19c0b2fa0049904d25962a92e7b941d777854f504a3"
       },
       "src/res/display.rcv": {
         "baseline_sha256": "4ded39b0bc4e2422fd50943ee68ecad9090d75ad4a0db9175ddce9337dac06e9",
         "current_sha256": "2eeb1c2e3b777acae898ce526741f9d12e02b32546393bfacf15dcab27bf8c35"
-      },
-      "src/async.h": {
-        "baseline_sha256": "c7be98e1885a0481eb6faeca106f81d7f5982ab5c1e9229a4ee90ad6665f7f65",
-        "current_sha256": "f94a9e708d6053bc89487909c32415cbd8b9c8f61257980279f6604a8b533b77"
       },
       "src/code32.h": {
         "baseline_sha256": "9c9b59bbfca62b5434618af4e3917e80aa173c155217ecb1d902b6fe1d65a368",
@@ -3223,7 +3232,7 @@
       },
       "src/wram.h": {
         "baseline_sha256": "423cd76631e240bd6eab9253fe2974ff18275de2831cdf3021617456e98757b4",
-        "current_sha256": "63e60087dfdc55f06cc2de72755eb6388e475c28012fcf7d12577fd3a938d04a"
+        "current_sha256": "51657d9dc1ece3e40bf1f6338c4a851c9b80f37ceb950c57ca9a4e4922b18f66"
       },
       "src/res/vesamini.rc": {
         "baseline_sha256": "befda75ea269c94f3ce44e8b09ca9e5a390e6d90b92a50e4c8b7f7265c6cb6b8",
@@ -3247,7 +3256,7 @@
       },
       "src/vx855_edid.c": {
         "baseline_sha256": "7454d18ad56e4d8eaf48ea34b6615b22bee20a2bfcd859d8d4c0ec2b55218351",
-        "current_sha256": "d6e667018ab65f3d8d69dfc4897527ec1921639a8ed227c3d932a750cde9b96f"
+        "current_sha256": "780adcd9e1d4b8c3d58c11b72ae1813d3423750d7b11fa481009ad6bc8cd92a3"
       },
       "src/dpmi.h": {
         "baseline_sha256": "167ca67ba3448bcc5d7f4dea6764cc7e831cab561743efecd6c2feb0b6a84622",
@@ -3255,15 +3264,15 @@
       },
       "src/palette.c": {
         "baseline_sha256": "2e04c643695f2160dad55d718f5e7fa5d4e7212eb015caea9a32173046613dd2",
-        "current_sha256": "18a8d5c3f3d209e32d379bab6af771d6c511d79b32093d773a9a463ba9899582"
+        "current_sha256": "3bbe4c4524700c12668835506f6872577d8cbf819812f8a809cceed5ba7c7fb2"
       },
       "src/vx855_vbe_init.inc": {
         "baseline_sha256": "b929e16bf5e0ecdb90d3e9308e5d2ac6e5cc9fcc02314ecba0ebd29a70fd6a3c",
-        "current_sha256": "a7a00dc7484a61d3cf78e28d29b29514f7103a40e67f796d5100ea5e8fa7afc2"
+        "current_sha256": "84dfa0360c9c37d065f2fb0926c73ba67c125ebaf903566bbda8dc959e90ba6b"
       },
       "src/makefile": {
         "baseline_sha256": "e53d8a4b2ae5390089aa07d05aa88f240270e8c199245567f536ecc7d70b0946",
-        "current_sha256": "e53d8a4b2ae5390089aa07d05aa88f240270e8c199245567f536ecc7d70b0946"
+        "current_sha256": "a01e4987c69d50961a800caf10185c5104b951610d86c2d72a1c8c0bc83e9ab2"
       },
       "src/ddk/tvout.h": {
         "baseline_sha256": "d6c925fcb53ba44518d72703d6bc4611ce47d5593e9cf94db07a04034f5f7c6e",
@@ -3271,17 +3280,48 @@
       },
       "src/fixlink/fixlink.c": {
         "baseline_sha256": "edd9a87d21b9e2cc2e5aea22cdc35acfebdaca4d58de6d4ef6c46e0bf22ad4c0",
-        "current_sha256": "3d093a530f8ce35838cc4c7741d73e506c4ddbf9389bf0ea4604e663fc5fc308"
+        "current_sha256": "47a3bb3ba2a512052cd24406ea6db4b7705f11a0fd03f2ce68f8e7f246081321"
       },
       "src/vxd_gtf.c": {
         "baseline_sha256": "f452d4f082b6feb617396b4f6f3e98855ff4df40a372e9a1da7308119e83ab90",
-        "current_sha256": "90bc0619df9669e136a18012407aa4aca0cdfd2717f2e447f115c81e31bec876"
+        "current_sha256": "32616f6596fe5ce7bf7154fd12683eb56771bd0c35b3176331b6c287cfb00659"
+      },
+      "src/vx2mem.c": {
+        "baseline_sha256": "69dc1e6153889bea0027565a0c49a2f6af1b2e83d0257c1a4306e6e69dc3fde9",
+        "current_sha256": "29818bbbc7c976d6d8924786939e4aefe4049ed180c30fb1fd3edb55c627d324"
+      },
+      "src/res/fonts120.c": {
+        "baseline_sha256": "d691fc4a4b580c4cf598dcb917e9e9bbc47b34faceec99b3b91a6bbbbb2fb7e1",
+        "current_sha256": "93e79e35669d6cccc32e1714dd59e358c70f300fd2eb5a1d48a61168b71f3c07"
+      },
+      "src/vx2auto.c": {
+        "baseline_sha256": "d621aebf05dc03f74e3e8f6cb33f86e2c078124d22401b4a2005de4668ebcdca",
+        "current_sha256": "650ad2183616cdcecf09b50a9d1e2aec8ace28ba26b1437543078cac561c0b12"
+      },
+      "src/vx2keep.c": {
+        "baseline_sha256": "b01c30b4f1906ca77ce3224ff8889cc00ef8ec8950cc1aa85afb332932d6ad7a",
+        "current_sha256": "c6ea35145144de024cdefa112ad0f2da57c8fd7331912db1b15a9f32626f0d26"
+      },
+      "src/res/config.c": {
+        "baseline_sha256": "d91c839587a6bc91dbb2d7c802b11611b7bd571dc0ba9bcd3ed74fcb770294f7",
+        "current_sha256": "cf2c80aa07dc926e2237787aa3a4bd619f75eca31d94f5ddc00dd2488653299e"
+      },
+      "src/version.h": {
+        "baseline_sha256": "b776d7881d096b82664af95aaa8aed9d4f251b791826c53f8ea880835145f8c3",
+        "current_sha256": "990dd906f1bdb8d45952b7178ad4155d0daa457ec330ddf95176d8a2f39c377c"
       }
     },
     "removed_files": {
       "src/vxd_terror.c": "899754ba37d0f44542fb807647c05c0324e068d9dd6d07be304bcf9569d3b152",
       "src/vxd_terror.h": "be8b62e79e7863308a8efbb34dbf68d6105fb47f501cc8794b8fba98d0b48d54"
+    },
+    "deleted_files": {
+      "src/vx2dtd.c": ".899/.900A: deleted (VXSDIB with S146; the four call-capture tools with S166)",
+      "src/vx2prim.c": ".899/.900A: deleted (VXSDIB with S146; the four call-capture tools with S166)",
+      "src/vx2sdi2.c": ".899/.900A: deleted (VXSDIB with S146; the four call-capture tools with S166)",
+      "src/vx2strx.c": ".899/.900A: deleted (VXSDIB with S146; the four call-capture tools with S166)",
+      "src/vx_sdib_test.c": ".899/.900A: deleted (VXSDIB with S146; the four call-capture tools with S166)"
     }
   },
-  "passed_compiled_code_checks": 2283
+  "passed_compiled_code_checks": 2297
 }

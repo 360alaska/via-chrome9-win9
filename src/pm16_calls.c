@@ -94,6 +94,8 @@ BOOL VXD_VM_connect()
     push   ecx
     push   edx
     push   esi
+    push   edi /* .894 (CRITIQUE_R16A_890 R10-341): EDI and ES saved around the VDD call, as the other VDD callers (minidrv.h CallVDD, R10-222) */
+    push   es
     
     mov    eax, VDD_REGISTER_DISPLAY_DRIVER_INFO
     movzx  ebx, word ptr [OurVMHandle]
@@ -103,6 +105,8 @@ BOOL VXD_VM_connect()
     mov  [vxd_mouse16], ecx
     mov  [vxd_fbhda32], esi
     
+    pop    es
+    pop    edi
     pop    esi
     pop    edx
     pop    ecx
@@ -130,8 +134,8 @@ void FBHDA_setup(FBHDA_t __far* __far* FBHDA, DWORD __far* FBHDA_linear)
 
 void FBHDA_access_begin(DWORD flags)
 {
-	static DWORD sFlags;
-	sFlags = flags;
+	/* .900H (CRITIQUE_R18A R10-443): the parameters read in the asm (they were staged through statics: a cursor call at interrupt time
+	 * between the stores sent one call's values with the other's) */
 	
 	if(!VXD_VM) return; /* .765 (audit DRV-H1): not connected yet (ValidateMode can come before Enable): no far call to 0000:0000 */
 	_asm
@@ -142,7 +146,7 @@ void FBHDA_access_begin(DWORD flags)
 		push ecx
 		
 	  mov edx, OP_FBHDA_ACCESS_BEGIN
-	  mov ecx, [sFlags]
+	  mov ecx, [flags]
 	  call dword ptr [VXD_VM]
 	  
 	  pop ecx
@@ -153,8 +157,8 @@ void FBHDA_access_begin(DWORD flags)
 
 void FBHDA_access_end(DWORD flags)
 {
-	static DWORD sFlags;
-	sFlags = flags;
+	/* .900H (CRITIQUE_R18A R10-443): the parameters read in the asm (they were staged through statics: a cursor call at interrupt time
+	 * between the stores sent one call's values with the other's) */
 	
 	if(!VXD_VM) return; /* .765 (audit DRV-H1): not connected yet (ValidateMode can come before Enable): no far call to 0000:0000 */
 	_asm
@@ -165,7 +169,7 @@ void FBHDA_access_end(DWORD flags)
 		push ecx
 		
 	  mov edx, OP_FBHDA_ACCESS_END
-	  mov ecx, [sFlags]
+	  mov ecx, [flags]
 	  call dword ptr [VXD_VM]
 	  
 	  pop ecx
@@ -176,16 +180,9 @@ void FBHDA_access_end(DWORD flags)
 
 void FBHDA_access_rect(DWORD left, DWORD top, DWORD right, DWORD bottom)
 {
-	static DWORD sL;
-	static DWORD sTop;
-	static DWORD sR;
-	static DWORD sB;
-	
-	sL = left;
-	sTop = top;
-	sR = right;
-	sB = bottom;
-	
+	/* .900H (CRITIQUE_R18A R10-443): the parameters read in the asm (they were staged through statics: a cursor call at interrupt time
+	 * between the stores sent one call's values with the other's) */
+
 	if(!VXD_VM) return; /* .765 (audit DRV-H1): not connected yet (ValidateMode can come before Enable): no far call to 0000:0000 */
 	_asm
 	{
@@ -198,10 +195,10 @@ void FBHDA_access_rect(DWORD left, DWORD top, DWORD right, DWORD bottom)
 		push edi
 		
 	  mov edx, OP_FBHDA_ACCESS_RECT
-	  mov ebx, [sL]
-	  mov ecx, [sTop]
-	  mov esi, [sR]
-	  mov edi, [sB]
+	  mov ebx, [left]
+	  mov ecx, [top]
+	  mov esi, [right]
+	  mov edi, [bottom]
 	  call dword ptr [VXD_VM]
 	  
 	  pop edi
@@ -257,6 +254,39 @@ void FBHDA_palette_set(unsigned char index, DWORD rgb)
 		pop edx
 		pop eax
 	}
+}
+
+/* .888 (CRITIQUE_R15A_887 S128; .896 fixed on, T893 -33% to -56% a full-palette change): the range in one VxD call; FALSE when the VxD did not take it (a bad range: the DRV sets that call's colours one a call) */
+BOOL FBHDA_palette_range(unsigned start, unsigned count, VOID FBPTR rgbq)
+{
+	static DWORD q_linear, sc;
+	static unsigned short status;
+	
+	if(!VXD_VM || !rgbq) return FALSE;
+	q_linear = DPMI_GetSegBase(((DWORD)rgbq) >> 16);
+	if(!q_linear || q_linear == 0xFFFFFFFFUL) return FALSE;
+	q_linear += ((DWORD)rgbq) & 0xFFFFUL;
+	sc = (DWORD)start | ((DWORD)count << 16);
+	_asm
+	{
+		.386
+		push eax
+		push edx
+		push ecx
+		push esi
+		
+		mov edx, OP_FBHDA_PALETTE_RANGE
+		mov ecx, [sc]
+		mov esi, [q_linear]
+		call dword ptr [VXD_VM]
+		mov [status],cx
+		
+		pop esi
+		pop ecx
+		pop edx
+		pop eax
+	}
+	return status != 0;
 }
 
 BOOL FBHDA_gamma_get(VOID FBPTR ramp, DWORD buffer_size)
@@ -331,25 +361,6 @@ BOOL FBHDA_gamma_set(VOID FBPTR ramp, DWORD buffer_size)
 	return status == 0 ? FALSE : TRUE;
 }
 
-void FBHDA_refresh(DWORD refresh_rate)
-{
-	if(!VXD_VM) return; /* .765 (audit DRV-H1): not connected yet (ValidateMode can come before Enable): no far call to 0000:0000 */
-	_asm
-	{
-		.386
-		push eax
-		push ecx
-		push edx
-
-		mov edx, OP_FBHDA_REFRESH
-		mov ecx, [refresh_rate]
-		call dword ptr [VXD_VM]
-
-		pop edx
-		pop ecx
-		pop eax
-	}
-}
 
 BOOL mouse_load()
 {
@@ -375,19 +386,16 @@ BOOL mouse_load()
 	return status == 0 ? FALSE : TRUE;
 }
 
-void mouse_buffer(void __far* __far* pBuf, DWORD __far* pLinear)
+void mouse_buffer(void __far* __far* pBuf) /* .885 (CRITIQUE_884 R10-224a): the linear address parameter gone (never written, never read) */
 {
 	*pBuf = (void __far*)vxd_mouse16;
 }
 
 void mouse_move(int x, int y)
 {
-	static DWORD sx;
-	static DWORD sy;
-	
-	sx = x;
-	sy = y;
-	
+	/* .900H (CRITIQUE_R18A R10-443): the parameters read in the asm (they were staged through statics: a cursor call at interrupt time
+	 * between the stores sent one call's values with the other's) */
+
 	if(!VXD_VM) return; /* .765 (audit DRV-H1): not connected yet (ValidateMode can come before Enable): no far call to 0000:0000 */
 	_asm
 	{
@@ -397,8 +405,8 @@ void mouse_move(int x, int y)
 		push esi
 		push edi
 		
-		mov esi, [sx]
-		mov edi, [sy]
+		movsx esi, word ptr [x]
+		movsx edi, word ptr [y]
 		mov edx, OP_MOUSE_MOVE
 		call dword ptr [VXD_VM]
 		
@@ -570,10 +578,10 @@ BOOL VESA_validmode(DWORD w, DWORD h, DWORD bpp)
  * (validation, reason 0300), the desktop drawn by DIBENG. */
 #include "vx855_2d.h"
 WORD VX_accel_submit(const vx2d_request __far *request) {
- static DWORD addr,bytes,result;
- addr=DPMI_GetSegBase(((DWORD)request)>>16);
- if(!VXD_VM||!addr||addr==0xFFFFFFFFUL) return VX2D_SKIP;
- addr+=((DWORD)request)&0xFFFFUL; bytes=sizeof(*request); result=0;
+ /* .900H (CRITIQUE_R18A S228); .900I hard-coded (T900H: +6% at every depth): the request's selector:offset, ECX bit 31 set: the VxD maps the
+  * selector's base (no INT 31h round trip a request); the result in a local */
+ DWORD n=0x80000000UL|(DWORD)sizeof(*request); WORD r=VX2D_SKIP;
+ if(!VXD_VM) return VX2D_SKIP;
  _asm {
   .386
   push eax
@@ -581,16 +589,16 @@ WORD VX_accel_submit(const vx2d_request __far *request) {
   push ecx
   push esi
   mov edx,OP_VX_SUBMIT
-  mov esi,[addr]
-  mov ecx,[bytes]
+  mov esi,dword ptr [request]
+  mov ecx,[n]
   call dword ptr [VXD_VM]
-  mov [result],ecx
+  mov [r],cx
   pop esi
   pop ecx
   pop edx
   pop eax
  }
- return (WORD)result;
+ return r;
 }
 
 /* v10.425: finish the VxD's asynchronous engine command (an OpenGL present still copying) before DIBENG draws or reads the screen */
@@ -631,10 +639,10 @@ DWORD VX_refresh_hz(void) {
 }
 
 WORD VX_stretch_submit(const vx2d_stretch __far *request) {
- static DWORD addr,bytes,result;
- addr=DPMI_GetSegBase(((DWORD)request)>>16);
- if(!VXD_VM||!addr||addr==0xFFFFFFFFUL) return VX2D_SKIP;
- addr+=((DWORD)request)&0xFFFFUL; bytes=sizeof(*request); result=0;
+ /* .900H (CRITIQUE_R18A S228); .900I hard-coded (T900H: +6% at every depth): the request's selector:offset, ECX bit 31 set: the VxD maps the
+  * selector's base (no INT 31h round trip a request); the result in a local */
+ DWORD n=0x80000000UL|(DWORD)sizeof(*request); WORD r=VX2D_SKIP;
+ if(!VXD_VM) return VX2D_SKIP;
  _asm {
   .386
   push eax
@@ -642,24 +650,24 @@ WORD VX_stretch_submit(const vx2d_stretch __far *request) {
   push ecx
   push esi
   mov edx,OP_VX_STRETCH
-  mov esi,[addr]
-  mov ecx,[bytes]
+  mov esi,dword ptr [request]
+  mov ecx,[n]
   call dword ptr [VXD_VM]
-  mov [result],ecx
+  mov [r],cx
   pop esi
   pop ecx
   pop edx
   pop eax
  }
- return (WORD)result;
+ return r;
 }
 
 /* v10.116: GDI drawing from system memory; the VxD writes done/mask_out/result back into the packet */
 WORD VX_xfer_submit(vx2d_xfer __far *request) {
- static DWORD addr,bytes,result;
- addr=DPMI_GetSegBase(((DWORD)request)>>16);
- if(!VXD_VM||!addr||addr==0xFFFFFFFFUL) return VX2D_SKIP;
- addr+=((DWORD)request)&0xFFFFUL; bytes=sizeof(*request); result=0;
+ /* .900H (CRITIQUE_R18A S228); .900I hard-coded (T900H: +6% at every depth): the request's selector:offset, ECX bit 31 set: the VxD maps the
+  * selector's base (no INT 31h round trip a request); the result in a local */
+ DWORD n=0x80000000UL|(DWORD)sizeof(*request); WORD r=VX2D_SKIP;
+ if(!VXD_VM) return VX2D_SKIP;
  _asm {
   .386
   push eax
@@ -667,16 +675,16 @@ WORD VX_xfer_submit(vx2d_xfer __far *request) {
   push ecx
   push esi
   mov edx,OP_VX_XFER
-  mov esi,[addr]
-  mov ecx,[bytes]
+  mov esi,dword ptr [request]
+  mov ecx,[n]
   call dword ptr [VXD_VM]
-  mov [result],ecx
+  mov [r],cx
   pop esi
   pop ecx
   pop edx
   pop eax
  }
- return (WORD)result;
+ return r;
 }
 
 WORD VX_accel_bind(LPWORD flags_ptr,LPWORD enabled_ptr) {

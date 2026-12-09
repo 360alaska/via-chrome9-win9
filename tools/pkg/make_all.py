@@ -28,7 +28,7 @@ a('rem 4. HarborBench, one launch a scene, Direct3D (software and hardware T&L) 
 a('rem 5. VXNOSYNC and CLXP3D T153-T162 (two minutes). '+('6. 3DMark 2001, the full benchmark. 7. VXNOSYNC and CLXP3D again: after T681\'s 3DMark' if MARK else '6-7. no 3DMark this build (every 4-5 builds, or when a change calls for it)'))
 a('rem the engine drew nothing and the desktop broke; they say whether this build still does it.')
 a('rem Install .%s (CHROME9.INF) and restart first. Send the folder %s%s'%(B,T,' and the 3DMark photos.' if MARK else '.'))
-for f in ['VXD3DMON.EXE','VXREG.EXE','VXTLP.EXE','CLXP3D.EXE','VXNOSYNC.EXE','VXREUSE.EXE','VXRHW.EXE','VXDX7.EXE','VXCLIP.EXE','FEAT0.REG','HB\\HarborBench.exe','HB\\HarborBench.ini','HB\\HB_HW.INI','ALLON.REG']:a('if not exist %s goto nofiles'%f)
+for f in ['VXD3DMON.EXE','VXREG.EXE','VXTLP.EXE','CLXP3D.EXE','VXNOSYNC.EXE','VXREUSE.EXE','VXRHW.EXE','VXDX7.EXE','VXCLIP.EXE','HB\\HarborBench.exe','HB\\HarborBench.ini','HB\\HB_HW.INI','ALLON.REG']:a('if not exist %s goto nofiles'%f)
 a('if not exist %windir%\\SYSTEM\\D3D8.DLL goto nodx') # .715: a fresh Windows 98 (DirectX 6.1) skips every Direct3D 7/8 test and HarborBench scene
 a('start /w VXREG.EXE');a('find "build: .%s" VXREG.LOG >nul'%re.sub(r'[^0-9]','',B));a('if errorlevel 1 goto wrongbuild') # .768: the jump is a statement again (since .737B it stood inside this comment: QUICK.BAT and ALL.BAT ran on whatever driver was installed) # .737B: a letter for a changed build (the owner, 2026-11-22); VXREG's number is plain
 a('if not exist %s\\nul md %s'%(T,T));a('if exist %s\\STEPS.TXT del %s\\STEPS.TXT'%(T,T));a('regedit /s ALLON.REG')
@@ -36,8 +36,7 @@ a('if exist VXCUR.LOG del VXCUR.LOG');a('start /w VXREG.EXE CURSOR start')
 for g in ['VXT?_?.BMP','VXT??_?.BMP','VXTL7*.BMP','VXTL1?A.BMP','VXTL1?B.BMP','VXTLC_?.BMP','VXTLF??.BMP','6M*.BMP','6P*.BMP','6N*.BMP','6Q*.BMP','6W*.BMP']:a('if exist %s del %s'%(g,g))
 # .725 (the owner: every feature on every chip): the guard band and the tear flip are on for the VX800 and VX900 too; their proofs come
 # first, while someone is at the machine: VXCLIP (the engine's own clipping; the VX900 skips it, other vertex words) and the tear flip by eye
-a('echo 0. The guard band and the tear flip are on for every chip in this build. If this board misbehaves in any step, run FEAT0.REG')
-a('echo    (the tear flip off), restart, and run ALL.BAT again; send both result folders.')
+# .816: FEAT0.REG gone (ACCEL_FLIP_TEAR is no longer read from the registry: the tear flip is hard-coded on)
 step('0 VXCLIP');a('echo 0a. VXCLIP: the engine clipping probe, about 15 seconds; the screen is not touched.')
 a('if exist VXCLIP.LOG del VXCLIP.LOG');a('start /w VXCLIP.EXE');a('if exist VXCLIP.LOG copy VXCLIP.LOG %s\\VXCLIP.LOG >nul'%T);a('if exist VXCLIP.LOG del VXCLIP.LOG')
 step('1 VXTLP');a('echo 1. VXTLP: one window, 2-3 minutes; wait for it to close.');a('start /w VXTLP.EXE')

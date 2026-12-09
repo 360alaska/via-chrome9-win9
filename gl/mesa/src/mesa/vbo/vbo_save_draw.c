@@ -48,40 +48,43 @@ static void _playback_copy_to_current( GLcontext *ctx,
    GLfloat vertex[VBO_ATTRIB_MAX * 4], *data = vertex;
    GLuint i, offset;
 
-   if (node->count)
+   /* VX855 .802: a node without vertices has no last vertex. Mesa read one all the same, at the node's place in the store, where
+    * nothing was written (the store is new when the node before filled the last one): the current colour, normal and texture
+    * coordinates, and with GL_COLOR_MATERIAL the materials, became whatever the allocation held. The values stay as the nodes before
+    * left them, which is the primitive's true last vertex. */
+   if (node->count) {
       offset = (node->buffer_offset + 
 		(node->count-1) * node->vertex_size * sizeof(GLfloat));
-   else
-      offset = node->buffer_offset;
 
-   ctx->Driver.GetBufferSubData( ctx, 0, offset, 
-				 node->vertex_size * sizeof(GLfloat), 
-				 data, node->vertex_store->bufferobj );
+      ctx->Driver.GetBufferSubData( ctx, 0, offset, 
+				    node->vertex_size * sizeof(GLfloat), 
+				    data, node->vertex_store->bufferobj );
 
-   data += node->attrsz[0]; /* skip vertex position */
+      data += node->attrsz[0]; /* skip vertex position */
 
-   for (i = VBO_ATTRIB_POS+1 ; i < VBO_ATTRIB_MAX ; i++) {
-      if (node->attrsz[i]) {
-	 GLfloat *current = (GLfloat *)vbo->currval[i].Ptr;
+      for (i = VBO_ATTRIB_POS+1 ; i < VBO_ATTRIB_MAX ; i++) {
+	 if (node->attrsz[i]) {
+	    GLfloat *current = (GLfloat *)vbo->currval[i].Ptr;
 
-	 COPY_CLEAN_4V(current, 
-		       node->attrsz[i], 
-		       data);
+	    COPY_CLEAN_4V(current, 
+			  node->attrsz[i], 
+			  data);
 
-	 vbo->currval[i].Size = node->attrsz[i];
+	    vbo->currval[i].Size = node->attrsz[i];
 
-	 data += node->attrsz[i];
+	    data += node->attrsz[i];
 
-	 if (i >= VBO_ATTRIB_FIRST_MATERIAL &&
-	     i <= VBO_ATTRIB_LAST_MATERIAL)
-	    ctx->NewState |= _NEW_LIGHT;
+	    if (i >= VBO_ATTRIB_FIRST_MATERIAL &&
+		i <= VBO_ATTRIB_LAST_MATERIAL)
+	       ctx->NewState |= _NEW_LIGHT;
+	 }
       }
-   }
 
-   /* Colormaterial -- this kindof sucks.
-    */
-   if (ctx->Light.ColorMaterialEnabled) {
-      _mesa_update_color_material(ctx, ctx->Current.Attrib[VBO_ATTRIB_COLOR0]);
+      /* Colormaterial -- this kindof sucks.
+       */
+      if (ctx->Light.ColorMaterialEnabled) {
+	 _mesa_update_color_material(ctx, ctx->Current.Attrib[VBO_ATTRIB_COLOR0]);
+      }
    }
 
    /* CurrentExecPrimitive
@@ -100,7 +103,7 @@ static void _playback_copy_to_current( GLcontext *ctx,
 /* Treat the vertex storage as a VBO, define vertex arrays pointing
  * into it:
  */
-int _vbo_vx855_listbind = 1; /* VX855 v10.495: ACCEL_OPENGL_LISTBIND */
+/* VX855 v10.495: ACCEL_OPENGL_LISTBIND (.894 R10-368a: fixed on, the variable gone) */
 unsigned long _vbo_vx855_listbind_n; /* VX855 v10.495: list draws bound by the short path */
 static void vbo_bind_vertex_list( GLcontext *ctx,
                                    const struct vbo_save_vertex_list *node )
@@ -111,6 +114,7 @@ static void vbo_bind_vertex_list( GLcontext *ctx,
    GLuint data = node->buffer_offset;
    const GLuint *map;
    GLuint attr;
+   GLuint offs[VBO_ATTRIB_MAX];
 
    /* Install the default (ie Current) attributes first, then overlay
     * all active ones.
@@ -123,7 +127,7 @@ static void vbo_bind_vertex_list( GLcontext *ctx,
        * draw): the arrays as the last list left them; only the slots it overlaid, and a slot whose current value's size changed since (the
        * one field of the current-value arrays that changes: vbo_exec_copy_to_current, _playback_copy_to_current), copied again. The arrays
        * the same as the copies below would make. */
-      if (_vbo_vx855_listbind && save->vx855_bound) {
+      if (save->vx855_bound) {
 	 GLuint a;
 	 for (a = 0; a < VERT_ATTRIB_MAX; a++) {
 	    const struct gl_client_array *cv = a < 16 ? &vbo->legacy_currval[a] : a < 16 + MAT_ATTRIB_MAX ? &vbo->mat_currval[a - 16] : &vbo->legacy_currval[a - 16 - MAT_ATTRIB_MAX];
@@ -154,6 +158,9 @@ static void vbo_bind_vertex_list( GLcontext *ctx,
       break;
    }
    save->vx855_bound = map == vbo->map_vp_none; /* VX855 v10.495 */
+   /* VXGL .817 (second audit E-M3): each attribute's place from the sizes of those before it, as vbo_exec_draw.c */
+   {GLuint a, o = 0;
+    for (a = 0; a < VBO_ATTRIB_MAX; a++) { offs[a] = o; o += node->attrsz[a]; }}
 
    /* VX855 v10.493: the offset steps by the attribute the data is (src: was attr, so with a material a vertex the next one read the first's
     * place: a material is attribute 32 + m in the vertex, its tnl input 16 + m); the tnl inputs only (VERT_ATTRIB_MAX: was every vbo attribute,
@@ -165,7 +172,7 @@ static void vbo_bind_vertex_list( GLcontext *ctx,
       if (map == vbo->map_vp_none && attr >= 16 + MAT_ATTRIB_MAX)
 	 break;
       if (node->attrsz[src]) {
-	 arrays[attr].Ptr = (const GLubyte *)data;
+	 arrays[attr].Ptr = (const GLubyte *)(data + offs[src] * sizeof(GLfloat));
 	 arrays[attr].Size = node->attrsz[src];
 	 arrays[attr].StrideB = node->vertex_size * sizeof(GLfloat);
 	 arrays[attr].Stride = node->vertex_size * sizeof(GLfloat);
@@ -176,8 +183,6 @@ static void vbo_bind_vertex_list( GLcontext *ctx,
 	 over |= 1U << attr; /* VX855 v10.495 */
 	 
 	 assert(arrays[attr].BufferObj->Name);
-
-	 data += node->attrsz[src] * sizeof(GLfloat);
       }
    }
    save->vx855_over = over; /* VX855 v10.495 */
@@ -214,7 +219,10 @@ void vbo_save_playback_vertex_list( GLcontext *ctx, void *data )
 
    FLUSH_CURRENT(ctx, 0);
 
-   if (node->prim_count > 0 && node->count > 0) {
+   /* VX855 .802: was "node->prim_count > 0 && node->count > 0", which also kept a node without vertices from the replay as calls below:
+    * the glEnd it holds was never called, the primitive begun by the nodes before it stayed open and its vertices were never drawn (a
+    * list replayed as calls, MESA_DLIST_DANGLING_REFS, lost its primitive whenever the store filled at its last vertex). */
+   if (node->prim_count > 0) {
 
       if (ctx->Driver.CurrentExecPrimitive != PRIM_OUTSIDE_BEGIN_END &&
 	  node->prim[0].begin) {
@@ -235,6 +243,12 @@ void vbo_save_playback_vertex_list( GLcontext *ctx, void *data )
 	 vbo_save_loopback_vertex_list( ctx, node );
 	 return;
       }
+
+      /* VX855 .802: a node without vertices has nothing to draw in place (the test that stood above for both ways). It is made when the
+       * list's vertex store fills at a primitive's last vertex of a kind that carries none over (triangles, quads, lines, points): the
+       * glEnd that follows closes the primitive in a new, empty node. */
+      if (node->count == 0)
+	 goto current;
       
       if (ctx->NewState)
 	 _mesa_update_state( ctx );
@@ -260,6 +274,7 @@ void vbo_save_playback_vertex_list( GLcontext *ctx, void *data )
       save->vx855_node = NULL;
    }
 
+current:
    /* Copy to current?
     */
    _playback_copy_to_current( ctx, node );

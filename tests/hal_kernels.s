@@ -4,11 +4,13 @@
 .globl _vxs_conv
 .globl _vxs_max16
 .globl _vxs_cmm16
-.globl _vxs_conv8
 .globl _vxs_mm16
 .globl _vxs_add16
 .globl _vxs_eqw
 .globl _vxs_convg
+.globl _vxs_cull
+.globl _vxs_spanz
+.globl _vxs_spanc
 
 _vxs_check:
  push ebx
@@ -18,17 +20,22 @@ _vxs_check:
  mov esi,[edi+0]
  mov ebx,[edi+4]
  mov ecx,[edi+8]
- movdqu xmm4,[edi+288]
- movdqu xmm5,[edi+304]
- movdqu xmm6,[edi+320]
- movdqu xmm7,[edi+336]
+ movq xmm4,qword ptr [edi+288]
+ movhps xmm4,qword ptr [edi+288+8]
+ movq xmm5,qword ptr [edi+304]
+ movhps xmm5,qword ptr [edi+304+8]
+ movq xmm6,qword ptr [edi+320]
+ movhps xmm6,qword ptr [edi+320+8]
+ movq xmm7,qword ptr [edi+336]
+ movhps xmm7,qword ptr [edi+336+8]
  xor eax,eax
  and ecx,-4
  jz 9f
 1:
  pxor xmm3,xmm3
  mov edx,esi
- movdqu xmm0,[edx]
+ movq xmm0,qword ptr [edx]
+ movhps xmm0,qword ptr [edx+8]
  movdqa xmm1,xmm0
  paddd xmm0,xmm4
  pcmpgtd xmm0,xmm5
@@ -37,7 +44,8 @@ _vxs_check:
  pand xmm0,xmm1
  por xmm3,xmm0
  add edx,ebx
- movdqu xmm0,[edx]
+ movq xmm0,qword ptr [edx]
+ movhps xmm0,qword ptr [edx+8]
  movdqa xmm1,xmm0
  paddd xmm0,xmm4
  pcmpgtd xmm0,xmm5
@@ -46,7 +54,8 @@ _vxs_check:
  pand xmm0,xmm1
  por xmm3,xmm0
  add edx,ebx
- movdqu xmm0,[edx]
+ movq xmm0,qword ptr [edx]
+ movhps xmm0,qword ptr [edx+8]
  movdqa xmm1,xmm0
  paddd xmm0,xmm4
  pcmpgtd xmm0,xmm5
@@ -55,7 +64,8 @@ _vxs_check:
  pand xmm0,xmm1
  por xmm3,xmm0
  add edx,ebx
- movdqu xmm0,[edx]
+ movq xmm0,qword ptr [edx]
+ movhps xmm0,qword ptr [edx+8]
  movdqa xmm1,xmm0
  paddd xmm0,xmm4
  pcmpgtd xmm0,xmm5
@@ -74,7 +84,8 @@ _vxs_check:
 8:
  lea edx,[eax+4]
 7:
- movdqu xmm0,[esi]
+ movq xmm0,qword ptr [esi]
+ movhps xmm0,qword ptr [esi+8]
  movdqa xmm1,xmm0
  paddd xmm0,xmm4
  pcmpgtd xmm0,xmm5
@@ -107,11 +118,13 @@ _vxs_conv:
  jz 9f
  movdqu xmm7,[ebp+176]
 1:
- movdqu xmm0,[esi]
+ movq xmm0,qword ptr [esi]
+ movhps xmm0,qword ptr [esi+8]
  movdqa xmm1,xmm0
  pcmpeqd xmm1,xmm7
  pandn xmm1,xmm0
- movdqu [edi],xmm1
+ movq qword ptr [edi],xmm1
+ movhps qword ptr [edi+8],xmm1
  mov edx,[ebp+20]
  mov eax,-1
  test edx,edx
@@ -202,7 +215,8 @@ _vxs_max16:
 1:
  cmp ecx,8
  jb 2f
- movdqu xmm2,[esi]
+ movq xmm2,qword ptr [esi]
+ movhps xmm2,qword ptr [esi+8]
  pxor xmm2,xmm1
  pmaxsw xmm0,xmm2
  add esi,16
@@ -248,8 +262,10 @@ _vxs_cmm16:
 1:
  cmp ecx,8
  jb 2f
- movdqu xmm2,[esi]
- movdqu [edi],xmm2
+ movq xmm2,qword ptr [esi]
+ movhps xmm2,qword ptr [esi+8]
+ movq qword ptr [edi],xmm2
+ movhps qword ptr [edi+8],xmm2
  pxor xmm2,xmm1
  pmaxsw xmm0,xmm2
  pminsw xmm3,xmm2
@@ -302,45 +318,6 @@ _vxs_cmm16:
  pop esi
  ret
 
-_vxs_conv8:
- push esi
- push edi
- mov eax,[esp+12]
- mov esi,[eax+0]
- mov edi,[eax+12]
- mov ecx,[eax+8]
- mov edx,[eax+4]
- test ecx,ecx
- jz 9f
- movdqu xmm7,[eax+176]
- pcmpeqd xmm6,xmm6
- psrld xmm6,24
- pslld xmm6,23
- pslldq xmm6,8
- movdqu xmm5,[eax+160]
- psrldq xmm5,8
- por xmm5,xmm6
-1:
- movdqu xmm0,[esi]
- movdqu xmm2,[esi+16]
- movdqa xmm1,xmm0
- pcmpeqd xmm1,xmm7
- pandn xmm1,xmm0
- movdqa xmm3,xmm2
- pand xmm3,xmm6
- pcmpeqd xmm3,xmm5
- pandn xmm3,xmm2
- movdqu [edi],xmm1
- movdqu [edi+16],xmm3
- add esi,edx
- add edi,32
- dec ecx
- jnz 1b
-9:
- pop edi
- pop esi
- ret
-
 _vxs_mm16:
  push esi
  push ebx
@@ -354,7 +331,8 @@ _vxs_mm16:
 1:
  cmp ecx,8
  jb 2f
- movdqu xmm2,[esi]
+ movq xmm2,qword ptr [esi]
+ movhps xmm2,qword ptr [esi+8]
  pxor xmm2,xmm1
  pmaxsw xmm0,xmm2
  pminsw xmm3,xmm2
@@ -416,9 +394,11 @@ _vxs_add16:
 1:
  cmp ecx,8
  jb 2f
- movdqu xmm0,[esi]
+ movq xmm0,qword ptr [esi]
+ movhps xmm0,qword ptr [esi+8]
  paddw xmm0,xmm1
- movdqu [edi],xmm0
+ movq qword ptr [edi],xmm0
+ movhps qword ptr [edi+8],xmm0
  add esi,16
  add edi,16
  sub ecx,8
@@ -589,4 +569,305 @@ _vxs_convg:
  pop edi
  pop esi
  pop ebx
+ ret
+
+_vxs_cull:
+ push ebp
+ push ebx
+ push esi
+ push edi
+ mov ebp,[esp+20]
+ sub esp,24
+ mov eax,[ebp+8]
+ mov [esp],eax
+ test eax,eax
+ jz 8f
+ mov eax,[ebp+4]
+ mov [esp+16],eax
+ mov eax,[ebp+40]
+ mov [esp+20],eax
+ mov eax,[ebp+20]
+ imul eax,[ebp+16]
+ add eax,[ebp+12]
+ mov [esp+4],eax
+ mov eax,[ebp+20]
+ sub eax,[ebp+24]
+ mov [esp+8],eax
+ add eax,[ebp+28]
+ mov [esp+12],eax
+ mov esi,[ebp+0]
+ mov edi,[ebp+36]
+ mov ecx,[ebp+32]
+ mov edx,[ebp+28]
+ mov ebp,[ebp+16]
+ test edx,edx
+ jne 3f
+ mov ebx,[esp+4]
+ cmp ecx,2
+ je 2f
+
+.Lcal:
+ movzx eax,word ptr [esi]
+ movzx ecx,word ptr [esi+2]
+ movzx edx,word ptr [esi+4]
+ imul eax,ebp
+ imul ecx,ebp
+ imul edx,ebp
+ fld dword ptr [ebx+edx+4]
+ fsub dword ptr [ebx+eax+4]
+ fld dword ptr [ebx+ecx]
+ fsub dword ptr [ebx+eax]
+ fmulp st(1),st
+ fld dword ptr [ebx+ecx+4]
+ fsub dword ptr [ebx+eax+4]
+ fld dword ptr [ebx+edx]
+ fsub dword ptr [ebx+eax]
+ fmulp st(1),st
+ fsubp st(1),st
+ fldz
+ fcomip st,st(1)
+ fstp st(0)
+ jae .Lcac
+ movzx eax,word ptr [esi]
+ movzx ecx,word ptr [esi+2]
+ movzx edx,word ptr [esi+4]
+ add eax,[esp+8]
+ add ecx,[esp+8]
+ add edx,[esp+8]
+ mov [edi],ax
+ mov [edi+2],cx
+ mov [edi+4],dx
+ add edi,6
+ inc dword ptr [esp+20]
+.Lcac:
+ add esi,[esp+16]
+ dec dword ptr [esp]
+ jnz .Lcal
+.Lcas:
+ jmp 9f
+
+2:
+
+.Lcbl:
+ movzx eax,word ptr [esi]
+ movzx ecx,word ptr [esi+2]
+ movzx edx,word ptr [esi+4]
+ imul eax,ebp
+ imul ecx,ebp
+ imul edx,ebp
+ fld dword ptr [ebx+edx+4]
+ fsub dword ptr [ebx+eax+4]
+ fld dword ptr [ebx+ecx]
+ fsub dword ptr [ebx+eax]
+ fmulp st(1),st
+ fld dword ptr [ebx+ecx+4]
+ fsub dword ptr [ebx+eax+4]
+ fld dword ptr [ebx+edx]
+ fsub dword ptr [ebx+eax]
+ fmulp st(1),st
+ fsubp st(1),st
+ fchs
+ fldz
+ fcomip st,st(1)
+ fstp st(0)
+ jae .Lcbc
+ movzx eax,word ptr [esi]
+ movzx ecx,word ptr [esi+2]
+ movzx edx,word ptr [esi+4]
+ add eax,[esp+8]
+ add ecx,[esp+8]
+ add edx,[esp+8]
+ mov [edi],ax
+ mov [edi+2],cx
+ mov [edi+4],dx
+ add edi,6
+ inc dword ptr [esp+20]
+.Lcbc:
+ add esi,[esp+16]
+ dec dword ptr [esp]
+ jnz .Lcbl
+.Lcbs:
+ jmp 9f
+
+3:
+ mov ebx,[esp+12]
+ cmp ecx,2
+ je 4f
+
+.Lccl:
+ movzx eax,word ptr [esi]
+ movzx ecx,word ptr [esi+2]
+ movzx edx,word ptr [esi+4]
+ cmp byte ptr [ebx+eax],0
+ jne .Lccs
+ cmp byte ptr [ebx+ecx],0
+ jne .Lccs
+ cmp byte ptr [ebx+edx],0
+ jne .Lccs
+ imul eax,ebp
+ imul ecx,ebp
+ imul edx,ebp
+ add eax,[esp+4]
+ add ecx,[esp+4]
+ add edx,[esp+4]
+ fld dword ptr [edx+4]
+ fsub dword ptr [eax+4]
+ fld dword ptr [ecx]
+ fsub dword ptr [eax]
+ fmulp st(1),st
+ fld dword ptr [ecx+4]
+ fsub dword ptr [eax+4]
+ fld dword ptr [edx]
+ fsub dword ptr [eax]
+ fmulp st(1),st
+ fsubp st(1),st
+ fldz
+ fcomip st,st(1)
+ fstp st(0)
+ jae .Lccc
+ movzx eax,word ptr [esi]
+ movzx ecx,word ptr [esi+2]
+ movzx edx,word ptr [esi+4]
+ add eax,[esp+8]
+ add ecx,[esp+8]
+ add edx,[esp+8]
+ mov [edi],ax
+ mov [edi+2],cx
+ mov [edi+4],dx
+ add edi,6
+ inc dword ptr [esp+20]
+.Lccc:
+ add esi,[esp+16]
+ dec dword ptr [esp]
+ jnz .Lccl
+.Lccs:
+ jmp 9f
+
+4:
+
+.Lcdl:
+ movzx eax,word ptr [esi]
+ movzx ecx,word ptr [esi+2]
+ movzx edx,word ptr [esi+4]
+ cmp byte ptr [ebx+eax],0
+ jne .Lcds
+ cmp byte ptr [ebx+ecx],0
+ jne .Lcds
+ cmp byte ptr [ebx+edx],0
+ jne .Lcds
+ imul eax,ebp
+ imul ecx,ebp
+ imul edx,ebp
+ add eax,[esp+4]
+ add ecx,[esp+4]
+ add edx,[esp+4]
+ fld dword ptr [edx+4]
+ fsub dword ptr [eax+4]
+ fld dword ptr [ecx]
+ fsub dword ptr [eax]
+ fmulp st(1),st
+ fld dword ptr [ecx+4]
+ fsub dword ptr [eax+4]
+ fld dword ptr [edx]
+ fsub dword ptr [eax]
+ fmulp st(1),st
+ fsubp st(1),st
+ fchs
+ fldz
+ fcomip st,st(1)
+ fstp st(0)
+ jae .Lcdc
+ movzx eax,word ptr [esi]
+ movzx ecx,word ptr [esi+2]
+ movzx edx,word ptr [esi+4]
+ add eax,[esp+8]
+ add ecx,[esp+8]
+ add edx,[esp+8]
+ mov [edi],ax
+ mov [edi+2],cx
+ mov [edi+4],dx
+ add edi,6
+ inc dword ptr [esp+20]
+.Lcdc:
+ add esi,[esp+16]
+ dec dword ptr [esp]
+ jnz .Lcdl
+.Lcds:
+ jmp 9f
+
+9:
+ mov ebp,[esp+44]
+ mov [ebp+36],edi
+ mov eax,[esp+20]
+ mov [ebp+40],eax
+8:
+ mov eax,[ebp+8]
+ sub eax,[esp]
+ add esp,24
+ pop edi
+ pop esi
+ pop ebx
+ pop ebp
+ ret
+
+_vxs_spanz:
+ push edi
+ mov edi,[esp+8]
+ mov ecx,[esp+12]
+ pxor xmm0,xmm0
+1:
+ cmp ecx,16
+ jb 2f
+ movq qword ptr [edi],xmm0
+ movq qword ptr [edi+8],xmm0
+ add edi,16
+ sub ecx,16
+ jmp 1b
+2:
+ cmp ecx,8
+ jb 3f
+ movq qword ptr [edi],xmm0
+ add edi,8
+ sub ecx,8
+3:
+ test ecx,ecx
+ jz 9f
+ mov dword ptr [edi],0
+9:
+ pop edi
+ ret
+
+_vxs_spanc:
+ push esi
+ push edi
+ mov edi,[esp+12]
+ mov esi,[esp+16]
+ mov ecx,[esp+20]
+1:
+ cmp ecx,16
+ jb 2f
+ movq xmm0,qword ptr [esi]
+ movq xmm1,qword ptr [esi+8]
+ movq qword ptr [edi],xmm0
+ movq qword ptr [edi+8],xmm1
+ add esi,16
+ add edi,16
+ sub ecx,16
+ jmp 1b
+2:
+ cmp ecx,8
+ jb 3f
+ movq xmm0,qword ptr [esi]
+ movq qword ptr [edi],xmm0
+ add esi,8
+ add edi,8
+ sub ecx,8
+3:
+ test ecx,ecx
+ jz 9f
+ mov eax,[esi]
+ mov [edi],eax
+9:
+ pop edi
+ pop esi
  ret

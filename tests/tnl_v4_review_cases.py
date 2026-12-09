@@ -10,9 +10,9 @@ def context():
     test = Contract("test_tnl")
     test.setUp()
     for name in ("vx_d3d_tnl", "vx_d3d_indexed", "vx_d3d_ixpass",
-                 "vx_d3d_prepack", "vx_d3d_v8"):
+                 "vx_d3d_prepack"):
         U.in_dll(lib, name).value = 1
-    U.in_dll(lib, "vx_d3d_feat").value = ALLF
+    
     test._stages([(7, 4, 2, 0, 2, 2, 0, 0)])
     return test
 

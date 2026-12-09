@@ -18,7 +18,7 @@ vs=b''.join(struct.pack('<4fI',10+i*20,10+i*10,.5,1,0xFFFFFFFF) for i in range(3
 clear=T.cmd(42,1,struct.pack('<IIfI',3,0xFF00FF00,1.0,0)+struct.pack('<4i',0,0,64,64))
 tri=T.cmd(19,1,struct.pack('<H',0))
 t=B();t.setUp()
-for n,v in [('vx_d3d_feat',T.ALLF),('vx_d3d_tnl',0)]:U.in_dll(lib,n).value=v
+for n,v in [('vx_d3d_tnl',0)]:U.in_dll(lib,n).value=v
 t.calls.clear();rc=t.run_dp2(clear+tri,vs,stride=20,fvf=0x44);n0=len(t.calls)
 check('bound: drawn',rc==(0,0) and n0>0 and lib.vx_d3d_supported(C.byref(t.context))==1,'rc',rc,'packets',n0)
 z=bytes(t.context.depth)

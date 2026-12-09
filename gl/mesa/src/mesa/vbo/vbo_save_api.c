@@ -101,6 +101,8 @@ static GLuint _save_copy_vertices( GLcontext *ctx,
    GLfloat *dst = save->copied.buffer;
    GLuint ovf, i;
 
+   save->vx855_carry = 0; /* VX855 .802 (GL_TRIANGLE_STRIP below) */
+
    if (prim->end)
       return 0;
 	 
@@ -144,6 +146,16 @@ static GLuint _save_copy_vertices( GLcontext *ctx,
 	 return 2;
       }
    case GL_TRIANGLE_STRIP:
+      /* VX855 .802: as vbo_exec_draw.c's vbo_copy_vertices ("need to make sure the tri is not drawn twice"), which this copy of it
+       * never got: a strip cut at an odd vertex carries its last three vertices over (two would turn the winding), and they are the
+       * triangle the node before has just ended with. A display list drew that triangle twice whenever its strip crossed the end of
+       * the vertex store or a vertex's format grew at an odd vertex: twice the blend, twice the stencil count. The node before
+       * gives up its last vertex here; the next node sends it (it is replayed there when the list runs as calls: vx855_carry). */
+      if ((nr & 1) && nr >= 3) {
+	 node->prim[node->prim_count-1].count--;
+	 save->vx855_carry = 1;
+      }
+      /* fallthrough */
    case GL_QUAD_STRIP:
       switch (nr) {
       case 0: ovf = 0; break;
@@ -271,7 +283,7 @@ static void _save_compile_vertex_list( GLcontext *ctx )
    node->vertex_size = save->vertex_size;
    node->buffer_offset = (save->buffer - save->vertex_store->buffer) * sizeof(GLfloat); 
    node->count = save->vert_count;
-   node->wrap_count = save->copied.nr;
+   node->wrap_count = save->copied.nr - save->vx855_carry; /* VX855 .802: the vertices the node before has sent */
    node->dangling_attr_ref = save->dangling_attr_ref;
    node->prim = save->prim;
    node->prim_count = save->prim_count;
@@ -868,6 +880,9 @@ static void GLAPIENTRY _save_OBE_DrawElements(GLenum mode, GLsizei count, GLenum
 
    _ae_map_vbos( ctx );
 
+   if (ctx->Array.ElementArrayBufferObj->Name)
+      indices = ADD_POINTERS(ctx->Array.ElementArrayBufferObj->Pointer, indices);
+
    vbo_save_NotifyBegin( ctx, mode | VBO_SAVE_PRIM_WEAK );
 
    switch (type) {
@@ -1038,6 +1053,32 @@ void vbo_save_NewList( GLcontext *ctx, GLuint list, GLenum mode )
 void vbo_save_EndList( GLcontext *ctx )
 {
    struct vbo_save_context *save = &vbo_context(ctx)->save;
+
+   /* EndList called inside a (saved) Begin/End pair?
+    */
+   if (ctx->Driver.CurrentSavePrimitive != PRIM_OUTSIDE_BEGIN_END) {
+
+      if (save->prim_count > 0) {
+         GLint i = save->prim_count - 1;
+         ctx->Driver.CurrentSavePrimitive = PRIM_OUTSIDE_BEGIN_END;
+         save->prim[i].end = 0;
+         save->prim[i].count = (save->vert_count - 
+                                save->prim[i].start);
+      }
+
+      /* Make sure this vertex list gets replayed by the "loopback"
+       * mechanism:
+       */
+      save->dangling_attr_ref = 1;
+      vbo_save_SaveFlushVertices( ctx );
+
+      /* Swap out this vertex format while outside begin/end.  Any color,
+       * etc. received between here and the next begin will be compiled
+       * as opcodes.
+       */   
+      _mesa_install_save_vtxfmt( ctx, &ctx->ListState.ListVtxfmt );
+   }
+
    unmap_vertex_store( ctx, save->vertex_store );
 
    assert(save->vertex_size == 0);

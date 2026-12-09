@@ -57,7 +57,8 @@ _swrast_update_rasterflags( GLcontext *ctx )
 
    if (ctx->Color.AlphaEnabled)           rasterMask |= ALPHATEST_BIT;
    if (ctx->Color.BlendEnabled)           rasterMask |= BLEND_BIT;
-   if (ctx->Depth.Test)                   rasterMask |= DEPTH_BIT;
+   if (ctx->Depth.Test && ctx->DrawBuffer->Visual.depthBits > 0)
+      rasterMask |= DEPTH_BIT; /* VXGL .817 (second audit E-C1): no depth buffer, no depth test (the fast triangles read _DepthBuffer) */
    if (ctx->Depth.BoundsTest && ctx->DrawBuffer->Visual.depthBits > 0)
       rasterMask |= DEPTH_BOUNDS_BIT; /* v10.356: bypass no-test pixel/texture fast paths */
    if (swrast->_FogEnabled)               rasterMask |= FOG_BIT;
@@ -835,6 +836,8 @@ _swrast_DestroyContext( GLcontext *ctx )
    }
 
    FREE( swrast->SpanArrays );
+   if (swrast->ZoomedArrays)
+      FREE( swrast->ZoomedArrays );
    FREE( swrast->TexelBuffer );
    FREE( swrast );
 

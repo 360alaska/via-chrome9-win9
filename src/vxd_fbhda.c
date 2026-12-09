@@ -27,7 +27,6 @@ THE SOFTWARE.
 #include "vxd.h"
 
 #include "wram.h"
-#include "async.h"
 
 #include "vxd_lib.h"
 #include "3d_accel.h"
@@ -97,9 +96,13 @@ void FBHDA_clean()
 	dbg_printf("FBHDA_clean\n");
 	/* .765 (outside audit of .757, 13): no hda or mapping yet: nothing to clear; the screen's surface (hda->surface), not the start of
 	 * video memory, and never past the memory's end */
-	if(!hda || !hda->vram_pm32 || hda->surface >= hda->vram_size || hda->stride > hda->vram_size - hda->surface) return;
+	/* .883 (CRITIQUE_R12_880C R10-190): the four values read once, after the access begins (a mode set between the test and the clear
+	 * changed them), then checked and used from the copies */
+	if(!hda) return;
 	FBHDA_access_begin(0);
-	memset((BYTE*)hda->vram_pm32 + hda->surface, 0, hda->stride);
+	{BYTE *pm = hda->vram_pm32; DWORD sf = hda->surface, st = hda->stride, vs = hda->vram_size;
+	 if(pm && sf < vs && st <= vs - sf) memset(pm + sf, 0, st);}
+	{extern void VX_lowres_mark_all(void); VX_lowres_mark_all();} /* .900L (R18_900K O03 B4, O02ge B2): a scaled low-resolution mode shows the clear too (the access's end presents what is marked; nothing was) */
 	FBHDA_access_end(0);
 	dbg_printf("FBHDA_clean done\n");
 }
@@ -140,40 +143,47 @@ BOOL FBHDA_gamma_get(VOID FBPTR ramp, DWORD buffer_size)
 
 BOOL FBHDA_gamma_set(VOID FBPTR ramp, DWORD buffer_size)
 {
+	if(!hda) return FALSE; /* .900L (R18_900K O03 B3): no FBHDA yet (or its set-up failed): the software ramp writes through hda */
 	if(sizeof(gamma_ramp) == buffer_size)
 	{
 		WORD *new_ramp = ramp;
 		DWORD gamma = 0;
 		DWORD used_quirk; /* .530: GAMMA_QUIRK removed: the ramp's own form decides */
 		{
-			if(new_ramp[0*256 + 128] == 0xFFFF)
-			{
-				used_quirk = 1;
-			}
-			else
-			{
-				used_quirk = 2;
-			}
+			/* .890 (CRITIQUE_R15D_888 R10-315a): the half ramp only when it looks like one: entries 128-255 all FFFF in all three
+			 * channels and entry 127 below FFFF in at least one (red[128] alone took a real ramp saturating by the middle, high
+			 * brightness or gamma, for one: its lower half was stretched over the whole range). A real ramp that saturates earlier
+			 * has entry 127 at FFFF too. */
+			int c, e, sat = 1;
+			for(c = 0; c < 3 && sat; c++) for(e = 128; e < 256; e++) if(new_ramp[c*256 + e] != 0xFFFF) {sat = 0; break;}
+			if(sat && new_ramp[0*256 + 127] == 0xFFFF && new_ramp[1*256 + 127] == 0xFFFF && new_ramp[2*256 + 127] == 0xFFFF) sat = 0;
+			used_quirk = sat ? 1 : 2;
 		}
 
 		/* v10.123: the hardware takes any ramp at 16/32 bpp (fades to black included, which the software gamma below refuses as out of reach). The id Software quirk (only the first
 		 * half of the ramp filled, entry 128 = FFFF) is stretched the same way as below. */
 		if(VX2D_gamma_wanted())
 		{
+			/* .880 (R10-121): built in a temporary and committed (the ramp, gamma_ramp_init, gamma_update) only when the hardware took it */
+			static WORD gamma_tmp[3][256];
 			int i;
 			if(used_quirk == 1)
 			{
 				for(i = 0; i < 128; i++)
 				{
-					gamma_ramp[0][i*2] = gamma_ramp[0][i*2+1] = new_ramp[0*256 + i];
-					gamma_ramp[1][i*2] = gamma_ramp[1][i*2+1] = new_ramp[1*256 + i];
-					gamma_ramp[2][i*2] = gamma_ramp[2][i*2+1] = new_ramp[2*256 + i];
+					gamma_tmp[0][i*2] = gamma_tmp[0][i*2+1] = new_ramp[0*256 + i];
+					gamma_tmp[1][i*2] = gamma_tmp[1][i*2+1] = new_ramp[1*256 + i];
+					gamma_tmp[2][i*2] = gamma_tmp[2][i*2+1] = new_ramp[2*256 + i];
 				}
 			}
-			else memcpy(&gamma_ramp[0][0], ramp, sizeof(gamma_ramp));
-			gamma_ramp_init = TRUE;
-			hda->gamma_update++;
-			if(VX2D_gamma_load(&gamma_ramp[0][0])) return TRUE;
+			else memcpy(&gamma_tmp[0][0], ramp, sizeof(gamma_tmp));
+			if(VX2D_gamma_load(&gamma_tmp[0][0]))
+			{
+				memcpy(&gamma_ramp[0][0], &gamma_tmp[0][0], sizeof(gamma_ramp));
+				gamma_ramp_init = TRUE;
+				hda->gamma_update++;
+				return TRUE;
+			}
 		}
 
 		dbg_printf("Gamma quirk: %ld\n", used_quirk);
@@ -190,7 +200,6 @@ BOOL FBHDA_gamma_set(VOID FBPTR ramp, DWORD buffer_size)
 			{
 				int i = 0;
 				hda->gamma = gamma;
-				hda->gamma_update++;
 
 				/* copy new ramp and duplicate odd values */
 				for(i = 0; i < 128; i ++)
@@ -204,6 +213,7 @@ BOOL FBHDA_gamma_set(VOID FBPTR ramp, DWORD buffer_size)
 				}
 
 				gamma_ramp_init = TRUE;
+				hda->gamma_update++; /* .890 (CRITIQUE_R15D_888 R10-315b): after the copy, as the hardware path (a reader polling it took a half-copied ramp) */
 
 				dbg_printf("gamma update to 0x%lX\n", hda->gamma);
 
@@ -221,11 +231,11 @@ BOOL FBHDA_gamma_set(VOID FBPTR ramp, DWORD buffer_size)
 			if(gamma >= 0x3000 && gamma < 0x1000000) /* from ~0.2000 to 256.0000 */
 			{
 				hda->gamma = gamma;
-				hda->gamma_update++;
 
 				/* copy new ramp */
 				memcpy(&gamma_ramp[0][0], ramp, sizeof(gamma_ramp));
 				gamma_ramp_init = TRUE;
+				hda->gamma_update++; /* .890 (R10-315b): after the copy */
 
 				dbg_printf("gamma update to 0x%lX\n", hda->gamma);
 
@@ -261,7 +271,14 @@ BOOL FBHDA_gamma_set(VOID FBPTR ramp, DWORD buffer_size)
 int vx_lock_owned(void); /* .515 (vx855_2d.c) */
 BOOL FBHDA_lock()
 {
-	if(!Get_Crit_Section_Status(NULL, NULL) && !vx_lock_owned()) /* .515: the engine lock's owner as the critical section's */
+	/* .900L (R18_900K O01ge B2, O02ge B1, O03 B5): the semaphore is skipped only when the critical section is the caller's own (it took it
+	 * first: waiting here could deadlock against a holder that waits for the section). Held by another thread, the caller waits on the
+	 * semaphore as usual (it skipped it: no exclusion). The service names the owner by its thread or, on a VMM that answers by VM, by the
+	 * system VM (then every caller counts as the owner, as before); an owner of 0 counts as the caller's, as before */
+	DWORD owner = 0, claims = 0;
+	const BOOL held = Get_Crit_Section_Status(&owner, &claims);
+	const BOOL mine = held && (owner == 0 || owner == (DWORD)Get_Cur_Thread_Handle() || owner == (DWORD)Get_Cur_VM_Handle());
+	if(!mine && !vx_lock_owned()) /* .515: the engine lock's owner as the critical section's */
 	{
 		Wait_Semaphore(hda_sem, 0);
 		return TRUE;
@@ -280,21 +297,3 @@ void FBHDA_release(BOOL owned)
 	}
 }
 
-void FBHDA_refresh(DWORD refresh_rate)
-{
-	DWORD ms = 0;
-
-	if(refresh_rate > 0)
-	{
-		ms = 1000/refresh_rate;
-	}
-	
-	if(ms >= ASYNC_MIN)
-	{
-		async_blit_settime(ms);
-	}
-	else
-	{
-		async_blit_settime(ASYNC_DEFAULT);
-	}
-}

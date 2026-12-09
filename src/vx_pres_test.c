@@ -115,6 +115,7 @@ int WINAPI WinMain(HINSTANCE hi,HINSTANCE hp,LPSTR cl,int cs) {
  pf=ChoosePixelFormat(wdc,&pfd);if(!pf||!SetPixelFormat(wdc,pf,&pfd)){out("no pixel format\r\n");return 2;}
  DescribePixelFormat(wdc,pf,sizeof(pfd),&pfd);
  rc=wglCreateContext(wdc);if(!rc||!wglMakeCurrent(wdc,rc)){out("no OpenGL context\r\n");return 2;}
+ {PROC si_=wglGetProcAddress("wglSwapIntervalEXT");if(si_)((BOOL (WINAPI*)(int))si_)(0);} /* .883: interval 0 for our own timings (the ICD's default is adaptive now: CRITIQUE_882_RESULTS A5) */
  out("pixel format %d: colour %d, depth %d, %s; renderer \"%s\", vendor \"%s\"\r\n",pf,pfd.cColorBits,pfd.cDepthBits,(pfd.dwFlags&PFD_GENERIC_FORMAT)?"GENERIC (Microsoft's, not the ICD)":"the ICD",
   (const char*)glGetString(GL_RENDERER),(const char*)glGetString(GL_VENDOR));
  if(pfd.dwFlags&PFD_GENERIC_FORMAT){out("FAIL: the ICD is not drawing this window\r\n");fails++;}

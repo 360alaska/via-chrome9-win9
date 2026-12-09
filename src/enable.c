@@ -39,10 +39,6 @@ THE SOFTWARE.
 #define DISPLAY_HORZ_MM     208
 #define DISPLAY_VERT_MM     156
 
-/* Size in English units. Looks pretty random. */
-#define DISPLAY_SIZE_EN     325
-/* Size in twips. Just as random. */
-#define DISPLAY_SIZE_TWP    2340
 
 LPDIBENGINE lpDriverPDevice = 0;    /* This device's PDEV that's passed to GDI. */
 WORD wEnabled = 0;                  /* Is this device enabled? */
@@ -197,6 +193,12 @@ UINT WINAPI __loadds Enable( LPVOID lpDevice, UINT style, LPSTR lpDeviceType,
         /* Initialize the PDEVICE. */
         lpDriverPDevice = lpDevice;
         rc = PhysicalEnable();
+        if( !rc && bReEnabling && wPhysUntouched ) {
+            /* .900 (CRITIQUE_R17A_897 R10-378): a refusal that left the old mode up whole (IsModeOK, or the VxD's FB_VX_MODE_KEPT): the desktop's
+             * driver state stays as it is (no PhysicalDisable, no BUSY, wEnabled kept); ReEnable puts its variables back without a second set */
+            dbg_printf( "Enable: the mode refused, the old one kept\n" );
+            return( 0 );
+        }
         if( !rc ) {
             dbg_printf( "Enable: PhysicalEnable failed!\n" );
             wEnabled=0;
@@ -230,6 +232,10 @@ UINT WINAPI __loadds Enable( LPVOID lpDevice, UINT style, LPSTR lpDeviceType,
         /* Set up the color table for non-direct color modes. */
         if( wBpp <= 8 ) {
             DIBColorEntry FAR   *lpDefaultClr;
+            /* .900 (CRITIQUE_R17A_897 R10-376): a depth change into 8 bpp (ReEnable, since .891's R10-322) had no table to keep: the area was
+             * never filled at 16 or 32 bpp and the DAC was loaded from it (a black or garbage desktop until a palette was realized). The default
+             * colours are written at the first Enable and whenever no table is current; an 8 -> 8 size change keeps the palette */
+            const int init_pal = !bReEnabling || !lpColorTable;
 
             switch( wBpp ) {
             case 8:
@@ -248,7 +254,7 @@ UINT WINAPI __loadds Enable( LPVOID lpDevice, UINT style, LPSTR lpDeviceType,
             }
             lpColorTable = &lpInfo->bmiColors;
 
-            if( !bReEnabling ) {
+            if( init_pal ) {
                 _fmemcpy( lpColorTable, lpDefaultClr, wPalCnt );
                 /* For 8bpp, fix up the rest of the palette. */
                 if( wBpp == 8 ) {
@@ -262,6 +268,7 @@ UINT WINAPI __loadds Enable( LPVOID lpDevice, UINT style, LPSTR lpDeviceType,
                 }
             }
         }
+        else lpColorTable = NULL; /* .900 (R10-376): no colour table at 16 and 32 bpp (a SetPalette there wrote the DAC, the gamma ramp) */
 
         wFlags = wPDeviceFlags;
         if( wPalettized )
@@ -315,8 +322,6 @@ UINT WINAPI __loadds Enable( LPVOID lpDevice, UINT style, LPSTR lpDeviceType,
             }
         }
         
-        DDCreateDriverObject(1);
-        
         wEnabled = 1;
         /* Bind the DIB busy/enabled words for VxD-wide fault fencing. */
         if(VX_accel_bind(&lpEng->deFlags, &wEnabled)==VX2D_LOST) {
@@ -331,11 +336,14 @@ UINT WINAPI __loadds Enable( LPVOID lpDevice, UINT style, LPSTR lpDeviceType,
             lpEng->deFlags |= BUSY;
             return 0;
         }
+        DDCreateDriverObject(1); /* .900H (CRITIQUE_R18A R10-444): after the engine bind that can still fail (it published the new mode's
+                                  * primary, heap and callbacks to DirectDraw before, then the display was disabled under it) */
         /* .582 (VX800 board, VX2GDI at 640x480x32: none of the host paths ran): the bind makes the VxD forget where this copy of the
          * ACCEL_HOST mask is until the next request carries its address, and a copy left at 0 (a test tool's "all off") makes no
          * request, so it stayed 0 for good. Every bind starts the copy with all classes on: the first request of any class is
          * answered with the live mask (the VxD checks its own before drawing). */
         {extern WORD vx_host_mask; vx_host_mask = 63;}
+        {extern DWORD vx_dib_mask; vx_dib_mask = 0x000FFUL;} /* .900L: the eight paths (VXL_ALL; S225, S226 hard-coded, T900J) */ /* .900I: 0x018FF */ /* .900H: S225 - S231 0x800 - 0x20000 (0x700 free) */ /* .899: S146's 0x100 gone (fixed on); .900: S160 - S162 0x100, 0x200, 0x400 (VXL_ALL) */ /* .804: every GDI path of dibcall.c on again (VXH_DIBCTL is a test switch: a tool that ended with paths off) */
         
         return( 1 );
     } else {
@@ -371,21 +379,22 @@ UINT WINAPI __loadds Enable( LPVOID lpDevice, UINT style, LPSTR lpDeviceType,
         lpInfo->dpMHiVpt.xcoord = wScrX;
         lpInfo->dpMHiVpt.ycoord = -wScrY;
 
-        /* These calculations are a wild guess and probably don't matter. */
-        lpInfo->dpELoWin.xcoord = DISPLAY_SIZE_EN;
-        lpInfo->dpELoWin.ycoord = DISPLAY_SIZE_EN;
+        /* .888 (CRITIQUE_R15A_887 R10-282): the English and twip modes from the same 208 x 156 mm as the metric ones, each axis its own
+         * (8.189 x 6.142 inches: 819 x 614 hundredths, 8189 x 6142 thousandths, 11792 x 8844 twips); they were about 2.5 times too large */
+        lpInfo->dpELoWin.xcoord = 819;
+        lpInfo->dpELoWin.ycoord = 614;
         lpInfo->dpELoVpt.xcoord = wScrX;
-        lpInfo->dpELoVpt.ycoord = -lpInfo->dpELoVpt.xcoord;
+        lpInfo->dpELoVpt.ycoord = -wScrY;
 
-        lpInfo->dpEHiWin.xcoord = DISPLAY_SIZE_EN * 5; /* v10.302 (review): dpELoWin was set twice and dpEHiWin never */
-        lpInfo->dpEHiWin.ycoord = DISPLAY_SIZE_EN * 5;
-        lpInfo->dpEHiVpt.xcoord = (int)wScrX / 2; /* .754 (outside review): x positive, y negative, as every other mapping mode here (v10.302 made x negative and y positive: MM_HIENGLISH and MM_TWIPS drew mirrored and upside down) */
-        lpInfo->dpEHiVpt.ycoord = -lpInfo->dpEHiVpt.xcoord;
+        lpInfo->dpEHiWin.xcoord = 8189;
+        lpInfo->dpEHiWin.ycoord = 6142;
+        lpInfo->dpEHiVpt.xcoord = wScrX; /* .754 (outside review): x positive, y negative, as every other mapping mode here */
+        lpInfo->dpEHiVpt.ycoord = -wScrY;
 
-        lpInfo->dpTwpWin.xcoord = DISPLAY_SIZE_TWP;
-        lpInfo->dpTwpWin.ycoord = DISPLAY_SIZE_TWP;
-        lpInfo->dpTwpVpt.xcoord = (int)wScrX / 2; /* .754: as dpEHiVpt */
-        lpInfo->dpTwpVpt.ycoord = -lpInfo->dpTwpVpt.xcoord;
+        lpInfo->dpTwpWin.xcoord = 11792; /* .888 (fresh review): 208 mm is 8.18898 in, x 1440 = 11792.1 (the critique gave 11791) */
+        lpInfo->dpTwpWin.ycoord = 8844;
+        lpInfo->dpTwpVpt.xcoord = wScrX;
+        lpInfo->dpTwpVpt.ycoord = -wScrY;
 
         /* Update more GDIINFO bits. */
         lpInfo->dpLogPixelsX = wDpi;
@@ -397,7 +406,8 @@ UINT WINAPI __loadds Enable( LPVOID lpDevice, UINT style, LPSTR lpDeviceType,
          * Realistically, software rendering in a VM on a modern system is going to be a lot
          * faster than most mid-1990s graphics cards.
          */
-        lpInfo->dpCaps1 |= C1_COLORCURSOR | C1_REINIT_ABLE | C1_BYTE_PACKED | C1_GLYPH_INDEX | C1_GAMMA_RAMP; /* | C1_SLOW_CARD */;
+        lpInfo->dpCaps1 |= C1_COLORCURSOR | C1_REINIT_ABLE | C1_BYTE_PACKED | C1_GLYPH_INDEX; /* | C1_SLOW_CARD */;
+        if( wBpp > 8 ) lpInfo->dpCaps1 |= C1_GAMMA_RAMP; /* .900H (CRITIQUE_R18A R10-442): no gamma at 8 bits (nothing applies it; DirectDraw's caps leave it out too) */
         lpInfo->dpText |= TC_CP_STROKE | TC_RA_ABLE;
 
 
@@ -416,15 +426,7 @@ UINT WINAPI __loadds Enable( LPVOID lpDevice, UINT style, LPSTR lpDeviceType,
                 lpInfo->dpPalReserved = 20;
                 lpInfo->dpColorRes    = 18;
                 lpInfo->dpRaster     |= RC_DIBTODEV + RC_PALETTE + RC_SAVEBITMAP;
-            } else {
-                lpInfo->dpNumPens     = 256;    /* Pens realized by driver. */
-                lpInfo->dpNumColors   = 256;    /* Colors in color table. */
-                lpInfo->dpNumPalReg   = 0;
-                lpInfo->dpPalReserved = 0;
-                lpInfo->dpColorRes    = 0;
-                lpInfo->dpRaster     |= RC_DIBTODEV;
-            }
-            lpInfo->dpDEVICEsize += sizeof( BITMAPINFOHEADER ) + 256 * 4;
+            } /* .880 (R10-104): the non-palettized 8 bpp form gone (wPalettized is always set at 8 bpp) */
         } else if( wBpp > 8 ) {
             lpInfo->dpNumPens     = -1;     /* Pens realized by driver. */
             lpInfo->dpNumColors   = -1;     /* Colors in color table. */
@@ -432,7 +434,6 @@ UINT WINAPI __loadds Enable( LPVOID lpDevice, UINT style, LPSTR lpDeviceType,
             lpInfo->dpPalReserved = 0;
             lpInfo->dpColorRes    = 0;
             lpInfo->dpRaster     |= RC_DIBTODEV | RC_SAVEBITMAP; /* v10.124: SaveScreenBitmap through the engine */
-            lpInfo->dpDEVICEsize += sizeof( BITMAPINFOHEADER );
         } else if( wBpp < 8 ) {
             WORD    wCount;
 
@@ -443,9 +444,10 @@ UINT WINAPI __loadds Enable( LPVOID lpDevice, UINT style, LPSTR lpDeviceType,
             lpInfo->dpPalReserved = 0;
             lpInfo->dpColorRes    = 0;
             lpInfo->dpRaster     |= RC_DIBTODEV;
-            wCount *= 4;
-            lpInfo->dpDEVICEsize += sizeof( BITMAPINFOHEADER ) + 8 + wCount;
         }
+        /* .891 (CRITIQUE_890B R10-322): the PDEVICE's size the largest any depth needs (the 8-bit palette's 256 entries; under 8 bpp it was
+         * 8 + 4 * 16 at most), whatever the depth now: GDI allocates it once, at the boot depth, and ReEnable changes depth in it */
+        lpInfo->dpDEVICEsize += sizeof( BITMAPINFOHEADER ) + 256 * 4;
         
         /* apply changes */
         //DIB_Enable( lpInfo, 1, NULL, NULL, NULL );
@@ -473,8 +475,13 @@ UINT WINAPI __loadds ReEnable( LPVOID lpDevice, LPGDIINFO lpInfo )
     dbg_printf( "ReEnable: lpDevice=%WP lpInfo=%WP wScreenX=%u wScreenY=%u\n", lpDevice, lpInfo, wScreenX, wScreenY );
 
     /* Figure out the new mode. */
-    ReadDisplayConfig();
+    {extern int wLowresOK; wLowresOK++; ReadDisplayConfig(); wLowresOK--;} /* .900B (R10-418): a mode change may be to a DirectDraw-only low-resolution size */
     dbg_printf( "ReEnable: wScreenX=%u wScreenY=%u wBpp=%u\n", wScreenX, wScreenY, wBpp );
+
+    /* .891 (CRITIQUE_890B R10-322): R10-283a's refusal of another colour depth here is gone. Windows 98 changes depth on the fly through
+     * ReEnable (ChangeDisplaySettings, DirectDraw's SetDisplayMode), so refusing it stopped every full-screen program whose depth differs
+     * from the desktop's. Its worry (an 8-bit palette written past a PDEVICE GDI allocated at a true-colour size) is met by Enable's
+     * GDIINFO: dpDEVICEsize is the largest any depth needs, whatever the depth. */
 
     /* Let Enable know it doesn't need to do everything. */
     bReEnabling = 1;
@@ -504,7 +511,10 @@ UINT WINAPI __loadds ReEnable( LPVOID lpDevice, LPGDIINFO lpInfo )
          * refresh range) */
         wDpi = wLastDpi; wFreqMin = wLastFreqMin; wFreqMax = wLastFreqMax; wPalettized = wLastPalettized;
 
-        if(Enable( lpDevice, 0, NULL, NULL, NULL )) {
+        /* .900 (R10-378): the old mode is still up and the driver's state whole: no second Enable (it set the mode again from the BIOS).
+         * .900A (R10-384): repainted, as after the second Enable (a mode the VxD set again whole was cleared by the BIOS's set) */
+        if(wPhysUntouched) {if(RepaintFunc) RepaintFunc();}
+        else if(Enable( lpDevice, 0, NULL, NULL, NULL )) {
             /* Request a repaint only after the old mode was restored. */
             if(RepaintFunc) RepaintFunc();
         }

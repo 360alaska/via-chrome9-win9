@@ -16,9 +16,9 @@ void *memset(void *d,int c,size_t n){uint8_t *p=d;while(n--)*p++=(uint8_t)c;retu
 void *memcpy(void *d,const void *s,size_t n){uint8_t *p=d;const uint8_t *q=s;while(n--)*p++=*q++;return d;}
 #include "tnl_kernels_c.inc" /* the kernels' C, for its frame (the tool takes the frame alone from src/vx_d3d_tnl_soa.inc); the rows below are the board's bytes (_b) */
 #include "../src/vx_kbench_frame.inc"
-extern void tnq_gpos_b(tnk_frame *f) __asm__("_tnq_gpos");
+extern void tnq_gpos_b(tnk_frame *f) __asm__("_tnq_gpos2") /* .883: the staged form (tnq_gpos deleted) */;
 extern void tnq_pos_b(tnk_frame *f) __asm__("_tnq_pos");
-extern void tnq_lit4_b(tnk_frame *f) __asm__("_tnq_lit4");
+extern void tnq_lit4_b(tnk_frame *f) __asm__("_tnq_lit4p") /* .883: the pack-held form (tnq_lit4 deleted) */;
 extern void tnk_light_b(tnk_frame *f) __asm__("_tnk_light");
 extern void tnk_old_pos_b(tnk_frame *f) __asm__("_tnk_old_pos");
 extern void tnk_old_pos_o_b(tnk_frame *f) __asm__("_tnk_old_pos_o");

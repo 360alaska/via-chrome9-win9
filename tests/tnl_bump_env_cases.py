@@ -17,7 +17,7 @@ bad=0
 def check(name,ok,got):
  global bad;print(('PASS ' if ok else 'FAIL ')+name+('' if ok else ' '+repr(got)));bad+=not ok
 t=Contract('test_tnl');t.setUp()
-for n,v in [('vx_d3d_feat',ALLF),('vx_d3d_tnl',1),('vx_d3d_tn3',1)]:U.in_dll(lib,n).value=v
+for n,v in [('vx_d3d_tnl',1),('vx_d3d_tn3',1)]:U.in_dll(lib,n).value=v
 T,D,CUR=2,0,1
 t._stages([(5,4,T,D,2,T,D,1),(11,22,T,CUR,4,T,CUR,1),(7,4,T,CUR,4,T,CUR,0)])
 s1=t.context.state.tss[1];s1[7]=bits(.5);s1[8]=0;s1[9]=0;s1[10]=bits(.5)

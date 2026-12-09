@@ -42,6 +42,11 @@ typedef struct VMDAHALCB32
 	LPDDHAL_FLIPTOGDISURFACE          FlipToGDISurface;
 	DWORD                             flags;
 } VMDAHALCB32_t;
+/* .851 (REVIEW_850B 38f): cb32.flags bit of this driver's own (masked out before DirectDraw sees the flags): the display can flip (as
+ * vmdahal32.h; SetExclusiveMode is registered always) */
+#ifndef VX_CB32_DISPFLIP
+#define VX_CB32_DISPFLIP 0x80000000UL
+#endif
 
 #define DISP_MODES_MAX 512
 

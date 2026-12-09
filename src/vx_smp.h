@@ -10,7 +10,7 @@
 #define VX_IOCTL_SAMPLE 0x85500029UL /* in[0] 1 start (in[1] VXDDRAW's base, in[2] its size; .521: in[3], when given, 1 asks for the RTC's clock; .524: the RTC always, in[3] ignored, no start when IRQ 8 or its periodic interrupt is taken), 0 stop, 2 read (out: vx_smp); .520: 3 spin
  * (VXSMPCAL): in[1] microseconds, in[2] the kind (0 a plain loop, 1 MOVNTI and CLFLUSH over the XP ring's pages as the ring's copies do,
  * 2 the same with interrupts off), the thread marked the render thread; out[0] TSC cycles spun */
-#define VX_SMP_VERSION 0x549 /* .549: the VxD's own lines (vxd_ref, vline...); .520: the time-weighted fields at the end; .521: clk, in[3] of a start; .534: the 64-byte lines */
+#define VX_SMP_VERSION 0x900 /* .900L: drop[] at the end */ /* (was 0x549) */ /* .549: the VxD's own lines (vxd_ref, vline...); .520: the time-weighted fields at the end; .521: clk, in[3] of a start; .534: the 64-byte lines */
 #define VX_SMP_CATS 8
 #define VX_SMP_RWAIT 0 /* render thread: in the VxD, waiting for the engine */
 #define VX_SMP_RVXD 1 /* render thread: in the VxD otherwise */
@@ -75,5 +75,6 @@ typedef struct vx_smp {
   slot; vline_miss: samples whose frame was not found; vline_vmm: frames found in other ring-0 code (VMM, other VxDs: EIP outside
   vxd_ref - 0x60000 .. vxd_ref + 0x20000) */
  unsigned long vxd_ref,vline[VX_SMP_VLINES],vln[VX_SMP_VLINES],vline_other,vline_miss,vline_vmm;
+ unsigned long drop[3]; /* .900L (R18_900K N03 B11): samples a frame's buffer could not hold: [0] the VxD's lines, [1] the render thread's lines, [2] its pages (counted, no longer dropped silently) */
 } vx_smp;
 #endif
