@@ -52,11 +52,11 @@ The last three are close relatives: they share the newer 2D engine and the same 
 | Video decode | MPEG-2 | MPEG-2, partial H.264 | MPEG-2, MPEG-4, WMV9, VC-1 | H.264, VC-1, MPEG-2/4 | ChromotionHD 2.0 |
 | 3DMark05, published results | needs DirectX 9 hardware | about 300 to 350 | none found | none found | about 700 to 760 |
 | 3DMark06, published results | needs DirectX 9 hardware | about 100 to 125 | none found | none found | about 290 to 300 |
-| WinTune Direct3D, Windows 98, 640x480 16-bit | not tested | 90.9 (VIA's driver) | 233.9 (this driver) | 417 (this driver) | not tested |
-| Quake II demo (OpenGL), Windows 98, this driver | not supported | not supported | about 90% of the VX855 | 34 fps | 54 fps |
+| WinTune Direct3D, Windows 98, 640x480 16-bit (old builds, before 0.800) | not tested | 90.9 (VIA's driver) | 233.9 (this driver) | 417 (this driver) | not tested |
+| Quake II demo (OpenGL), Windows 98, this driver (build .608, before 0.800) | not supported | not supported | about 90% of the VX855 | 34 fps | 54 fps |
 | **3D uplift over the chip before it** | baseline | **about +150%** (fill rate on paper) | **about +157%** (WinTune Direct3D) | **about +78%** (WinTune Direct3D) | **about +59%** (Quake II demo, with a faster processor) |
 
-The 3DMark and WinTune rows are measurements, not specifications, and the uplift row is worked out from them: each chip against the one in the column to its left. The CN896-to-VX800 step compares VIA's driver with this one on different boards, so part of that gain is the driver, not the chip. The 3DMark figures are typical stock results from the HWBOT database, run under Windows XP or later on different processors (the CN896 results mostly on much faster desktop processors than the VX900 ones). The WinTune row is from the Benchmarks section below: three different boards, and VIA's driver on the CN896. The Quake II row is the game's own demo on three boards with this driver; the VX900 board has a 1.2 GHz Nano against the VX855 board's 1.0 GHz Eden, so part of that step is the processor.
+The 3DMark and WinTune rows are measurements, not specifications, and the uplift row is worked out from them: each chip against the one in the column to its left. The CN896-to-VX800 step compares VIA's driver with this one on different boards, so part of that gain is the driver, not the chip. The 3DMark figures are typical stock results from the HWBOT database, run under Windows XP or later on different processors (the CN896 results mostly on much faster desktop processors than the VX900 ones). The WinTune row is from the Benchmarks section below: three different boards, and VIA's driver on the CN896. **The WinTune and Quake II rows are old:** they were measured in mid-November 2026 on builds up to .608, before releases 0.800 and 0.900, and have not been run again since. For current figures on this driver, see the 3DMark 2001 SE results in [Benchmarks](#benchmarks). The Quake II row is the game's own demo on three boards with this driver; the VX900 board has a 1.2 GHz Nano against the VX855 board's 1.0 GHz Eden, so part of that step is the processor.
 
 What that means for Windows 98 games:
 
@@ -142,7 +142,9 @@ The driver needs none. These registry values exist under `HKEY_LOCAL_MACHINE\Sof
 
 ## Benchmarks
 
-WinTune 98 results at 640x480, 16-bit, in millions of pixels per second (higher is better):
+WinTune 98 results at 640x480, 16-bit, in millions of pixels per second (higher is better).
+
+**These WinTune figures are old.** This driver's rows were last measured on build .597 and earlier, in mid-November 2026, before releases 0.800 and 0.900. WinTune has not been run on 0.800 or 0.900, so the chart and table below do not include the speed-ups since then. The 0.900 against 0.800 comparison further down is the current one.
 
 ![WinTune results](benchmarks.png)
 
