@@ -6,6 +6,8 @@ Current release: **0.900** (the files report build .900): full test runs on a VX
 
 **Download:** [`VIA_Chrome9_900.zip`](downloads/VIA_Chrome9_900.zip) (the driver) and [`VIA_Chrome9_900_tools.zip`](downloads/VIA_Chrome9_900_tools.zip) (optional test tools), also on the [releases page](https://github.com/360alaska/via-chrome9-win9/releases) with the source and the changes since 0.800.
 
+![3DMark 2001 SE: release 0.900 against 0.800 on the VX800, VX855 and VX900](release-0900.png)
+
 **Support the project:** if this driver is useful to you, you can [donate through PayPal](https://www.paypal.com/donate/?hosted_button_id=45HAEA4K4KTXU).
 
 ## Supported hardware
