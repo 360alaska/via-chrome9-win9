@@ -110,29 +110,24 @@ To update an existing install, do the same with the new files. All six must come
 
 Control Panel, "Chrome9 Display Settings", Information shows the chip, the driver's build, and whether DirectX and OpenGL use it. To report a fault, Troubleshooting, "Collect information" puts the facts into one text file on the desktop.
 
-The test set below belongs to release **0.900** and its batch files stop at any other build. It is a separate download (`downloads/VIA_Chrome9_900_tools.zip`) and needs no games. Unpack it next to the driver files. Each batch file first checks that the installed driver is the build the tools belong to, then runs its tests in order and gathers their reports in a results folder (`tools\T900N`). Do not move the mouse while one runs.
-
-- `QUICK.BAT` (at the top of the zip): about 50 minutes, with a percentage shown as it goes. The build check, the transform-and-lighting pictures, the 2D and DirectDraw checks, the low-resolution modes, OpenGL, the monitor's EDID and the profiles. VXRALLY asks three questions about what the screen showed.
-- `tools\ALL.BAT`: about 70 minutes. The full picture grids, every HarborBench scene, the flip and engine-capture tests, and 3DMark 2001 SE if it is installed.
+The test set is a separate download on the [releases page](https://github.com/360alaska/via-chrome9-win9/releases), `VIA_Chrome9_953_tools.zip`, and needs no games. It is only a check: the driver works without it. Unzip it to the hard disk and start `COMBO.BAT`. It finds the chip, checks that the driver is 0.953, asks nothing and takes about 20 minutes. The screen changes size many times and DOS takes it over for a moment; leave the mouse alone. At the end it names the folder with the results (`tools\T953`, on a CN896 `tools\CN953`). If the computer stops, restart it and start `COMBO.BAT` again: it goes on behind the step that stopped it.
 
 | Tool | What it checks |
 |---|---|
 | VXREG | The build that is loaded, the chip found, DirectX version, whether DirectDraw uses the hardware, the registry values the driver reads |
 | VXTLP | The driver's transform and lighting: pictures compared pixel for pixel with Direct3D's own |
-| VXCLIP, VXRHW | Clipping at the screen edges and the near plane; vertices with unusual rhw values |
-| VXDX7 | Direct3D as DirectX 7 programs use it |
+| VXDX8, VXVSB, VXGENVS | Direct3D 8: textures, pixel shaders and vertex shaders |
 | VXGL | OpenGL scenes, with the engine against software |
-| VX2GDI | 2D drawing against Windows' own, pixel for pixel |
-| VXNOSYNC, VXREUSE | Page flips and their timing; Direct3D handles reused by many programs |
-| VXLOWRES, VXRALLY | The low-resolution modes, and a game's menu shown by flips after 3D at other sizes |
-| VX2EDID | What the driver read from the monitor at start, a DDC read on every bus, and which modes it offers |
-| VXTIME | The driver's own mode timings on your monitor, one size and refresh rate at a time (`TIME.BAT`, run by hand) |
-| VXD3DMON, VXHANG | Watchers: what a running game asks of the driver, and where a program that stops is stopped |
-| VXCRASH | Programs that crash on purpose while full screen (`CRASH.BAT`, run by hand, never inside the other two) |
+| VXFIX | OpenGL text and lines, two programs with their own 256 colours, full-screen DOS beside 3D |
+| VXAA, VXAA7 | Antialiasing (not on the CN896) |
+| VXNOSYNC | Page flips and their timing (the VX chips) |
+| VXLOWRES | The low-resolution modes |
+| VXHOLD | Every full-screen mode, held for a second (the CN896) |
+| HarborBench | Speed: three city scenes |
 
 A report that ends in `PASSED: 0 wrong` is good. `STEPS.TXT` in the results folder names the last step started if one hangs.
 
-`REGRESS.TXT` in the tools lists every change with the test that checks it. VX800, VX855 and VX900 owners: a results folder from your board is welcome.
+A results folder from your board is welcome.
 
 ## Settings
 
