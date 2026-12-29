@@ -1,205 +1,196 @@
-# VIA Chrome9 display driver for Windows 98 (VX800 / VX855 / VX900 / CN896)
+# VIA Chrome9 display driver for Windows 98
 
-A Windows 98 display driver for the VIA VX800, VX855, VX900 and CN896 integrated graphics: accelerated 2D, DirectDraw, Direct3D and OpenGL from one set of files. VIA never shipped a Windows 9x driver for the VX chips.
+This is a Windows 98 display driver for the graphics built into VIA's Chrome9 chipsets: the VX800, VX855, VX900 and CN896 families. It gives them accelerated 2D, DirectDraw, Direct3D and OpenGL from one set of files. VIA never released a Windows 9x driver for the VX chips.
 
-Current release: **0.953**. New since 0.900: the CN896 / VN896 / P4M900 and laptops with it, vertex shaders on by default, a settings panel in Control Panel, antialiasing on the VX chips, and faster 3D: a heavy city scene takes 24% less time a frame on the VX855 and 16% less on the VX900 (see [Benchmarks](#benchmarks)).
+It is made for **Windows 98 Second Edition**. Windows 95, Me and NT are not tested.
 
-**Download:** the driver and its source are on the [releases page](https://github.com/360alaska/via-chrome9-win9/releases), with the full list of changes.
+**Download:** the driver, its source and an optional test package are on the [releases page](https://github.com/360alaska/via-chrome9-win9/releases), with the list of changes for each release.
 
-![3DMark 2001 SE: release 0.900 against 0.800 on the VX800, VX855 and VX900](release-0900.png)
+**Support the project:** the driver is free. If it is useful to you, you can [donate through PayPal](https://www.paypal.com/donate/?hosted_button_id=45HAEA4K4KTXU).
 
-**Support the project:** if this driver is useful to you, you can [donate through PayPal](https://www.paypal.com/donate/?hosted_button_id=45HAEA4K4KTXU).
+## Supported chips
 
-## Supported hardware
+| Chip | Supported | PCI ID | Graphics core | Found in, for example |
+|---|---|---|---|---|
+| VX800, VX820 | Yes | 1106:1122 | Chrome9 HC3 | Mini-ITX boards (VIA EPIA-M700), small laptops (Samsung NC20) |
+| VX855, VX875 | Yes | 1106:5122 | Chrome9 HCM | Thin clients (Wyse Cx0) |
+| VX900 | Yes, after a [boot fix](#vx900-boards-need-a-boot-fix-first) | 1106:7122 | Chrome9 HD | Mini-ITX boards (Gigabyte M7V90PI), thin clients (HP t510) |
+| CN896, VN896, P4M900 | Yes | 1106:3371 | Chrome9 HC | Socket 775 desktop boards (MSI P4M900M), mini-ITX boards (Gigabyte M7CN896IDK), laptops (HP 2133 Mini-Note, Dell Wyse Xn0L) |
+| K8M890, K8N890 | Planned, not supported | 1106:3230 | Chrome9 | Athlon 64 desktop boards |
 
-| Chipset | Graphics | PCI ID | What works |
-|---|---|---|---|
-| VX800 / VX820 | Chrome9 HC3 | 1106:1122 | 2D, DirectDraw, Direct3D, OpenGL, video overlay |
-| VX855 / VX875 | Chrome9 HCM | 1106:5122 | 2D, DirectDraw, Direct3D, OpenGL, video overlay |
-| VX900 | Chrome9 HD | 1106:7122 | 2D, DirectDraw, Direct3D, OpenGL, video overlay |
-| CN896 / VN896 / P4M900 | Chrome9 HC | 1106:3371 | 2D, DirectDraw, Direct3D, OpenGL; a laptop's own panel. No antialiasing yet. Tested on a Dell Wyse Xn0L |
+The machines are examples of where each chip is used, not a list of tested ones. The driver has been run on a Wyse Cx0, a Gigabyte M7V90PI, a Dell Wyse Xn0L and a Samsung NC20.
 
-**VX900 boards need a boot fix first.** Stock Windows 98 freezes at its start-up logo on the VX900, before any display driver loads. The fix is a patched `VDD.VXD`, published separately: [vx900-win9x-bootfix](https://github.com/360alaska/vx900-win9x-bootfix). Apply it, confirm the desktop comes up on the standard VGA driver, then install this driver.
+### Check your chip by its PCI ID
 
-## Where these chips sit in VIA's line-up
+Go by the PCI ID, not by the name of the board. Names can mislead: the P4M890 and the P4M900 sound alike and are both found on Socket 775 boards, but the P4M890 (1106:3343) has an older graphics core that this driver does not support. The ID always tells you which chip is really there.
+
+- **In Windows 98:** Start, Run, `regedit`, and open `HKEY_LOCAL_MACHINE\Enum\PCI`. Look for a key that starts with `VEN_1106&DEV_1122`, `DEV_5122`, `DEV_7122` or `DEV_3371`. Only look; change nothing.
+- **In newer versions of Windows:** Device Manager, Display adapters, the adapter's Properties, Details tab, Hardware Ids.
+
+`VEN_1106` is VIA. The four characters after `DEV_` are the chip.
+
+## The VIA graphics family
 
 ![VIA integrated graphics lineage: the UniChrome and Chrome9 families, showing which chips have a Windows 98 driver from VIA and which this driver covers](via-chip-map.png)
 
-VIA's integrated graphics come in two families. This driver covers the newer one, except the K8M890, which is planned. A box in two colours has VIA's own Windows 98 driver (blue) beside this one: green where it is supported, purple where it is planned.
+Green is supported by this driver, purple is planned, and blue has VIA's own Windows 98 driver. A box in two colors is both.
 
-**UniChrome family** (DirectX 7 class, older 2D engine), oldest first:
+**UniChrome family** (DirectX 7 class), oldest first. Not supported here: these chips have a different 3D engine, and VIA's own Windows 98 driver covers them.
 
 1. UniChrome: CLE266, KM400, KN400, P4M800
 2. UniChrome Pro: CN400, PM800, CN700, VN800, P4M800 Pro, P4M890, K8M800
 3. UniChrome Pro II: CX700, VX700
 
-**Chrome9 family** (DirectX 9 class, vertex processing in hardware), oldest first:
+**Chrome9 family** (DirectX 9 class), oldest first:
 
-1. Chrome9: K8M890, K8N890 (1106:3230), for Athlon 64 boards. Planned, not supported yet.
-2. Chrome9 HC: CN896, VN896, P4M900. A cousin of the chips below: the same 3D core, but an older 2D engine with a different register layout. **Supported** since 0.953; VIA has a Windows 98 driver for it too.
-3. Chrome9 HC3: VX800, VX820. **Supported.**
-4. Chrome9 HCM: VX855, VX875. **Supported.**
-5. Chrome9 HD: VX900. **Supported**, with the boot fix above. The driver was tested on a Gigabyte M7V90PI board; the boot fix on that board and on an HP t510.
+1. Chrome9: K8M890, K8N890. Planned.
+2. Chrome9 HC: CN896, VN896, P4M900. Supported. VIA has a Windows 98 driver for these too.
+3. Chrome9 HC3: VX800, VX820. Supported.
+4. Chrome9 HCM: VX855, VX875. Supported.
+5. Chrome9 HD: VX900. Supported.
 
-The last three are close relatives: they share the newer 2D engine and the same display core, which is why one set of driver files serves all three; the CN896 has its own 2D code in the same files. As platforms, the CN896 followed the UniChrome Pro boards and the VX800 followed the CX700 and VX700.
+The three VX generations are close relatives. The CN896 is a cousin: the same 3D core, but an older 2D engine.
 
-**How the chips compare.** The upper rows come from published specifications, and several are unverified; the lower rows are measured results. The memory figures are theoretical peaks, shared with the processor.
+### The supported chips in general
 
-| | CX700 | CN896 | VX800 | VX855 | VX900 |
-|---|---|---|---|---|---|
-| Graphics core | UniChrome Pro II | Chrome9 HC | Chrome9 HC3 | Chrome9 HCM | Chrome9 HD |
-| 3D class | DirectX 7, no hardware T&L | DirectX 9, shader model 2.0 | DirectX 9, shader model 2.0 | DirectX 9, shader model 2.0 | DirectX 9, shader model 2.0 |
-| Peak fill rate | about 200 Mpixels/s | about 500 | similar (not published; 250 MHz engine clock) | about 500 (not published) | similar (not published) |
-| Shared memory, peak | DDR2-533, about 4.3 GB/s (unverified) | DDR2-667, about 5.3 GB/s | DDR2-667, about 5.3 GB/s | DDR2-800, about 6.4 GB/s | DDR3-1066, about 8.5 GB/s |
-| Video decode | MPEG-2 | MPEG-2, partial H.264 | MPEG-2, MPEG-4, WMV9, VC-1 | H.264, VC-1, MPEG-2/4 | ChromotionHD 2.0 |
-| 3DMark05, published results | needs DirectX 9 hardware | about 300 to 350 | none found | none found | about 700 to 760 |
-| 3DMark06, published results | needs DirectX 9 hardware | about 100 to 125 | none found | none found | about 290 to 300 |
-| 3DMark 2001 SE, Windows 98, this driver (0.900) | not supported | not supported in 0.900 | 818 | 980 | 2081 |
-| Quake II demo (OpenGL), Windows 98, this driver (build .608, before 0.800) | not supported | not supported in .608 | about 90% of the VX855 | 34 fps | 54 fps |
-| **3D uplift over the chip before it** | baseline | **about +150%** (fill rate on paper) | not measured on the same test | **about +20%** (3DMark 2001 SE) | **about +112%** (3DMark 2001 SE, with a faster processor) |
+| | CN896, VN896, P4M900 | VX800 | VX855 | VX900 |
+|---|---|---|---|---|
+| Graphics core | Chrome9 HC | Chrome9 HC3 | Chrome9 HCM | Chrome9 HD |
+| 3D class of the chip | DirectX 9 | DirectX 9 | DirectX 9 | DirectX 9 |
+| Memory | DDR or DDR2 | DDR2 | DDR2 | DDR3 or DDR2 |
+| Processors | VIA C7; Intel Socket 775 (P4M900) | VIA C7, Eden, Nano | VIA C7, Eden, Nano | VIA C7, Eden, Nano |
 
-The 3DMark and Quake II rows are measurements, not specifications, and the uplift row is worked out from them: each chip against the one in the column to its left. The 3DMark05 and 3DMark06 figures are typical stock results from the HWBOT database, run under Windows XP or later on different processors (the CN896 results mostly on much faster desktop processors than the VX900 ones). The 3DMark 2001 SE row is this driver's release 0.900 on three boards; the VX900 board has a 1.2 GHz Nano against the VX855 board's 1.0 GHz Eden, so part of that step is the processor. The Quake II row is the game's own demo on this driver, last run in mid-November 2026 on build .608, before releases 0.800 and 0.900.
+None of them has video memory of its own. They use part of the computer's main memory, and the BIOS setup decides how much.
 
-What that means for Windows 98 games:
+## What the driver does
 
-- **The big step is from UniChrome to any Chrome9 chip:** about 2.5 times the fill rate, plus hardware vertex processing.
-- **The Chrome9 chips are the same class on paper but not the same speed.** Published 3DMark results put the VX900 at more than twice the CN896, and on this driver the VX855 scores about 1.2 times the VX800 in 3DMark 2001 SE and the VX900 board about 2.1 times the VX855 board.
-- **The processor often matters more than the graphics chip.** A VIA Nano is roughly 1.5 to 2 times a C7 or Eden at the same clock, and games of this era lean heavily on the processor.
-
-The specification rows are there to set expectations. This driver's own measured figures are in the Benchmarks section.
-
-**Other chips.** The UniChrome chips (CLE266, CN700, K8M800, CX700, VX700 and their relatives) are not supported: they have another 3D engine, and VIA's own Windows 98 driver covers them.
-
-## What it does
-
-- **2D (GDI):** engine fills, screen copies, pattern and hatch fills, lines, text, 1-bit and colour bitmap blits, ROP blits that read the screen, with solid, dithered and bitmap brushes. Anything the engine cannot draw exactly goes to Windows' own DIB engine, so the picture is always the one Windows would have drawn.
-- **DirectDraw:** hardware blits, stretches (by the 3D engine), colour keys, page flipping through the 3D command ring with or without vertical sync, and a video overlay with scaling. The low-resolution modes older games use (320x200, 320x240, 400x300, 512x384, 640x400 at 8, 16 and 32 bits) are shown enlarged on the BIOS's own modes, so the monitor always sees a standard mode.
-- **Direct3D:** DirectX 7 and DirectX 8 driver interfaces (textures, four texture stages, blending, fog, depth and stencil, bump mapping), pixel shaders 1.0 to 1.3 on the chip's own shader hardware, vertex shaders 1.1 run by the driver, and the driver's own transform and lighting (SSE, kernels scheduled for the C7 and Nano, point, spot and specular lights) for programs that ask for hardware T&L. The texture settings of DirectX 5 and older programs are honoured, and the 3D engine clips triangles that cross the screen edge (a guard band), so the processor does not.
-- **OpenGL:** an installable client driver built on Mesa 7.0.4 (OpenGL 2.0), with the chip's 3D engine doing the drawing and Mesa's software path covering what the chip cannot.
-- **Display modes:** 8, 16 and 32 bits per pixel; the driver sets its own mode timings and reads the monitor's EDID.
-- **Laptop panels:** a panel on the chip's second display unit gets the pointer, page flips and vertical sync (reported working on a Samsung NC20). On the CN896 small pictures can be stretched over the panel.
-- **Antialiasing:** 2 or 4 samples on the VX800, VX855 and VX900, for programs that ask for it. Off until it is turned on in the settings panel.
+- **2D:** the graphics engine draws fills, copies, patterns, lines, text and bitmaps. What it cannot draw exactly, Windows draws itself.
+- **DirectDraw:** hardware copies, stretching, color keys, page flipping with or without vsync, and a video overlay with scaling. The low resolutions of older games (320x200 to 640x400) are enlarged to a standard screen mode, so the monitor can always show them.
+- **Direct3D:** the DirectX 7 and DirectX 8 driver interfaces, with four texture stages, bump mapping, fog, and depth and stencil buffers. Pixel shaders 1.0 to 1.3 run on the chip. Vertex shaders 1.1, and transform and lighting for programs that ask for hardware T&L, are worked out by the driver on the processor.
+- **OpenGL:** version 2.0, built on Mesa 7.0.4. The chip draws, and Mesa's software covers what the chip cannot do.
+- **Antialiasing:** 2 or 4 samples on the VX800, VX855 and VX900, for programs that ask for it. You turn it on in the settings panel.
+- **Screen sizes:** up to 1024x768 in 256 colors, and up to 1920x1200 in 16-bit and 32-bit color. The driver reads the monitor's own data (EDID) to choose what to offer.
+- **Laptop panels:** a laptop's own screen works. On CN896 laptops, small pictures can be stretched over the whole panel.
 - **Settings panel:** "Chrome9 Display Settings" in Control Panel.
 
-## Requirements
+## Before you install
 
-- Windows 98 (Second Edition recommended).
-- **DirectX 7 or later.** Tested with DirectX 9.0c. On DirectX 6.1 the desktop and 2D acceleration work, but DirectDraw and Direct3D are not hardware accelerated and OpenGL falls back to Microsoft's software renderer.
-- A VX900 board needs the boot fix described under Supported hardware.
-- More than 512 MB of memory needs the usual Windows 98 precautions (a memory limit in `SYSTEM.INI` or HimemX); that is Windows, not this driver.
+- **Windows 98 Second Edition.**
+- **DirectX 9.0c or 8.1.** Install it first. DirectX 7 is the minimum and is enough for DirectX 7 and older games. With the DirectX 6.1 that comes with Windows 98, the desktop is accelerated, but games get no hardware 3D, and OpenGL falls back to Microsoft's software version.
+- **VX900 only:** the boot fix below.
+- **More than 512 MB of memory:** see below.
 
-## Installing
+### VX900 boards need a boot fix first
 
-1. Unzip the driver files into one folder: `CHROME9.INF`, `CHROME9.DRV`, `CHROME9.VXD`, `VXDDRAW.DLL`, `VXGL.DLL`, `CHROME9.CPL`.
-2. In Device Manager, open the display adapter, choose **Update Driver**, then **Have Disk**, and point it at that folder.
-3. Pick the entry for your chip and restart when asked.
+Windows 98 freezes at its startup logo on VX900 boards, with any display driver. The fix is a patched Windows file, `VDD.VXD`, published separately: [vx900-win9x-bootfix](https://github.com/360alaska/vx900-win9x-bootfix). Apply it, check that the desktop comes up with the standard VGA driver, and then install this driver.
 
-To update an existing install, do the same with the new files. All six must come from the same release.
+### More than 512 MB of memory
+
+This is a problem of Windows 98 itself, not of the driver. If Windows does not start, or reports too little memory, put these lines in `C:\WINDOWS\SYSTEM.INI`, each under the section shown:
+
+```ini
+[386Enh]
+MaxPhysPage=20000
+
+[vcache]
+MaxFileCache=262144
+```
+
+The first line limits Windows to 512 MB. If a section is already in the file, add the line to it instead of making a second one.
+
+## Install
+
+1. Unzip the driver into one folder on the hard disk. It has six files: `CHROME9.INF`, `CHROME9.DRV`, `CHROME9.VXD`, `VXDDRAW.DLL`, `VXGL.DLL` and `CHROME9.CPL`.
+2. Open Control Panel, System, Device Manager, Display adapters. Open the adapter, then Driver, **Update Driver**.
+3. Choose "Display a list of all the drivers", then **Have Disk**, and give it the folder.
+4. Pick the line with your chip, let it copy the files, and restart.
+
+To check the result, open Control Panel, **Chrome9 Display Settings**, Information. It shows the chip, the driver's version, and whether DirectX and OpenGL use the driver.
+
+### Update
+
+Do the same with the new files. All six must come from the same release; do not mix releases.
+
+### Go back to the standard VGA driver
+
+1. In Device Manager, open the display adapter, then Driver, Update Driver.
+2. Choose "Display a list of all the drivers", then "Show all hardware".
+3. Pick (Standard display types), Standard Display Adapter (VGA), and restart.
+4. Remove "Chrome9 Display Settings" in Add/Remove Programs.
+
+If Windows does not come up, do this in Safe Mode: press F8 while the computer starts.
+
+## Settings
+
+The driver needs no settings. **Chrome9 Display Settings** in Control Panel has the ones people ask for:
+
+| Setting | What it is for |
+|---|---|
+| Vsync | Off shows pictures at once, but they can tear |
+| Vertex shaders | Turn it off if a game draws its shapes wrong; DirectX then does this work |
+| OpenGL extensions up to a year | For old games that stop at a long list of extensions |
+| Antialiasing | Smoother edges, more work for the chip (VX800, VX855, VX900) |
+| Large sizes | Offers sizes above 1024x768 when the monitor's data cannot be read |
+| Stretch | Stretches small pictures over the panel (CN896 laptops) |
+| Logs | Only for finding a fault |
+
+To limit the OpenGL extensions for one program only, start it from a `.BAT` file with this line before it:
+
+```bat
+SET GLCOMPAT=1999
+```
+
+Any year from 1995 to 2009 works. The settings are kept in the registry, under `HKEY_LOCAL_MACHINE\Software\VX85598`.
+
+## Known limitations
+
+- **No shader model 2.0.** The chips have it, but the driver works at the DirectX 8 level. DirectX 9 programs run through that and get pixel shaders 1.0 to 1.3 and vertex shaders 1.1.
+- **OpenGL stops at version 2.0.** Some features are drawn by the processor instead of the chip.
+- **One desktop at a time.** Two screens show the same picture. An extended desktop is not supported.
+- **Sizes above 1024x768 need the monitor's data (EDID).** Some cheap DVI-to-VGA adapters do not pass it on. "Large sizes" in the settings panel offers the sizes anyway.
+- **256 colors go up to 1024x768.**
+- **1280x960 can look cut off on a VGA monitor** that takes it for 1600x900 (the two share a standard timing). Pick another size there.
+- **DirectX 6.1 and older get no hardware DirectDraw or Direct3D.**
+- **Windows 98 Second Edition only.** Other versions of Windows are not tested.
+
+## Report a problem
+
+Open Chrome9 Display Settings, Troubleshooting, and press **Collect information**. It writes `CHROME9.TXT` to the desktop, with facts about the display, its settings and its logs. Nothing is sent anywhere. Open an [issue](https://github.com/360alaska/via-chrome9-win9/issues), attach that file, and say which computer or board you have and what you saw.
+
+Reports of boards and laptops that work are welcome too.
+
+**Optional tests:** there is a separate package on the releases page, with `tools` in its name. The driver works without it. Unzip it to the hard disk, start `COMBO.BAT`, and leave the mouse alone: the screen changes size many times. It checks 2D, Direct3D and OpenGL by itself and saves the results in a folder. If the computer stops, restart it and start `COMBO.BAT` again; it goes on after the step that stopped it. Use the test package of the release you have installed.
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `CHROME9.DRV` | The 16-bit display driver Windows loads |
-| `CHROME9.VXD` | The virtual device: mode setting, the 2D engine, the 3D command path |
+| `CHROME9.INF` | Installation script |
+| `CHROME9.DRV` | The display driver that Windows loads |
+| `CHROME9.VXD` | Screen modes, the 2D engine and the path to the 3D engine |
 | `VXDDRAW.DLL` | DirectDraw and Direct3D |
 | `VXGL.DLL` | OpenGL |
-| `CHROME9.CPL` | "Chrome9 Display Settings" in Control Panel |
-| `CHROME9.INF` | Installation script |
+| `CHROME9.CPL` | The settings panel |
 
-## Checking an install
+## Build from source
 
-Control Panel, "Chrome9 Display Settings", Information shows the chip, the driver's build, and whether DirectX and OpenGL use it. To report a fault, Troubleshooting, "Collect information" puts the facts into one text file on the desktop.
-
-The test set is a separate download on the [releases page](https://github.com/360alaska/via-chrome9-win9/releases), `VIA_Chrome9_953_tools.zip`, and needs no games. It is only a check: the driver works without it. Unzip it to the hard disk and start `COMBO.BAT`. It finds the chip, checks that the driver is 0.953, asks nothing and takes about 20 minutes. The screen changes size many times and DOS takes it over for a moment; leave the mouse alone. At the end it names the folder with the results (`tools\T953`, on a CN896 `tools\CN953`). If the computer stops, restart it and start `COMBO.BAT` again: it goes on behind the step that stopped it.
-
-| Tool | What it checks |
-|---|---|
-| VXREG | The build that is loaded, the chip found, DirectX version, whether DirectDraw uses the hardware, the registry values the driver reads |
-| VXTLP | The driver's transform and lighting: pictures compared pixel for pixel with Direct3D's own |
-| VXDX8, VXVSB, VXGENVS | Direct3D 8: textures, pixel shaders and vertex shaders |
-| VXGL | OpenGL scenes, with the engine against software |
-| VXFIX | OpenGL text and lines, two programs with their own 256 colours, full-screen DOS beside 3D |
-| VXAA, VXAA7 | Antialiasing (not on the CN896) |
-| VXNOSYNC | Page flips and their timing (the VX chips) |
-| VXLOWRES | The low-resolution modes |
-| VXHOLD | Every full-screen mode, held for a second (the CN896) |
-| HarborBench | Speed: three city scenes |
-
-A report that ends in `PASSED: 0 wrong` is good. `STEPS.TXT` in the results folder names the last step started if one hangs.
-
-A results folder from your board is welcome.
-
-## Settings
-
-The driver needs none. "Chrome9 Display Settings" in Control Panel has the ones most people want: vsync, vertex shaders, OpenGL extensions up to a year, antialiasing (not on the CN896), sizes above 1024x768, the panel's stretch (CN896 laptops), and logs. Behind it are registry values under `HKEY_LOCAL_MACHINE\Software\VX85598`, among them:
-
-- `NOEDIDHIGHRES`: for a monitor with no readable EDID, 1 offers the sizes above 1024x768 anyway.
-- `VSYNCOFF`: 1 forces vertical sync off, for benchmarks that have no setting of their own.
-- `GLCOMPAT`: a year. OpenGL then lists only the extensions that first shipped in that year or earlier, for old programs that break on a long extension list. 1 (or any value up to 1994) means 1999, the safe choice for old programs; 1995 to 2009 cut at that year; 0, 2010 or later, or no value lists every extension. Only the list changes: the extensions still work. To set it for one program only, put `SET GLCOMPAT=1999` (or another year) in a .BAT that starts it.
-- `ACCEL_D3D_RINGKB`: the 3D command buffer's size in KB (default 1024).
-- Logging, off by default: `ACCEL_DEBUG_LOG`, `ACCEL_D3D_LOG`, `VXGL_LOG`, `VXGL_FRAMELOG`, `VXGL_FTRACE`. With logging on, a draw the driver cannot do is drawn pink so it can be found.
-
-`VXREG` lists what the loaded driver reads. Switches that earlier builds had for finished features are gone: those features are always on.
-
-## Benchmarks
-
-**Release 0.900 against 0.800**, on the same chips:
-
-| | VX800 | VX855 | VX900 |
-|---|---|---|---|
-| 3DMark 2001 SE, default settings | 818 (+23%) | 980 (+25%) | 2081 (+14%) |
-| Direct3D, hardware T&L, HarborBench (17 game scenes) | +10% | +10% | +4% |
-| OpenGL, HarborBench (4 scenes) | +8% | +9% | +6% |
-
-The HarborBench figures are the average speed-up in frame time over the scenes. Scenes that make many small draws gain the most: the draw-call tests run 1.7 to 7 times faster. A VX855 with a VIA Nano CPU scores 1141 in 3DMark 2001 SE.
-
-HarborBench pursuit (a heavy city scene), hardware transform and lighting, milliseconds a frame (lower is better):
-
-| Chip | .723 | 0.800 | 0.900 | 0.953 |
-|---|---|---|---|---|
-| VX800 | not measured | 211.9 | 198.7 | not measured |
-| VX855 | 268.6 | 193.9 | 184.3 | 139.9 |
-| VX900 | 125.3 | 95.6 | 89.5 | 75.5 |
-| CN896 (Dell Wyse Xn0L) | not supported | not supported | not supported | 190.3 |
-
-## Known limits
-
-- No DirectX 9 driver interface and no pixel shader 2.0 yet: DirectX 9 programs run through the DirectX 8 interface.
-- CN896: no antialiasing.
-- OpenGL is slower than Direct3D on the same scene, and full-screen OpenGL presents by copy, not by page flip.
-- Sizes above 1024x768 need a monitor whose EDID can be read at boot, or "Large sizes" in the settings panel (`NOEDIDHIGHRES`). Some cheap DVI-to-VGA adapters do not carry the EDID.
-- A monitor on VGA that takes 1280x960 for 1600x900 (the two share one standard timing) shows it cut off; pick another size on such a monitor.
-
-- DirectX 6.1 and earlier: no hardware DirectDraw or Direct3D (see Requirements).
-- Blits from an 8-bit DIB section with a ROP are drawn by Windows, not the engine.
-- The video overlay has not been tested at 256 colours on the VX800.
-- A second monitor is not set up by the driver. On the desktop boards it mirrors the first display on its own; an independent second display (extended desktop) is not supported. A laptop's own panel is handled.
-- VX900: Windows 98 needs the boot fix before it starts at all (see Supported hardware).
-
-## Building from source
-
-The source builds on Linux with Open Watcom:
+The newest release has its own source package, with `src` in its name. The files in this repository can be older than that, so use the package to build the release. It builds on 64-bit Linux with Python 3 and Open Watcom 2.0:
 
 ```
-python3 build.py --watcom <path to Open Watcom>
+python3 build_driver.py --watcom <path to Open Watcom>
 ```
 
-The driver files land in `driver/`, map files in `build/`. `python3 verification/verify.py` runs the compiled-code checks. `BUILDING.md` has the details.
+The driver files land in `driver/`. In this repository the script is called `build.py` and takes the same option, and `python3 verification/verify.py` runs the checks. [BUILDING.md](BUILDING.md) has the details and the exact compiler version.
 
 ## Documentation
 
-In the `docs` folder of the source:
+For programmers, in the [docs](docs) folder:
 
-- `COOKBOOK.md`: "VX855 Win98: building every proven function from scratch". How every part of the driver works, the rules found on real hardware, and the approaches that failed.
-- `VX900_SUPPLEMENT.md`: what differs on the VX900 (device and memory layout, 2D engine, command transport, 3D vertex input, overlay) and where each fact comes from.
-- `Chrome9_HC3_HCM_HD_programming_research.md`: programming research across the VX800, VX855 and VX900, drawn from VIA's manuals, OpenChrome and analysis of VIA's Windows CE and XP drivers.
-- `VX800_VX855_VX900_XP_comparison.md`: how VIA's XP drivers differ between the three chips, with Windows CE cross-checks.
+- [COOKBOOK.md](docs/COOKBOOK.md): how every part of the driver works, the rules found on real hardware, and what failed.
+- [VX900_SUPPLEMENT.md](docs/VX900_SUPPLEMENT.md): what is different on the VX900.
+- [Chrome9_HC3_HCM_HD_programming_research.md](docs/Chrome9_HC3_HCM_HD_programming_research.md): programming notes for the VX800, VX855 and VX900.
+- [VX800_VX855_VX900_XP_comparison.md](docs/VX800_VX855_VX900_XP_comparison.md): how VIA's Windows XP drivers differ between the three chips.
 
-## Licence and sources
+## License and sources
 
-See `LICENSE` for the licence terms and `SOURCES.md` for the references the driver was built from. The OpenGL part builds on Mesa 7.0.4, which carries its own licence in `gl/mesa/COPYING`.
-
-## Donate
-
-This driver is free. If you want to support the work: https://www.paypal.com/donate/?hosted_button_id=45HAEA4K4KTXU
+The driver is under the MIT license; see [LICENSE](LICENSE). The OpenGL part is built on Mesa 7.0.4, which has its own license in [gl/mesa/COPYING](gl/mesa/COPYING). A few header files are under the LGPL 2.1 or later; its text is in [src/ddhal32/COPYING.LIB](src/ddhal32/COPYING.LIB). [SOURCES.md](SOURCES.md) lists the references the driver was built from.
