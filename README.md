@@ -13,7 +13,7 @@ It is made for **Windows 98 Second Edition**. Windows 95, Me and NT are not test
 | Chip | Supported | PCI ID | Graphics core | Found in, for example |
 |---|---|---|---|---|
 | VX800, VX820 | Yes | 1106:1122 | Chrome9 HC3 | Mini-ITX boards (VIA EPIA-M700), small laptops (Samsung NC20) |
-| VX855, VX875 | Yes | 1106:5122 | Chrome9 HCM | Thin clients (Wyse Cx0) |
+| VX855, VX875 | Yes | 1106:5122 | Chrome9 HCM | Thin clients (Wyse Cx0, Dell OptiPlex FX130, IGEL M310C) |
 | VX900 | Yes, after a [boot fix](#vx900-boards-need-a-boot-fix-first) | 1106:7122 | Chrome9 HD | Mini-ITX boards (Gigabyte M7V90PI), thin clients (HP t510) |
 | CN896, VN896, P4M900 | Yes | 1106:3371 | Chrome9 HC | Socket 775 desktop boards (MSI P4M900M), mini-ITX boards (Gigabyte M7CN896IDK), laptops (HP 2133 Mini-Note, Dell Wyse Xn0L) |
 | K8M890, K8N890 | Planned, not supported | 1106:3230 | Chrome9 | Athlon 64 desktop boards |
