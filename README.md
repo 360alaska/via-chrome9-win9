@@ -18,11 +18,11 @@ It is made for **Windows 98 Second Edition**. Windows 95, Me and NT are not test
 | CN896, VN896, P4M900 | Yes | 1106:3371 | Chrome9 HC | Socket 775 desktop boards (MSI P4M900M), mini-ITX boards (Gigabyte M7CN896IDK), laptops (HP 2133 Mini-Note, Dell Wyse Xn0L) |
 | K8M890, K8N890 | Planned, not supported | 1106:3230 | Chrome9 | Athlon 64 desktop boards |
 
-The machines are examples of where each chip is used, not a list of tested ones. The driver has been run on a Wyse Cx0, a Gigabyte M7V90PI, a Dell Wyse Xn0L and a Samsung NC20.
+The machines are examples of where each chip is used, not a list of tested ones. The driver has been run on a Wyse Cx0, a Gigabyte M7V90PI, a PC Chips P53G (P4M900), an HP 2133 Mini-Note, a Dell Wyse Xn0L and a Samsung NC20.
 
 ### Check your chip by its PCI ID
 
-Go by the PCI ID, not by the name of the board. Names can mislead: the P4M890 and the P4M900 sound alike and are both found on Socket 775 boards, but the P4M890 (1106:3343) has an older graphics core that this driver does not support. The ID always tells you which chip is really there.
+Go by the PCI ID, not by the name of the board. Names can mislead: the P4M890 and the P4M900 sound alike and are both found on Socket 775 boards, but the P4M890 (1106:3343) has an older graphics core that this driver does not support. At least one board with P4M890 in its name, the MSI P4M890M-IL, is reported to have a P4M900. The ID always tells you which chip is really there.
 
 - **In Windows 98:** Start, Run, `regedit`, and open `HKEY_LOCAL_MACHINE\Enum\PCI`. Look for a key that starts with `VEN_1106&DEV_1122`, `DEV_5122`, `DEV_7122` or `DEV_3371`. Only look; change nothing.
 - **In newer versions of Windows:** Device Manager, Display adapters, the adapter's Properties, Details tab, Hardware Ids.
@@ -31,7 +31,7 @@ Go by the PCI ID, not by the name of the board. Names can mislead: the P4M890 an
 
 ## The VIA graphics family
 
-![VIA integrated graphics lineage: the UniChrome and Chrome9 families, showing which chips have a Windows 98 driver from VIA and which this driver covers](via-chip-map.png)
+![VIA integrated graphics lineage: the UniChrome and Chrome9 families, showing which chips have a Windows 98 driver from VIA and which this driver covers](via-chip-lineup.png)
 
 Green is supported by this driver, purple is planned, and blue has VIA's own Windows 98 driver. A box in two colors is both.
 
@@ -149,7 +149,6 @@ Any year from 1995 to 2009 works. The settings are kept in the registry, under `
 - **One desktop at a time.** Two screens show the same picture. An extended desktop is not supported.
 - **Sizes above 1024x768 need the monitor's data (EDID).** Some cheap DVI-to-VGA adapters do not pass it on. "Large sizes" in the settings panel offers the sizes anyway.
 - **256 colors go up to 1024x768.**
-- **1280x960 can look cut off on a VGA monitor** that takes it for 1600x900 (the two share a standard timing). Pick another size there.
 - **DirectX 6.1 and older get no hardware DirectDraw or Direct3D.**
 - **Windows 98 Second Edition only.** Other versions of Windows are not tested.
 
