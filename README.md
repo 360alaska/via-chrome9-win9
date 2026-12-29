@@ -23,9 +23,9 @@ Current release: **0.953**. New since 0.900: the CN896 / VN896 / P4M900 and lapt
 
 ## Where these chips sit in VIA's line-up
 
-![VIA integrated graphics lineage: the UniChrome and Chrome9 families, showing which chips have a Windows 98 driver from VIA and which this driver covers](via-chip-family.png)
+![VIA integrated graphics lineage: the UniChrome and Chrome9 families, showing which chips have a Windows 98 driver from VIA and which this driver covers](via-chip-tree.png)
 
-VIA's integrated graphics come in two families. This driver covers the newer one, except the K8M890. The CN896 is half blue and half green: VIA's own Windows 98 driver and this one both support it.
+VIA's integrated graphics come in two families. This driver covers the newer one, except the K8M890, which is planned (purple). The CN896 is half blue and half green: VIA's own Windows 98 driver and this one both support it.
 
 **UniChrome family** (DirectX 7 class, older 2D engine), oldest first:
 
@@ -35,7 +35,7 @@ VIA's integrated graphics come in two families. This driver covers the newer one
 
 **Chrome9 family** (DirectX 9 class, vertex processing in hardware), oldest first:
 
-1. Chrome9: K8M890, K8N890 (1106:3230), for Athlon 64 boards. Not supported.
+1. Chrome9: K8M890, K8N890 (1106:3230), for Athlon 64 boards. Planned, not supported yet.
 2. Chrome9 HC: CN896, VN896, P4M900. A cousin of the chips below: the same 3D core, but an older 2D engine with a different register layout. **Supported** since 0.953; VIA has a Windows 98 driver for it too.
 3. Chrome9 HC3: VX800, VX820. **Supported.**
 4. Chrome9 HCM: VX855, VX875. **Supported.**
