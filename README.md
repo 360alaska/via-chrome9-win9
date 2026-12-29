@@ -23,9 +23,9 @@ Current release: **0.953**. New since 0.900: the CN896 / VN896 / P4M900 and lapt
 
 ## Where these chips sit in VIA's line-up
 
-![VIA integrated graphics lineage: the UniChrome and Chrome9 families, showing which chips have a Windows 98 driver from VIA and which this driver covers](via-chip-tree.png)
+![VIA integrated graphics lineage: the UniChrome and Chrome9 families, showing which chips have a Windows 98 driver from VIA and which this driver covers](via-chip-map.png)
 
-VIA's integrated graphics come in two families. This driver covers the newer one, except the K8M890, which is planned (purple). The CN896 is half blue and half green: VIA's own Windows 98 driver and this one both support it.
+VIA's integrated graphics come in two families. This driver covers the newer one, except the K8M890, which is planned. A box in two colours has VIA's own Windows 98 driver (blue) beside this one: green where it is supported, purple where it is planned.
 
 **UniChrome family** (DirectX 7 class, older 2D engine), oldest first:
 
